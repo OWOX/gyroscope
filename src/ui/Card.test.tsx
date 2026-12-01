@@ -697,6 +697,16 @@ test('a key pressed on an inner control does not toggle the selection', () => {
   expect(onSelect).not.toHaveBeenCalled();
 });
 
+test('a click on the open badges panel padding does not toggle selection', () => {
+  const onSelect = vi.fn();
+  const ms = extra(5);
+  const c: CardCache = { ...cache(), metrics: { ...cache().metrics, ...Object.fromEntries(ms.map((m) => [m.id, res({ fact: 5, plan: null })])) } };
+  const { container } = render(<Card cls={{ ...cls, metricIds: ['arr', ...ms.map((m) => m.id)] }} metrics={[arr, ...ms]} cache={c} comparisonOn={false} refreshing={false} onRetry={() => {}} selectable selected={false} onSelect={onSelect} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show +2 more' }));
+  fireEvent.click(container.querySelector('.gy-badges-panel')!);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 test('every state of the card carries the selection attributes', () => {
   const props = { ...baseProps, selectable: true, selected: true, onSelect: () => {} };
   const states: [string, Parameters<typeof render>[0]][] = [

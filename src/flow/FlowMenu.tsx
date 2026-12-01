@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Check, ChevronRight, CircleHelp, type LucideIcon } from 'lucide-react';
 import { useBelow } from '../ui/anchor';
 
@@ -7,6 +7,7 @@ export type FlowMenuItem =
   | { kind: 'radio'; label: string; checked: boolean; disabled?: boolean; hint?: string; separatorBefore?: boolean; onSelect: () => void }
   | { kind: 'group'; label: string; icon: LucideIcon; items: FlowMenuItem[] };
 
+/** The hover icon is for sighted users; screen readers get the same text from a description beside the item. */
 const Hint = ({ text }: { text: string }) => (
   <span className="gy-hint gy-flow-hint" aria-hidden="true"><CircleHelp size={12} /><span className="gy-hint-body" role="tooltip">{text}</span></span>
 );
@@ -14,6 +15,7 @@ const Hint = ({ text }: { text: string }) => (
 /** One list of items; a group opens its own list beside it. */
 function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items: FlowMenuItem[]; label: string; top: boolean; focusFirst: boolean; onBack: () => void; onClose: () => void; done: () => void }) {
   const list = useRef<HTMLDivElement>(null);
+  const uid = useId();
   const [open, setOpen] = useState<{ at: number; focus: boolean } | null>(null);
   const els = () => [...(list.current?.querySelectorAll<HTMLElement>(':scope > [role="none"] > [role^="menuitem"]') ?? [])];
   useEffect(() => { if (focusFirst) els()[0]?.focus(); }, [focusFirst]);
@@ -45,7 +47,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
               <button
                 type="button" role="menuitem" tabIndex={-1} className="gy-menu-item" aria-haspopup="menu" aria-expanded={shown}
                 onMouseEnter={() => setOpen({ at: i, focus: false })}
-                onClick={() => setOpen({ at: i, focus: false })}
+                onClick={(e) => setOpen({ at: i, focus: e.detail === 0 })}
               >
                 <item.icon size={16} aria-hidden="true" />{item.label}<ChevronRight size={14} aria-hidden="true" className="gy-flow-chev" />
               </button>
@@ -63,7 +65,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
           <div key={key} role="none">
             {item.kind === 'radio' && item.separatorBefore && <div className="gy-menu-sep" role="separator" />}
             <button
-              type="button" tabIndex={-1} className="gy-menu-item"
+              type="button" tabIndex={-1} className="gy-menu-item" aria-describedby={item.hint ? `${uid}-hint-${i}` : undefined}
               role={item.kind === 'radio' ? 'menuitemradio' : 'menuitem'}
               aria-checked={item.kind === 'radio' ? item.checked : undefined}
               aria-disabled={dim || undefined} data-dim={dim || undefined}
@@ -74,6 +76,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
               {item.label}
               {item.hint && <Hint text={item.hint} />}
             </button>
+            {item.hint && <span id={`${uid}-hint-${i}`} className="gy-sr-only">{item.hint}</span>}
           </div>
         );
       })}

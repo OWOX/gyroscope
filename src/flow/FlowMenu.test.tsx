@@ -34,6 +34,23 @@ describe('FlowMenu', () => {
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('No Sum or Count unique');
   });
 
+  it('moves focus into a group opened by keyboard Enter, not by a mouse click', () => {
+    setup();
+    const group = screen.getByRole('menuitem', { name: /Include paid/ });
+    fireEvent.click(group, { detail: 1 });
+    expect(group).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menuitem', { name: 'Filter' })).not.toHaveFocus();
+    fireEvent.click(group, { detail: 0 });
+    expect(screen.getByRole('menuitem', { name: 'Filter' })).toHaveFocus();
+  });
+
+  it('describes an item by its hint for screen readers', () => {
+    setup();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Include paid/ }));
+    expect(screen.getByRole('menuitem', { name: 'Filter' })).toHaveAccessibleDescription('Keeps only the rows that match');
+    expect(screen.getByRole('menuitemradio', { name: /Average/ })).toHaveAccessibleDescription('No Sum or Count unique');
+  });
+
   it('moves with ArrowDown and ArrowUp', () => {
     setup();
     fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Collapse' }), { key: 'ArrowDown' });

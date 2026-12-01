@@ -338,7 +338,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   const sel = !selectable ? {} : {
     role: 'button', tabIndex: 0, 'aria-pressed': selected, 'data-selected': selected,
     onClick: (e: ReactMouse<HTMLElement>) => {
-      const hit = (e.target as Element).closest('a, button, [role="button"], input, select, .gy-hint');
+      const hit = (e.target as Element).closest('a, button, [role="button"], input, select, .gy-hint, .gy-badges-panel');
       if (hit && hit !== e.currentTarget) return;
       onSelect?.();
     },
