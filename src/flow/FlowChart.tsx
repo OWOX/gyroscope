@@ -1,0 +1,86 @@
+import { useEffect, useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { compact } from '../lib/format';
+import type { FlowData } from './fold';
+import { labelOf } from './keys';
+import { layoutFlow, nodeId, type Tone } from './layout';
+import type { FlowStep } from './types';
+
+const fillOf = (t: Tone): string => (t.kind === 'blank' ? 'var(--gy-blank)' : t.kind === 'other' ? 'var(--gy-other)' : t.color);
+type Tip = { text: string; x: number; y: number };
+
+/**
+ * The flow: one column of nodes per step, each on its own scale, joined by tapered ribbons. The cards above are the step headers, so the plot has no titles.
+ * A node tells its value on hover and opens its menu on click, Enter or Space; a collapsed node is a hatched square and its ribbons onward are hidden.
+ */
+export function FlowChart({ data, steps, xs, width, collapsed, onNode }: {
+  data: FlowData; steps: FlowStep[]; xs: number[]; width: number; collapsed: ReadonlySet<string>;
+  onNode: (step: number, key: string, anchor: Element) => void;
+}): ReactNode {
+  const hatch = `gy-flow-hatch-${useId().replace(/:/g, '')}`;
+  // keyed by the values of `xs` and `collapsed`, so a parent that rebuilds them on every render does not redraw the layout or close the hover box
+  const xKey = xs.join(',');
+  const collapsedKey = [...collapsed].sort().join('\u0001');
+  const layout = useMemo(
+    () => layoutFlow({ steps: data.steps, links: data.links, collapsed: new Set(collapsedKey ? collapsedKey.split('\u0001') : []), xs: xKey ? xKey.split(',').map(Number) : [] }),
+    [data, collapsedKey, xKey],
+  );
+  const [tip, setTip] = useState<Tip | null>(null);
+  // a hover box closes when the layout under it changes
+  useEffect(() => setTip(null), [layout]);
+  const totals = data.steps.map((nodes) => nodes.reduce((s, n) => s + n.value, 0));
+  const show = (text: string) => (e: PointerEvent) => setTip({ text, x: e.clientX, y: e.clientY });
+  const hide = () => setTip(null);
+  const unit = (s: number, n: number) => `${compact(n)} ${steps[s]?.unit ?? ''}`.trim();
+
+  return (
+    <div className="gy-flow">
+      <svg role="group" aria-label="Flow" width={width} height={layout.height} viewBox={`0 0 ${width} ${layout.height}`} style={{ display: 'block' }}>
+        <defs>
+          <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="6" height="6" fill="var(--gy-blank)" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--gy-blank-hatch)" strokeWidth="2" />
+          </pattern>
+        </defs>
+        {layout.ribbons.map((r) => {
+          const text = `${labelOf(r.source, steps[r.pair]?.title)} → ${labelOf(r.target, steps[r.pair + 1]?.title)}: ${unit(r.pair, r.from)} · ${unit(r.pair + 1, r.to)}`;
+          return (
+            <path key={`${r.pair}|${r.source}|${r.target}`} className="gy-flow-link" data-flow-link={`${r.pair}|${r.source}|${r.target}`} d={r.path} aria-hidden="true"
+              fill={r.tone.kind === 'blank' ? 'var(--muted-foreground)' : fillOf(r.tone)} fillOpacity={0.4}
+              onPointerEnter={show(text)} onPointerMove={show(text)} onPointerLeave={hide} />
+          );
+        })}
+        {layout.bands.map((b) => (
+          <rect key={`band-${nodeId(b.step, b.key)}`} data-flow-band={nodeId(b.step, b.key)} x={b.x} y={b.y} width={Math.max(1, b.w)} height={Math.max(1, b.h)} fill={`url(#${hatch})`} aria-hidden="true" />
+        ))}
+        {layout.nodes.map((n) => {
+          const step = steps[n.step];
+          const label = labelOf(n.key, step?.title);
+          const metric = step ? `${step.title} · ${step.metricLabel}${step.stack ? ` by ${step.stack.label}` : ''}` : label;
+          const text = step?.stack
+            ? `${metric}: ${label}, ${unit(n.step, n.value)} (${Math.round((n.value / (totals[n.step] || 1)) * 100)}%)`
+            : `${metric}: ${unit(n.step, n.value)}`;
+          const open = (el: Element) => onNode(n.step, n.key, el);
+          return (
+            <rect key={nodeId(n.step, n.key)} className="gy-flow-node" data-flow-node={nodeId(n.step, n.key)} role="button" tabIndex={0} aria-haspopup="menu" aria-label={text}
+              x={n.x} y={n.y} width={n.w} height={Math.max(1, n.h)} fill={n.tone.kind === 'blank' ? `url(#${hatch})` : fillOf(n.tone)}
+              onPointerEnter={show(text)} onPointerMove={show(text)} onPointerLeave={hide}
+              onClick={(e) => open(e.currentTarget)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e.currentTarget); } }} />
+          );
+        })}
+      </svg>
+      {tip && <div className="gy-flow-tip" role="tooltip" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div>}
+      <table className="gy-sr-only">
+        <thead><tr><th>Steps</th><th>From</th><th>To</th><th>Value from</th><th>Value to</th></tr></thead>
+        <tbody>
+          {layout.ribbons.map((r) => (
+            <tr key={`${r.pair}|${r.source}|${r.target}`}>
+              <td>{r.pair + 1} → {r.pair + 2}</td><td>{labelOf(r.source, steps[r.pair]?.title)}</td><td>{labelOf(r.target, steps[r.pair + 1]?.title)}</td>
+              <td>{unit(r.pair, r.from)}</td><td>{unit(r.pair + 1, r.to)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

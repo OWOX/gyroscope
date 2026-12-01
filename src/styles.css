@@ -820,3 +820,20 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-multi-check[data-on='true'] { opacity: 1; }
 .gy-multi-list .gy-combo-head { padding-inline: 0.625rem; }
 .gy-multi-list .gy-combo-note { color: var(--muted-foreground); font-size: 0.75rem; border-top: 1px solid var(--border); margin-top: 0.25rem; padding: 0.375rem 0.625rem 0.25rem 1rem; }
+
+/* Flow: the chart, its hover box and its menus */
+.gy-flow { position: relative; }
+.gy-flow-node { cursor: pointer; }
+.gy-flow-node:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gy-flow-link { cursor: default; }
+.gy-flow-tip { position: fixed; z-index: 40; pointer-events: none; width: max-content; max-width: min(22rem, calc(100vw - 1rem)); padding: 0.5rem 0.625rem; border-radius: 0.5rem; background: color-mix(in oklab, var(--foreground) 95%, transparent); color: var(--background); font-size: 0.8125rem; line-height: 1.45; box-shadow: 0 6px 16px rgb(0 0 0 / 0.22); }
+.gy-flow-menu { overflow: visible; }
+.gy-flow-group { position: relative; }
+.gy-flow-sub { position: absolute; top: -0.25rem; left: calc(100% + 0.125rem); }
+.gy-flow-chev { margin-left: auto; color: var(--muted-foreground); }
+.gy-flow-check { display: inline-flex; width: 16px; justify-content: center; flex-shrink: 0; }
+.gy-flow-menu [data-dim] { color: var(--muted-foreground); opacity: 0.6; cursor: default; }
+.gy-flow-menu [data-dim]:hover { background: none; }
+.gy-flow-menu .gy-flow-hint { position: static; margin-left: auto; align-self: center; }
+.gy-flow-menu .gy-flow-hint .gy-hint-body { position: fixed; top: auto; right: auto; margin-top: 0.5rem; white-space: normal; }
+.gy-flow-menu .gy-flow-hint:hover .gy-hint-body { opacity: 1; visibility: visible; translate: 0 0; }
