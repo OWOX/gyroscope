@@ -16,6 +16,13 @@
   --no-plan: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
   --band: color-mix(in oklab, var(--muted) 50%, transparent);
   --tile: color-mix(in oklab, var(--border) 75%, transparent);
+  /* Flow palette: the OWOX 12 label colours, "Other" and the blank node. */
+  --gy-series-1: #4286DE; --gy-series-2: #6ABA5C; --gy-series-3: #F5C344; --gy-series-4: #E9883C;
+  --gy-series-5: #E15241; --gy-series-6: #9F4DB6; --gy-series-7: #86B5EA; --gy-series-8: #A0D49A;
+  --gy-series-9: #F9DA7B; --gy-series-10: #F0B782; --gy-series-11: #EA938A; --gy-series-12: #C393D2;
+  --gy-other: var(--muted-foreground);
+  --gy-blank: #DDE2E8;
+  --gy-blank-hatch: #B9C2CD;
 }
 :root.dark {
   color-scheme: dark;
@@ -27,6 +34,8 @@
   --border: oklch(0.269 0 0);
   --band: color-mix(in oklab, white 4%, transparent);
   --tile: color-mix(in oklab, white 8%, transparent);
+  --gy-blank: #AEB8C6;
+  --gy-blank-hatch: #8E99A8;
 }
 
 * { box-sizing: border-box; }
