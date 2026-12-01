@@ -846,3 +846,21 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-flow-btn[aria-pressed='true'] { border-color: var(--primary); color: var(--primary); }
 .gy-flow-hint-wrap { align-self: auto; opacity: 1; cursor: default; }
 .gy-selected { align-self: center; font-size: 0.8125rem; color: var(--muted-foreground); white-space: nowrap; }
+
+/* --- flow on the canvas -------------------------------------------------- */
+.gy-flow-canvas { display: grid; gap: 1rem; }
+.gy-flow-cards { display: grid; gap: 3.75rem; }
+.gy-flow-slot { display: flex; min-width: 0; }
+.gy-flow-slot > .gy-slot { flex: 1; min-width: 0; }
+.gy-flow-slot .gy-row-btn { opacity: 1; }
+.gy-flow-plot { position: relative; min-width: 0; min-height: 2rem; }
+.gy-flow-error { display: flex; align-items: center; gap: 0.75rem; margin: 0; font-size: 0.8125rem; }
+.gy-flow-error p { margin: 0; }
+.gy-flow-notes { display: grid; gap: 0.25rem; }
+.gy-flow-notes p { margin: 0; font-size: 0.8125rem; }
+.gy-rule { display: inline-flex; align-items: center; gap: 0.375rem; padding-right: 0.25rem; cursor: default; }
+.gy-rule[data-dimmed] { opacity: 0.5; }
+.gy-rule-tag { flex: none; padding: 0 0.375rem; border: 1px solid var(--border); border-radius: 999px; font-size: 0.6875rem; line-height: 1.25rem; }
+.gy-rule-x { display: inline-grid; flex: none; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
+.gy-rule-x:hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+.gy-rule-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }

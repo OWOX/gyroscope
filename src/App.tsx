@@ -11,7 +11,7 @@ import type { Derived, Graph } from './model/derive';
 import { aiGenerateWith, type GenerateWith } from './setup/ai';
 import { useSetup } from './setup/useSetup';
 import { fetchQuality, type QualitySummary } from './owox/quality';
-import type { Inputs, MartDetail, OwoxLike } from './owox/sources';
+import type { Blendable, Inputs, MartDetail, OwoxLike } from './owox/sources';
 import { cacheKey, persistable, refreshCanvas } from './metrics/refresh';
 import { cachedOwox } from './cache/martCache';
 import {
@@ -21,9 +21,12 @@ import { Blocked } from './ui/Blocked';
 import { Canvas } from './ui/Canvas';
 import { createMarkdownHtml } from './lib/markdown';
 import { LoadingBar } from './ui/LoadingBar';
-import { Header, RangeControls } from './ui/Header';
+import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
+import { cleanFlowPrefs, clearSelected, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
+import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
+import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
 export interface AppDeps {
   owox: OwoxLike;
@@ -109,7 +112,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const [editor, setEditor] = useState<string | null>(null);
   // what this member can see, read with the Setup graph; the Data Mart schemas it read are kept for the cards
   const [inputs, setInputs] = useState<{ model: Model; data: Inputs | null } | null>(null);
-  const [schemas, setSchemas] = useState<{ model: Model; details: Map<string, MartDetail> } | null>(null);
+  const [schemas, setSchemas] = useState<{ model: Model; details: Map<string, MartDetail>; blendables: Map<string, Blendable> } | null>(null);
   const refreshId = useRef(0);
   const [quality, setQuality] = useState<{ model: Model; data: Map<string, QualitySummary> | null } | null>(null);
   const qualityFor = useRef<Model | null>(null);
@@ -121,6 +124,11 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   cacheNow.current = cache;
   // bumped once the member and view settings are in, so Setup loads with the right role
   const [loadedTick, setLoadedTick] = useState(0);
+  // the member's flow: the selected cards, each step's metric and stack, collapsed nodes and rules; saved per member
+  const [flowPrefs, setFlowPrefs] = useState<FlowPrefs>(EMPTY_FLOW);
+  // bumps on Refresh while Flow is on: every flow read runs again
+  const [flowVersion, setFlowVersion] = useState(0);
+  const flowSave = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onModel = useCallback((d: Derived, graph: Graph) => {
     if (!d.ok) {
@@ -137,7 +145,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     modelNow.current = next;
     setModel(next);
     setInputs({ model: next, data: graph.inputs });
-    setSchemas({ model: next, details: new Map(graph.nodes.map((n) => [n.id, n.detail])) });
+    setSchemas({ model: next, details: new Map(graph.nodes.map((n) => [n.id, n.detail])), blendables: new Map(graph.nodes.map((n) => [n.id, n.blendable])) });
     const tab = startTab.current;
     startTab.current = null;
     setView((v) => (v.name === 'settings' ? v : tab ? { name: 'settings', ...tab } : { name: 'ready' }));
@@ -196,13 +204,14 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const load = useCallback(async () => {
     setView({ name: 'loading' });
     try {
-      const [s, prefs, member] = await Promise.all([loadViewSettings(store), loadPreferences(store).catch(() => null), fetchMember(owox)]);
+      const [s, prefs, member, flow] = await Promise.all([loadViewSettings(store), loadPreferences(store).catch(() => null), fetchMember(owox), loadFlowPrefs(store)]);
       setEditor(member.name);
       setIsAdmin(member.isAdmin);
       setSettings(s);
       // every open starts on the member's default range (none by default: the ontology view); only the comparison choice is remembered
       setRange(rangeOf(s));
       setCompare(prefs?.compare ?? compareOf(s));
+      setFlowPrefs(flow);
       setLoadedTick((t) => t + 1);
     } catch (e) {
       setView({ name: 'error', message: describeError(e), retry: 'load' });
@@ -239,6 +248,36 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
 
   const markdown = useMemo(() => createMarkdownHtml(owox.markdown ? (r) => owox.markdown!.parseToHtml(r) : undefined), [owox]);
   const detailsNow = useMemo(() => (schemas && schemas.model === model ? schemas.details : undefined), [schemas, model]);
+  const blendablesNow = useMemo(() => (schemas && schemas.model === model ? schemas.blendables : undefined), [schemas, model]);
+
+  // what the model or the live schema no longer has leaves the flow
+  useEffect(() => {
+    if (model && detailsNow) setFlowPrefs((p) => cleanFlowPrefs(p, model, detailsNow));
+  }, [model, detailsNow]);
+  // saved after 400 ms of quiet; a failed save is ignored, as the compare choice's is
+  const changeFlow = (next: FlowPrefs) => {
+    setFlowPrefs(next);
+    if (flowSave.current) clearTimeout(flowSave.current);
+    flowSave.current = setTimeout(() => { flowSave.current = null; void saveFlowPrefs(store, next).catch(() => undefined); }, 400);
+  };
+  useEffect(() => () => { if (flowSave.current) clearTimeout(flowSave.current); }, []);
+
+  // a selected card whose Data Mart could not be read is still loading: no metric check for it, and no flow until it resolves
+  const flowIds = useMemo(() => (model ? stepOrder(model, flowPrefs.selected) : []), [model, flowPrefs.selected]);
+  const flowPending = flowIds.some((id) => !detailsNow?.has(id));
+  const blocker = model
+    ? flowBlocker({ range: !!range, selected: flowPrefs.selected, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
+    : null;
+  // a failed check turns Flow off; the selection stays
+  useEffect(() => {
+    if (flowPrefs.on && blocker) changeFlow(setOn(flowPrefs, false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowPrefs, blocker]);
+  const flowSteps = useMemo<FlowStep[] | null>(() => {
+    if (!model || !detailsNow) return null;
+    const steps = flowIds.map((id) => resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id)));
+    return steps.every((s): s is FlowStep => s !== null) ? steps : null;
+  }, [model, detailsNow, flowIds, flowPrefs.steps]);
 
   const refresh = useCallback(async (force: boolean): Promise<boolean> => {
     if (!model || !range) return false;
@@ -304,6 +343,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const backToCanvas = model ? () => setView({ name: 'ready' }) : undefined;
   // Fire and forget: losing the remembered choice must not disturb the canvas. The doc keeps its 0.4 shape; its range is always null.
   const remember = (c: CompareChoice) => { void savePreferences(store, { range: null, compare: c }).catch(() => undefined); };
+  const refreshAll = () => { if (flowPrefs.on) setFlowVersion((v) => v + 1); void refresh(true); };
   const changeRange = (r: RangeChoice | null, c: CompareChoice) => {
     // Clear keeps the compare choice so it comes back
     const next = c;
@@ -354,6 +394,8 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
       );
     case 'ready': {
       if (!model) return null;
+      const flowOn = flowPrefs.on && !blocker && !flowPending && !!flowSteps;
+      const flowWindow = range ? (() => { const spec = resolveRange(range, compare, now(), settings.weekStart); return spec.factWindow ?? spec.range; })() : null;
       const status = range && (loading || refreshing) ? (progress ? `Loading metrics ${progress.done} of ${progress.total}` : inputsReady ? 'Loading metrics…' : 'Reading Data Marts…') : null;
       return (
         <main className="gy-main">
@@ -362,7 +404,9 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           {inputs && inputs.model === model && !inputs.data && <p className="gy-muted" role="alert">Couldn't check which Data Marts you can access. Reopen Gyroscope to try again.</p>}
           <Canvas
             mode={range ? 'metrics' : 'ontology'}
-            tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={() => void refresh(true)} onSettings={() => openSettings()} />}
+            tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={refreshAll} onSettings={() => openSettings()} flow={<FlowButton on={flowOn} blocker={blocker} onToggle={() => changeFlow(setOn(flowPrefs, !flowPrefs.on))} />} />}
+            selected={new Set(flowPrefs.selected)} onSelect={(id) => changeFlow(toggleSelected(flowPrefs, id))} onClearSelection={() => changeFlow(clearSelected(flowPrefs))}
+            flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps ? { owox, model, steps: flowSteps, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
             model={model} cache={cache} visibleIds={visible} details={detailsNow} marts={marts}
             compareLabel={range ? compareLabel(range, compare, now(), settings.weekStart) ?? undefined : undefined}
             progress={progress}
