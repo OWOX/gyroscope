@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import { ExternalLink, Info, Lock, ShieldAlert, ShieldCheck, ShieldX, TriangleAlert } from 'lucide-react';
 import { qualityBadge, type QualitySummary } from '../owox/quality';
 import type { CardCache, ClassNode, DateWindow, MetricDef, MetricResult, WeekStart } from '../types';
@@ -46,6 +46,12 @@ interface Props {
   /** Where a week starts in a sparkline that plots weeks. */
   weekStart?: WeekStart;
   onRetry: () => void;
+  /** The card toggles in a selection: a click on its body, Enter or Space. */
+  selectable?: boolean;
+  selected?: boolean;
+  onSelect?: () => void;
+  /** Always visible in the head, after the hover tools. */
+  menu?: ReactNode;
 }
 
 const SHOWN = 3;
@@ -170,8 +176,8 @@ function MartAbout({ martId, title, text, size, markdown, onNavigate }: { martId
 }
 
 /** The mart's icon, then two lines: the class in grey and the metric under it, each with its (i) beside it. */
-function CardHead({ title, martId, metric, metricNote, mart, markdown, openPath, onOpen, tools }: {
-  title: string; martId: string; metric?: string; metricNote?: string; mart?: MartInfo; markdown?: MarkdownHtml; openPath?: string; onOpen?: (path: string) => void; tools?: ReactNode;
+function CardHead({ title, martId, metric, metricNote, mart, markdown, openPath, onOpen, tools, menu }: {
+  title: string; martId: string; metric?: string; metricNote?: string; mart?: MartInfo; markdown?: MarkdownHtml; openPath?: string; onOpen?: (path: string) => void; tools?: ReactNode; menu?: ReactNode;
 }) {
   const about = mart?.description?.trim() || null;
   const link = onOpen && openPath;
@@ -210,6 +216,7 @@ function CardHead({ title, martId, metric, metricNote, mart, markdown, openPath,
           )}
         </CardTools>
       )}
+      {menu}
     </header>
   );
 }
@@ -306,7 +313,7 @@ function CardSkeleton({ badges, spark }: { badges: number; spark: boolean }) {
   );
 }
 
-export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshing, noAccess, compareLabel, absolute = false, onToggleDiff, projectId = '', quality, details, markdown, onOpen, weekStart, onRetry }: Props) {
+export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshing, noAccess, compareLabel, absolute = false, onToggleDiff, projectId = '', quality, details, markdown, onOpen, weekStart, onRetry, selectable, selected = false, onSelect, menu }: Props) {
   const nameOf = (m: MetricDef) => metricName(m, details?.get(m.martId));
   // The metric the reader swapped in for this session, with the secondary order it leaves behind.
   const [swap, setSwap] = useState<{ main: string; rest: string[] } | null>(null);
@@ -325,11 +332,26 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   const comparingNow = comparisonOn && !!compareLabel;
   const hidden = noAccess || !key;
   const note = key && !key.isUniqueCount ? fieldNote(details?.get(key.martId), key.measure.field) : undefined;
-  const header = <CardHead title={cls.title} martId={cls.martId} metric={hidden ? undefined : key.isUniqueCount ? 'Count' : nameOf(key)} metricNote={hidden ? undefined : note} mart={mart} markdown={markdown} openPath={noAccess ? undefined : `/ui/${projectId}/data-marts/${cls.martId}/overview`} onOpen={onOpen} tools={onOpen && !noAccess ? <QualityTool quality={quality} path={`/ui/${projectId}/data-marts/${cls.martId}/quality`} onOpen={onOpen} /> : undefined} />;
+  const header = <CardHead title={cls.title} martId={cls.martId} metric={hidden ? undefined : key.isUniqueCount ? 'Count' : nameOf(key)} metricNote={hidden ? undefined : note} mart={mart} markdown={markdown} openPath={noAccess ? undefined : `/ui/${projectId}/data-marts/${cls.martId}/overview`} onOpen={onOpen} menu={menu} tools={onOpen && !noAccess ? <QualityTool quality={quality} path={`/ui/${projectId}/data-marts/${cls.martId}/quality`} onOpen={onOpen} /> : undefined} />;
+
+  /** The attributes every `<article>` carries; a click on a control inside the card keeps its own meaning. */
+  const sel = !selectable ? {} : {
+    role: 'button', tabIndex: 0, 'aria-pressed': selected, 'data-selected': selected,
+    onClick: (e: ReactMouse<HTMLElement>) => {
+      const hit = (e.target as Element).closest('a, button, [role="button"], input, select, .gy-hint');
+      if (hit && hit !== e.currentTarget) return;
+      onSelect?.();
+    },
+    onKeyDown: (e: ReactKey<HTMLElement>) => {
+      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      onSelect?.();
+    },
+  };
 
   if (noAccess) {
     return (
-      <article className="gy-card" data-class-id={cls.id} data-status="empty">
+      <article className="gy-card" data-class-id={cls.id} data-status="empty" {...sel}>
         {header}
         <p className="gy-muted gy-lock"><Lock size={14} aria-hidden="true" /> No access to this Data Mart</p>
       </article>
@@ -337,7 +359,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   }
   if (!key) {
     return (
-      <article className="gy-card" data-class-id={cls.id} data-status="empty">
+      <article className="gy-card" data-class-id={cls.id} data-status="empty" {...sel}>
         {header}
         <p className="gy-muted">No metric yet</p>
       </article>
@@ -348,7 +370,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   // While a load runs, a card with nothing good to show yet holds its shape instead of a dash or an error.
   if (refreshing && (!res || res.error != null)) {
     return (
-      <article className="gy-card" data-class-id={cls.id} data-status="loading" aria-busy="true">
+      <article className="gy-card" data-class-id={cls.id} data-status="loading" aria-busy="true" {...sel}>
         {header}
         <CardSkeleton badges={Math.min(secondary.length, SHOWN)} spark={sparkRow} />
       </article>
@@ -356,7 +378,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   }
   if (!res) {
     return (
-      <article className="gy-card" data-class-id={cls.id} data-status="empty">
+      <article className="gy-card" data-class-id={cls.id} data-status="empty" {...sel}>
         {header}
         <p className="gy-muted">—</p>
       </article>
@@ -389,7 +411,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   ].filter(Boolean).join(' · ');
 
   return (
-    <article className="gy-card" data-class-id={cls.id} data-status={failed ? 'error' : res.status} aria-busy={refreshing}>
+    <article className="gy-card" data-class-id={cls.id} data-status={failed ? 'error' : res.status} aria-busy={refreshing} {...sel}>
       {header}
       {/* The arrow sits under the icon, so the number lines up with the names above it. */}
       <div className="gy-card-body">

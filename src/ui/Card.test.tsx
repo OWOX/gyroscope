@@ -676,3 +676,50 @@ test('an undated metric shows its value with no diff, sparkline or forecast', ()
   expect(container.querySelector('.gy-spark-slot')).toBeNull();
   expect(container.querySelector('.gy-proj')).toBeNull();
 });
+
+const baseProps = { cls, metrics: [arr, uc], cache: cache(), comparisonOn: true, compareLabel: 'Last Month', refreshing: false, onRetry: () => {} };
+
+test('toggles selection by a click on its body, Enter and Space, not by its links and buttons', () => {
+  const onSelect = vi.fn();
+  render(<Card {...baseProps} selectable selected={false} onSelect={onSelect} onOpen={() => {}} />);
+  const card = screen.getByRole('button', { pressed: false });
+  fireEvent.click(card.querySelector('.gy-card-body')!);
+  fireEvent.keyDown(card, { key: 'Enter' });
+  fireEvent.keyDown(card, { key: ' ' });
+  fireEvent.click(screen.getByRole('button', { name: /Open .* in OWOX/ }));
+  expect(onSelect).toHaveBeenCalledTimes(3);
+});
+
+test('a key pressed on an inner control does not toggle the selection', () => {
+  const onSelect = vi.fn();
+  render(<Card {...baseProps} selectable selected={false} onSelect={onSelect} onOpen={() => {}} />);
+  fireEvent.keyDown(screen.getByRole('button', { name: /Open .* in OWOX/ }), { key: 'Enter' });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('every state of the card carries the selection attributes', () => {
+  const props = { ...baseProps, selectable: true, selected: true, onSelect: () => {} };
+  const states: [string, Parameters<typeof render>[0]][] = [
+    ['no access', <Card {...props} noAccess />],
+    ['no metric', <Card {...props} metrics={[]} cls={{ ...cls, keyMetricId: null, metricIds: [] }} />],
+    ['loading', <Card {...props} cache={undefined} refreshing />],
+    ['empty', <Card {...props} cache={undefined} />],
+    ['normal', <Card {...props} />],
+  ];
+  for (const [name, ui] of states) {
+    const { container, unmount } = render(ui);
+    const a = container.querySelector('article')!;
+    expect([name, a.getAttribute('role'), a.getAttribute('aria-pressed'), a.getAttribute('data-selected'), a.getAttribute('tabindex')]).toEqual([name, 'button', 'true', 'true', '0']);
+    unmount();
+  }
+});
+
+test('is not selectable without the prop', () => {
+  render(<Card {...baseProps} />);
+  expect(document.querySelector('article')!.getAttribute('aria-pressed')).toBeNull();
+});
+
+test('shows its menu in the head', () => {
+  render(<Card {...baseProps} menu={<button type="button">Step menu</button>} />);
+  expect(screen.getByRole('button', { name: 'Step menu' })).toBeVisible();
+});

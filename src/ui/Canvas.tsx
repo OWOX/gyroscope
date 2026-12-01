@@ -40,6 +40,10 @@ interface Props {
   onOpen?: (path: string) => void;
   weekStart?: WeekStart;
   onRetry: () => void;
+  /** Class ids picked for a flow (metrics view); may include ones a chip hides. */
+  selected?: ReadonlySet<string>;
+  onSelect?: (id: string) => void;
+  onClearSelection?: () => void;
 }
 
 /** A line's colour: a status of the calculated metric it stands for, or 'none' when no metric on the canvas is one of its fields. */
@@ -148,8 +152,8 @@ export function curve(a: Box, b: Box): string {
   return `M${x1} ${y1} C${right ? x1 + pull : x1 - pull} ${y1} ${right ? x2 - pull : x2 + pull} ${y2} ${x2} ${y2}`;
 }
 
-export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, onRetry }: Props) {
-  const [picked, setSelected] = useState<ReadonlySet<string>>(new Set());
+export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, onRetry, selected: picks, onSelect, onClearSelection }: Props) {
+  const [picked, setChips] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<Line[]>([]);
   const [hover, setHover] = useState<string | null>(null);
   // One switch for the whole canvas: pressing any diff chip flips every card between % and absolute.
@@ -162,19 +166,19 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     () => contextsOf(mode === 'ontology' ? { ...model, classes: model.classes.filter((c) => c.core) } : model),
     [model, mode],
   );
-  const selected = useMemo(() => {
+  const chips = useMemo(() => {
     const valid = new Set(contexts.map((x) => x.id));
     return new Set([...picked].filter((id) => valid.has(id)));
   }, [picked, contexts]);
-  const metrics = useMemo(() => layoutFor(model, selected), [model, selected]);
-  const onto = useMemo(() => ontologyLayout(model, selected), [model, selected]);
+  const metrics = useMemo(() => layoutFor(model, chips), [model, chips]);
+  const onto = useMemo(() => ontologyLayout(model, chips), [model, chips]);
   const layout = mode === 'ontology' ? onto : metrics;
   const metricsById = useMemo(() => new Map(model.metrics.map((m) => [m.id, m])), [model]);
 
   const toggle = (id: string) => {
-    const next = new Set(selected);
+    const next = new Set(chips);
     if (!next.delete(id)) next.add(id);
-    setSelected(next);
+    setChips(next);
   };
 
   useLayoutEffect(() => {
@@ -231,6 +235,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         onOpen={onOpen}
         weekStart={weekStart}
         onRetry={onRetry}
+        {...(mode === 'metrics' ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
       />
     </div>
   );
@@ -239,11 +244,17 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     <div>
       <div className="gy-toolbar">
         <div className="gy-chips">
-          <button type="button" className="gy-chip" aria-pressed={selected.size === 0} onClick={() => setSelected(new Set())}>All</button>
+          <button type="button" className="gy-chip" aria-pressed={chips.size === 0} onClick={() => setChips(new Set())}>All</button>
           {contexts.map((x) => (
-            <button key={x.id} type="button" className="gy-chip" aria-pressed={selected.has(x.id)} onClick={() => toggle(x.id)}>{x.name}</button>
+            <button key={x.id} type="button" className="gy-chip" aria-pressed={chips.has(x.id)} onClick={() => toggle(x.id)}>{x.name}</button>
           ))}
         </div>
+        {mode === 'metrics' && picks && picks.size > 0 && (
+          <>
+            <span className="gy-selected">{picks.size} selected</span>
+            <button type="button" className="gy-link" onClick={onClearSelection}>Clear</button>
+          </>
+        )}
         {tools && <div className="gy-toolbar-end">{tools}</div>}
       </div>
       <div className="gy-canvas" ref={ref} data-hover={hover ?? undefined}>

@@ -262,7 +262,7 @@ test.each([
   }
 });
 
-test('flow view: Goal, Core and Drivers bands; Core is omitted without core classes', () => {
+test('metrics view: Goal, Core and Drivers bands; Core is omitted without core classes', () => {
   const m = { ...rich, classes: rich.classes.map((c) => (c.id === 'a' ? { ...c, core: true, inbound: 1 } : { ...c, core: false, inbound: 0 })) } as unknown as Model;
   const { container, rerender } = render(<Canvas mode="metrics" model={m} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   const ids = (b: Element) => [...b.querySelectorAll('[data-class-id]')].map((e) => e.getAttribute('data-class-id'));
@@ -280,4 +280,31 @@ test('a core class the member cannot access shows a lock card', () => {
   const a = container.querySelector('[data-class-id="a"]') as HTMLElement;
   expect(a.textContent).toContain('No access to this Data Mart');
   expect(a.querySelector('.gy-lock')).not.toBeNull();
+});
+
+test('shows N selected with Clear, and keeps a selected card a chip hides', () => {
+  const onClearSelection = vi.fn();
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a', 'b'])} onSelect={() => {}} onClearSelection={onClearSelection} />);
+  expect(screen.getByText('2 selected')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
+  expect(screen.queryByText('Alpha')).toBeNull();
+  expect(screen.getByText('2 selected')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(onClearSelection).toHaveBeenCalledTimes(1);
+});
+
+test('no count or Clear without a selection; a card click reports its id', () => {
+  const onSelect = vi.fn();
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} onClearSelection={() => {}} />);
+  expect(screen.queryByText(/selected$/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  fireEvent.click(screen.getByText('Alpha'));
+  expect(onSelect).toHaveBeenCalledWith('a');
+});
+
+test('makes no card selectable in the ontology view', () => {
+  const core = { ...rich, classes: rich.classes.map((c) => ({ ...c, core: true })) } as unknown as Model;
+  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a'])} onSelect={() => {}} onClearSelection={() => {}} />);
+  expect(container.querySelector('[aria-pressed][data-class-id]')).toBeNull();
+  expect(screen.queryByText(/selected$/)).toBeNull();
 });

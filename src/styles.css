@@ -837,3 +837,12 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-flow-menu .gy-flow-hint { position: static; margin-left: auto; align-self: center; }
 .gy-flow-menu .gy-flow-hint .gy-hint-body { position: fixed; top: auto; right: auto; margin-top: 0.5rem; white-space: normal; }
 .gy-flow-menu .gy-flow-hint:hover .gy-hint-body { opacity: 1; visibility: visible; translate: 0 0; }
+
+/* --- flow selection ------------------------------------------------------ */
+.gy-card[role='button'] { cursor: pointer; }
+.gy-card[data-selected='true'] { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gy-card[role='button']:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.gy-flow-btn { height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; }
+.gy-flow-btn[aria-pressed='true'] { border-color: var(--primary); color: var(--primary); }
+.gy-flow-hint-wrap { align-self: auto; opacity: 1; cursor: default; }
+.gy-selected { align-self: center; font-size: 0.8125rem; color: var(--muted-foreground); white-space: nowrap; }
