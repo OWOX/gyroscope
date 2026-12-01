@@ -14,8 +14,8 @@ import { contextsOf, layoutFor, ontologyLayout, type Connector } from './layout'
 const SPOTS: ReadonlyArray<readonly [number, number]> = [[2, 1], [3, 2], [2, 3], [1, 2], [3, 1], [3, 3], [1, 3], [1, 1]];
 
 interface Props {
-  /** 'ontology' draws names only (goal and core classes); 'flow' draws the numbers. */
-  mode: 'ontology' | 'flow';
+  /** 'ontology' draws names only (goal and core classes); 'metrics' draws the numbers. */
+  mode: 'ontology' | 'metrics';
   model: Model;
   cache: CacheDoc | null;
   comparisonOn: boolean;
@@ -166,9 +166,9 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     const valid = new Set(contexts.map((x) => x.id));
     return new Set([...picked].filter((id) => valid.has(id)));
   }, [picked, contexts]);
-  const flow = useMemo(() => layoutFor(model, selected), [model, selected]);
+  const metrics = useMemo(() => layoutFor(model, selected), [model, selected]);
   const onto = useMemo(() => ontologyLayout(model, selected), [model, selected]);
-  const layout = mode === 'ontology' ? onto : flow;
+  const layout = mode === 'ontology' ? onto : metrics;
   const metricsById = useMemo(() => new Map(model.metrics.map((m) => [m.id, m])), [model]);
 
   const toggle = (id: string) => {
@@ -247,7 +247,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         {tools && <div className="gy-toolbar-end">{tools}</div>}
       </div>
       <div className="gy-canvas" ref={ref} data-hover={hover ?? undefined}>
-        {mode === 'flow' && refreshing && <LoadingBar progress={progress} />}
+        {mode === 'metrics' && refreshing && <LoadingBar progress={progress} />}
         <svg className="gy-wires" aria-hidden="true">
           <defs>
             {/* One marker per line colour: a marker does not inherit the stroke of the path it ends. */}
@@ -290,15 +290,15 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
               <span className="gy-band-icon"><Target size={16} /></span>
               <h2 className="gy-band-title">Goal</h2>
             </header>
-            <div className="gy-band-main">{flow.main && card(flow.main)}</div>
+            <div className="gy-band-main">{metrics.main && card(metrics.main)}</div>
           </section>
-          {flow.core.length > 0 && (
+          {metrics.core.length > 0 && (
             <section className="gy-band">
               <header className="gy-band-head">
                 <span className="gy-band-icon"><Boxes size={16} /></span>
                 <h2 className="gy-band-title">Core</h2>
               </header>
-              <div className="gy-band-grid">{flow.core.map(card)}</div>
+              <div className="gy-band-grid">{metrics.core.map(card)}</div>
             </section>
           )}
           <section className="gy-band">
@@ -306,8 +306,8 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
               <span className="gy-band-icon"><Network size={16} /></span>
               <h2 className="gy-band-title">Drivers</h2>
             </header>
-            {flow.drivers.length > 0
-              ? <div className="gy-band-grid">{flow.drivers.map(card)}</div>
+            {metrics.drivers.length > 0
+              ? <div className="gy-band-grid">{metrics.drivers.map(card)}</div>
               : <p className="gy-muted gy-empty">No class feeds the goal in this filter.</p>}
           </section>
         </div>
