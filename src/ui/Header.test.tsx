@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { Header, RangeControls } from './Header';
+import { FlowButton, Header, RangeControls } from './Header';
 
 const controls = (over: Partial<Parameters<typeof RangeControls>[0]> = {}) => (
   <RangeControls range={{ kind: 'preset', preset: 'cur_quarter' }} compare={{ kind: 'preset', preset: 'previous_period' }} now={new Date('2026-10-24T10:00:00Z')} onChange={() => {}} onRefresh={() => {}} onSettings={() => {}} {...over} />
@@ -79,4 +79,23 @@ test('no range: Refresh is hidden and the header has no period or update text', 
   const { container } = render(<Header cache={null} now={new Date()} noRange />);
   expect(screen.getByRole('heading', { name: 'Gyroscope' })).toBeInTheDocument();
   expect(container.querySelector('.gy-header-sub')).toBeNull();
+});
+
+test('shows the blocker as the disabled Flow button tooltip', () => {
+  render(<FlowButton on={false} blocker="Select 2 or more cards to see a flow" onToggle={() => {}} />);
+  const b = screen.getByRole('button', { name: 'Flow' });
+  expect(b).toBeDisabled();
+  expect(b).toHaveAccessibleDescription('Select 2 or more cards to see a flow');
+});
+
+test('the Flow button toggles when enabled', () => {
+  const onToggle = vi.fn();
+  render(<FlowButton on={false} blocker={null} onToggle={onToggle} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Flow', pressed: false }));
+  expect(onToggle).toHaveBeenCalled();
+});
+
+test('the flow slot comes first in the range row', () => {
+  const { container } = render(controls({ flow: <FlowButton on blocker={null} onToggle={() => {}} /> }));
+  expect(container.querySelector('.gy-range')!.firstElementChild).toBe(screen.getByRole('button', { name: 'Flow' }));
 });

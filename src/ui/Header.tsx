@@ -1,7 +1,9 @@
+import { useId, type ReactNode } from 'react';
 import { RefreshCw, Settings as SettingsIcon } from 'lucide-react';
 import { formatPeriod } from '../lib/format';
 import type { CacheDoc, CompareChoice, DateWindow, RangeChoice, WeekStart } from '../types';
 import { DateRangePicker } from './DateRangePicker';
+import { SankeyIcon } from './SankeyIcon';
 
 function relativeTime(iso: string, now: Date): string {
   const s = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 1000));
@@ -37,16 +39,35 @@ export function Header({ cache, now, period, status = null, noRange = false }: P
   );
 }
 
+/** The Flow toggle; while a blocker holds it off, the blocker is its tooltip. */
+export function FlowButton({ on, blocker, onToggle }: { on: boolean; blocker: string | null; onToggle: () => void }) {
+  const tip = useId();
+  const button = (
+    <button type="button" className="gy-btn gy-btn-icon gy-flow-btn" aria-pressed={on} disabled={!!blocker} aria-describedby={blocker ? tip : undefined} onClick={onToggle}>
+      <SankeyIcon size={16} />Flow
+    </button>
+  );
+  if (!blocker) return button;
+  return (
+    <span className="gy-hint gy-flow-hint-wrap" tabIndex={0}>
+      {button}
+      <span id={tip} className="gy-hint-body" role="tooltip">{blocker}</span>
+    </span>
+  );
+}
+
 /**
  * The date range control, then Refresh and Settings as icons. They sit on the canvas toolbar,
  * level with the context chips.
  */
-export function RangeControls({ range, compare, now, weekStart = 'monday', refreshing = false, onChange, onRefresh, onSettings }: {
+export function RangeControls({ range, compare, now, weekStart = 'monday', refreshing = false, onChange, onRefresh, onSettings, flow }: {
+  flow?: ReactNode;
   range: RangeChoice | null; compare: CompareChoice; now: Date; weekStart?: WeekStart; refreshing?: boolean;
   onChange: (range: RangeChoice | null, compare: CompareChoice) => void; onRefresh: () => void; onSettings: () => void;
 }) {
   return (
     <div className="gy-range">
+      {flow}
       <DateRangePicker range={range} compare={compare} now={now} weekStart={weekStart} onChange={onChange} />
       {range && (
         <button type="button" className="gy-icon-btn" aria-label="Refresh" title="Refresh" onClick={onRefresh} disabled={refreshing}>

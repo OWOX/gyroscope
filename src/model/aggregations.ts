@@ -9,13 +9,27 @@ const DATE = DATE_TYPES;
 const TIME = new Set(['TIME', 'TIME WITH TIME ZONE', 'TIMETZ']);
 const BOOL = new Set(['BOOLEAN', 'BOOL']);
 
-function defaultsFor(type: string): string[] {
+export type TypeCategory = 'number' | 'string' | 'date' | 'time' | 'boolean' | 'other';
+
+/** The OWOX type category of a column type. */
+export function typeCategory(type: string): TypeCategory {
   const t = type.trim().toUpperCase();
-  if (NUMBER.has(t)) return ['SUM', 'AVG', 'MIN', 'MAX'];
-  if (STRING.has(t)) return ['COUNT', 'COUNT_DISTINCT', 'STRING_AGG', 'ANY_VALUE'];
-  if (DATE.has(t) || TIME.has(t)) return ['MIN', 'MAX'];
-  if (BOOL.has(t)) return ['COUNT', 'COUNT_DISTINCT'];
-  return ['COUNT'];
+  if (NUMBER.has(t)) return 'number';
+  if (STRING.has(t)) return 'string';
+  if (DATE.has(t)) return 'date';
+  if (TIME.has(t)) return 'time';
+  if (BOOL.has(t)) return 'boolean';
+  return 'other';
+}
+
+function defaultsFor(type: string): string[] {
+  switch (typeCategory(type)) {
+    case 'number': return ['SUM', 'AVG', 'MIN', 'MAX'];
+    case 'string': return ['COUNT', 'COUNT_DISTINCT', 'STRING_AGG', 'ANY_VALUE'];
+    case 'date': case 'time': return ['MIN', 'MAX'];
+    case 'boolean': return ['COUNT', 'COUNT_DISTINCT'];
+    default: return ['COUNT'];
+  }
 }
 
 /** Whether OWOX can aggregate `field` with `fn`; a metric-level calculated field takes `fn: null` only. */

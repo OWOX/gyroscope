@@ -13,7 +13,7 @@ const model = {
 } as unknown as Model;
 
 test('chips filter classes, main stays', () => {
-  render(<Canvas mode="flow" model={model} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  render(<Canvas mode="metrics" model={model} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.getByText('Alpha')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Growth' }));
   expect(screen.getByRole('button', { name: 'Growth' })).toHaveAttribute('aria-pressed', 'true');
@@ -34,7 +34,7 @@ const rich = {
 } as unknown as Model;
 
 test('chip hides other classes; context-less class shows only under All', () => {
-  render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
   expect(screen.queryByText('Alpha')).toBeNull();
   expect(screen.getByText('Beta')).toBeInTheDocument();
@@ -42,7 +42,7 @@ test('chip hides other classes; context-less class shows only under All', () => 
 });
 
 test('bridged connector is dashed', () => {
-  const { container } = render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container } = render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(container.querySelectorAll('path[data-dashed="false"]')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
   const lines = container.querySelectorAll('path[data-from]');
@@ -53,11 +53,11 @@ test('bridged connector is dashed', () => {
 });
 
 test('loading line only while refreshing, determinate once the total is known', () => {
-  const { container, rerender } = render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container, rerender } = render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.queryByRole('progressbar')).toBeNull();
-  rerender(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing onRetry={() => {}} />);
+  rerender(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing onRetry={() => {}} />);
   expect(screen.getByRole('progressbar', { name: 'Loading data' })).not.toHaveAttribute('aria-valuenow');
-  rerender(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing progress={{ done: 2, total: 8 }} onRetry={() => {}} />);
+  rerender(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing progress={{ done: 2, total: 8 }} onRetry={() => {}} />);
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
   expect(container.querySelector('.gy-bands')).not.toHaveAttribute('inert');
   expect(container.querySelector('.gy-overlay')).toBeNull();
@@ -66,35 +66,35 @@ test('loading line only while refreshing, determinate once the total is known', 
 test('retry on error card calls onRetry', () => {
   const onRetry = vi.fn();
   const cache = { cards: { m: { metrics: { k: { error: 'boom', fact: null, trend: 'flat', status: 'neutral' } }, spark: null } } } as never;
-  render(<Canvas mode="flow" model={rich} cache={cache} comparisonOn refreshing={false} onRetry={onRetry} />);
+  render(<Canvas mode="metrics" model={rich} cache={cache} comparisonOn refreshing={false} onRetry={onRetry} />);
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(onRetry).toHaveBeenCalledTimes(1);
 });
 
 test('stale selection is dropped when the context disappears', () => {
-  const { rerender } = render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { rerender } = render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
   const without = { ...rich, classes: rich.classes.map((c) => ({ ...c, contexts: c.contexts.filter((x) => x.id !== 's') })) } as Model;
-  rerender(<Canvas mode="flow" model={without} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  rerender(<Canvas mode="metrics" model={without} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   expect(screen.getByText('Beta')).toBeInTheDocument();
 });
 
 test('classes the member cannot see still render, as no-access cards', () => {
-  render(<Canvas mode="flow" model={rich} visibleIds={new Set(['m', 'b'])} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  render(<Canvas mode="metrics" model={rich} visibleIds={new Set(['m', 'b'])} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.getByText('Alpha')).toBeInTheDocument();
   expect(screen.getAllByText("No access to this Data Mart")).toHaveLength(1);
 });
 
 test('an invisible main class shows the no-access card instead of metrics', () => {
   const cache = { cards: { m: { metrics: { k: { fact: 5, error: null, status: 'neutral' } }, spark: null } } } as never;
-  render(<Canvas mode="flow" model={rich} visibleIds={new Set(['a'])} cache={cache} comparisonOn refreshing={false} onRetry={() => {}} />);
+  render(<Canvas mode="metrics" model={rich} visibleIds={new Set(['a'])} cache={cache} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.getByText('Main')).toBeInTheDocument();
   expect(screen.getAllByText("No access to this Data Mart")).toHaveLength(2);
 });
 
 test('main sits alone in the Goal band; every other class shares the Drivers band', () => {
-  const { container } = render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container } = render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   const [goal, drivers] = [...container.querySelectorAll('.gy-band')] as [Element, Element];
   expect([...goal.querySelectorAll('[data-class-id]')].map((e) => e.getAttribute('data-class-id'))).toEqual(['m']);
   expect([...drivers.querySelectorAll('[data-class-id]')].map((e) => e.getAttribute('data-class-id'))).toEqual(['a', 'b']);
@@ -122,13 +122,13 @@ test('a line wears the plan status of the calculated metric it stands for', asyn
 });
 
 test('the canvas shows no period block (it lives in the header); no driver count', () => {
-  const { container } = render(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container } = render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(container.querySelector('.gy-period-shown')).toBeNull();
   expect(container.querySelector('.gy-band-count')).toBeNull();
 });
 
 test('toolbar tools sit in the same row as the context chips', () => {
-  const { container } = render(<Canvas mode="flow" model={model} cache={null} comparisonOn refreshing={false} onRetry={() => {}} tools={<button type="button" aria-label="Date range" />} />);
+  const { container } = render(<Canvas mode="metrics" model={model} cache={null} comparisonOn refreshing={false} onRetry={() => {}} tools={<button type="button" aria-label="Date range" />} />);
   const toolbar = container.querySelector('.gy-toolbar')!;
   expect(toolbar.querySelector('.gy-chips')).not.toBeNull();
   expect(toolbar.querySelector('.gy-toolbar-end [aria-label="Date range"]')).not.toBeNull();
@@ -136,7 +136,7 @@ test('toolbar tools sit in the same row as the context chips', () => {
 
 test('a hidden class is not drawn, and a hidden goal class still is', () => {
   const hidden = { ...rich, classes: rich.classes.map((c) => ({ ...c, shown: c.id === 'b' })) } as Model;
-  const { container } = render(<Canvas mode="flow" model={hidden} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container } = render(<Canvas mode="metrics" model={hidden} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect([...container.querySelectorAll('[data-class-id]')].map((e) => e.getAttribute('data-class-id'))).toEqual(['m', 'b']);
   expect(screen.queryByText('Alpha')).toBeNull();
 });
@@ -169,6 +169,25 @@ test('the ontology mode with no core classes says so', () => {
   const none = { ...onto, classes: onto.classes.map((x) => ({ ...x, core: false })) } as Model;
   render(<Canvas mode="ontology" model={none} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.getByText('No core classes yet. An admin can set them in Settings, Setup.')).toBeInTheDocument();
+});
+
+test('saved core classes the model left out are named instead of "no core classes"', () => {
+  const none = { ...onto, classes: onto.classes.map((x) => ({ ...x, core: false })) } as Model;
+  const marts = new Map([['p', { title: 'Contact', description: null, icon: null }], ['q', { title: 'Visitor', description: null, icon: null }]]);
+  render(<Canvas mode="ontology" model={none} cache={null} comparisonOn refreshing={false} coreIds={['p', 'q']} marts={marts} onRetry={() => {}} />);
+  expect(screen.queryByText(/No core classes yet/)).toBeNull();
+  expect(screen.getByText(/^Contact and Visitor can't be drawn yet: each needs a primary key and a link to /)).toBeInTheDocument();
+});
+
+test('drawn core classes are not named as missing; one left out is', () => {
+  render(<Canvas mode="ontology" model={onto} cache={null} comparisonOn refreshing={false} coreIds={['c', 'z']} onRetry={() => {}} />);
+  expect(screen.getByText(/^z can't be drawn yet: it needs/)).toBeInTheDocument();
+  expect(screen.getByText('Customers')).toBeInTheDocument();
+});
+
+test('every saved core class drawn: no note', () => {
+  const { container } = render(<Canvas mode="ontology" model={onto} cache={null} comparisonOn refreshing={false} coreIds={['c']} onRetry={() => {}} />);
+  expect(container.querySelector('.gy-orbit-note')).toBeNull();
 });
 
 const orbitOf = (n: number) => ({
@@ -262,22 +281,38 @@ test.each([
   }
 });
 
-test('flow view: Goal, Core and Drivers bands; Core is omitted without core classes', () => {
+test('metrics view: Goal, Core and Drivers bands; Core is omitted without core classes', () => {
   const m = { ...rich, classes: rich.classes.map((c) => (c.id === 'a' ? { ...c, core: true, inbound: 1 } : { ...c, core: false, inbound: 0 })) } as unknown as Model;
-  const { container, rerender } = render(<Canvas mode="flow" model={m} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container, rerender } = render(<Canvas mode="metrics" model={m} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   const ids = (b: Element) => [...b.querySelectorAll('[data-class-id]')].map((e) => e.getAttribute('data-class-id'));
   let bands = [...container.querySelectorAll('.gy-band')];
   expect(bands.map((b) => b.querySelector('.gy-band-title')!.textContent)).toEqual(['Goal', 'Core', 'Drivers']);
   expect(bands.map(ids)).toEqual([['m'], ['a'], ['b']]);
-  rerender(<Canvas mode="flow" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  rerender(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   bands = [...container.querySelectorAll('.gy-band')];
   expect(bands.map((b) => b.querySelector('.gy-band-title')!.textContent)).toEqual(['Goal', 'Drivers']);
 });
 
 test('a core class the member cannot access shows a lock card', () => {
   const m = { ...rich, classes: rich.classes.map((c) => (c.id === 'a' ? { ...c, core: true, inbound: 1 } : c)) } as unknown as Model;
-  const { container } = render(<Canvas mode="flow" model={m} visibleIds={new Set(['m', 'b'])} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
+  const { container } = render(<Canvas mode="metrics" model={m} visibleIds={new Set(['m', 'b'])} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   const a = container.querySelector('[data-class-id="a"]') as HTMLElement;
   expect(a.textContent).toContain('No access to this Data Mart');
   expect(a.querySelector('.gy-lock')).not.toBeNull();
+});
+
+test('has no selection count or Clear; a card click reports its id, and a selected card a chip hides stays selected', () => {
+  const onSelect = vi.fn();
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a', 'b'])} onSelect={onSelect} />);
+  expect(screen.queryByText(/selected$/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+  fireEvent.click(screen.getByText('Alpha'));
+  expect(onSelect).toHaveBeenCalledWith('a');
+});
+
+test('makes no card selectable in the ontology view', () => {
+  const core = { ...rich, classes: rich.classes.map((c) => ({ ...c, core: true })) } as unknown as Model;
+  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a'])} onSelect={() => {}} />);
+  expect(container.querySelector('[aria-pressed][data-class-id]')).toBeNull();
+  expect(screen.queryByText(/selected$/)).toBeNull();
 });
