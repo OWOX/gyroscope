@@ -38,6 +38,7 @@ export interface FlowCanvasProps {
 }
 
 const ICON_BOX = 40;
+const rem = (): number => (typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
 
 type Open = { kind: 'step'; index: number; anchor: Element } | { kind: 'node'; index: number; key: string; anchor: Element };
 
@@ -153,6 +154,25 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   const menuId = menu?.kind === 'step' ? steps[menu.index]?.classId ?? null : null;
   const shownId = menuId ?? hovered ?? kept;
   const iconLeft = (s: number) => Math.min(Math.max(0, xs[s]! + NODE_W / 2 - ICON_BOX / 2), Math.max(0, (width ?? 0) - ICON_BOX));
+  const r = rem();
+  // the card's padding + border, and its width: one decision, used by both the card and the step's label, so they agree and never change on hover
+  const INSET = 0.75 * r + 2;
+  const CARD_W = 22 * r;
+  const facesLeft = (s: number): boolean => iconLeft(s) - INSET + CARD_W > (width ?? 0) && iconLeft(s) + ICON_BOX + INSET - CARD_W >= -INSET;
+  // a label runs from its icon to the next icon on its side (less a margin), half each when two labels face each other
+  const labelMax = (s: number): number => {
+    const gap = 0.625 * r, margin = 0.75 * r;
+    if (facesLeft(s)) {
+      const end = iconLeft(s) - gap;
+      if (s === 0) return Math.max(0, end);
+      const free = end - (iconLeft(s - 1) + ICON_BOX) - margin;
+      return Math.max(0, facesLeft(s - 1) ? free : free / 2);
+    }
+    const start = iconLeft(s) + ICON_BOX + gap;
+    if (s === n - 1) return Math.max(0, (width ?? 0) - start);
+    const free = iconLeft(s + 1) - start - margin;
+    return Math.max(0, facesLeft(s + 1) ? free / 2 : free);
+  };
   // the card is placed so its own icon covers the step icon exactly; mirrored, icon at its right end, when it would run past the plot's right edge
   useLayoutEffect(() => {
     const el = pop.current;
@@ -160,16 +180,11 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     const s = stepIds.indexOf(shownId);
     const box = el.getBoundingClientRect();
     const logo = el.querySelector('.gy-logo')?.getBoundingClientRect();
-    const cur = place && place.id === shownId ? place : null;
-    const flipped = !!cur?.flip;
-    const inset = logo ? (flipped ? box.right - logo.right : logo.left - box.left) : 0;
+    const flip = facesLeft(s);
+    const inset = logo ? (flip ? box.right - logo.right : logo.left - box.left) : 0;
     const top = logo ? -(logo.top - box.top) : 0;
-    const w = box.width;
     const at = iconLeft(s);
-    const plain = at - inset;
-    const mirrored = at + ICON_BOX - w + inset;
-    const flip = plain + w > (width ?? 0) && mirrored >= -inset;
-    const left = flip ? mirrored : plain;
+    const left = flip ? at + ICON_BOX - box.width + inset : at - inset;
     setPlace((p) => (p && p.id === shownId && p.left === left && p.top === top && p.flip === flip ? p : { id: shownId, left, top, flip }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownId, width, n]);
@@ -226,11 +241,15 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
                 onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => enter(id, true)} onBlur={leave}
                 onClick={() => { clearTimeout(timer.current); setHovered(null); setKept((k) => (k === id ? null : id)); }}
               >
-                <MartIcon icon={marts?.get(id)?.icon} size={20} aria-hidden="true" />
+                <span className="gy-flow-tile"><MartIcon icon={marts?.get(id)?.icon} size={20} aria-hidden="true" /></span>
+                <span className="gy-flow-label" aria-hidden="true" data-side={facesLeft(i) ? 'left' : 'right'} title={`${step.title}\n${step.metricLabel}`} style={{ maxWidth: labelMax(i) }} data-hidden={open ? true : undefined}>
+                  <span className="gy-card-title">{step.title}</span>
+                  <span className="gy-card-metric">{step.metricLabel}</span>
+                </span>
               </button>
               {open && (
                 <div
-                  className="gy-flow-pop" ref={pop} data-flip={place?.id === id && place.flip ? true : undefined}
+                  className="gy-flow-pop" ref={pop} data-flip={facesLeft(i) ? true : undefined}
                   style={place?.id === id ? { left: place.left, top: place.top } : { left: iconLeft(i), top: 0 }}
                   onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => clearTimeout(timer.current)} onBlur={leave}
                 >

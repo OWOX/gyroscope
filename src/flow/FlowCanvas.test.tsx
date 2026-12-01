@@ -145,6 +145,67 @@ describe('FlowCanvas', () => {
     } finally { spy.mockRestore(); }
   });
 
+  describe('step labels', () => {
+    const rect = (l: number, w: number) => ({ left: l, top: 0, width: w, height: 0, right: l + w, bottom: 0, x: l, y: 0, toJSON() {} }) as DOMRect;
+    const wide = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('gy-flow-plot') ? rect(0, 1000) : rect(0, 0);
+    });
+    const label = (title: string) => icon(title).querySelector<HTMLElement>('.gy-flow-label')!;
+
+    it('shows each step\'s title and metric with no hover', () => {
+      render(view());
+      expect(label('Sessions')).toHaveTextContent('Sessions');
+      expect(label('Sessions')).toHaveTextContent(stepsFor(base)[0]!.metricLabel);
+      expect(label('Orders')).toHaveTextContent(stepsFor(base)[1]!.metricLabel);
+      expect(label('Sessions')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('puts a mirrored step\'s label on the left and the others on the right', async () => {
+      const spy = wide();
+      try {
+        render(view());
+        await screen.findByRole('group', { name: 'Flow' });
+        expect(label('Sessions')).toHaveAttribute('data-side', 'right');
+        expect(label('Orders')).toHaveAttribute('data-side', 'left');
+        fireEvent.click(icon('Orders'));
+        expect(document.querySelector('.gy-flow-pop')).toHaveAttribute('data-flip');
+        fireEvent.click(icon('Orders'));
+        fireEvent.click(icon('Sessions'));
+        expect(document.querySelector('.gy-flow-pop')).not.toHaveAttribute('data-flip');
+      } finally { spy.mockRestore(); }
+    });
+
+    it('keeps the card when the label is clicked', () => {
+      render(view());
+      fireEvent.click(label('Sessions'));
+      expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('limits a label to the room before the next icon, so labels do not overlap', async () => {
+      const spy = wide();
+      try {
+        const [sess, ord] = stepsFor(base);
+        const steps = [sess!, ord!, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null }];
+        const more = new Map(blendables).set('O', { availableSources: [
+          { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
+          { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
+        ], mainUniqueCountKeyFields: ['id'] });
+        render(view({ steps, blendables: more }));
+        await screen.findByRole('group', { name: 'Flow' });
+        const left = (el: HTMLElement) => parseFloat(el.style.left);
+        const max = (t: string) => parseFloat(label(t).style.maxWidth);
+        const order = steps.map((st) => st.title);
+        const at = order.map((t) => left(icon(t))), mx = order.map((t) => max(t));
+        // the first step faces right toward the middle one (also facing right): the room up to its icon, less 0.75rem
+        expect(mx[0]).toBeCloseTo(at[1]! - (at[0]! + 40 + 10) - 12);
+        // the middle step faces right toward the last step, whose label faces left: the room is split in half
+        expect(mx[1]).toBeCloseTo((at[2]! - (at[1]! + 40 + 10) - 12) / 2);
+        // the last step faces left toward the middle step, whose label faces right: half again
+        expect(mx[2]).toBeCloseTo((at[2]! - 10 - (at[1]! + 40) - 12) / 2);
+      } finally { spy.mockRestore(); }
+    });
+  });
+
   describe('card placement', () => {
     const rect = (l: number, t: number, w: number, h: number) => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t, toJSON() {} }) as DOMRect;
     const place = (last: boolean) => {

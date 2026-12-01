@@ -850,9 +850,14 @@ button.gy-badge:hover { color: var(--foreground); }
 /* --- flow on the canvas -------------------------------------------------- */
 .gy-flow-canvas { display: grid; gap: 1rem; min-width: 0; }
 .gy-flow-head { position: relative; height: 40px; }
-.gy-flow-step { position: absolute; top: 0; display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 0.5rem; background: var(--muted); color: var(--foreground); cursor: pointer; }
-.gy-flow-step:hover { filter: brightness(0.95); }
-.gy-flow-step[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--primary); }
+.gy-flow-step { position: absolute; top: 0; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 0.5rem; background: none; color: var(--foreground); cursor: pointer; }
+.gy-flow-tile { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 0.5rem; background: var(--muted); }
+.gy-flow-step:hover .gy-flow-tile { filter: brightness(0.95); }
+.gy-flow-step[aria-pressed='true'] .gy-flow-tile { box-shadow: 0 0 0 2px var(--primary); }
+/* The card head's two lines, always shown beside the icon: on its right, or on its left when the step's card opens mirrored. */
+.gy-flow-label { position: absolute; top: 0; left: calc(100% + 0.625rem); height: 100%; display: flex; flex-direction: column; justify-content: center; text-align: left; line-height: 1.3; overflow: hidden; }
+.gy-flow-label[data-side='left'] { left: auto; right: calc(100% + 0.625rem); text-align: right; }
+.gy-flow-label[data-hidden] { visibility: hidden; }
 .gy-flow-step[aria-expanded='true'] { z-index: 31; }
 .gy-flow-step:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .gy-flow-pop { position: absolute; top: 100%; z-index: 30; width: 22rem; max-width: 100%; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
