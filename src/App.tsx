@@ -419,6 +419,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
             projectId={ctx.projectId}
             markdown={markdown}
             weekStart={settings.weekStart}
+            coreIds={setup.settings?.coreClasses}
             onOpen={navigate}
             comparisonOn={!!range && compare.kind !== 'off'} refreshing={refreshing || loading} onRetry={() => void refresh(true)}
           />
