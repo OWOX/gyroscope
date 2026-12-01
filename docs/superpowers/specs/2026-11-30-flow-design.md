@@ -13,13 +13,13 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 1. Flow is a button to the left of the date range control.
 2. A click on a card selects it. Two or more selected cards make the button active. Otherwise the button is disabled and its tooltip names the blocker.
 3. With Flow on, the selected cards become the steps: they line up left to right, the top selected card moves to the far right, and ribbons run between them. Unselected cards are hidden.
-10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept.
 4. Each step starts on its card's key metric, with no stacking. Metric and Stack by stay in the step's menu.
 5. "Flow" now means this Sankey. The date-range canvas, called "the flow view" today, is renamed "the metrics view" in code and docs.
 6. The data-explorer code is ported into Gyroscope, rebuilt on Gyroscope's UI kit. No shared package.
 7. A node's Include and Exclude add flow filters (Filter, or Slice on a joined step), shown as removable chips above the flow.
 8. Selection, Flow on or off, each card's Metric and Stack by, collapsed nodes and flow filters are saved per member.
 9. data-explorer keeps its label changes ("Count unique", "Sum of Amount", the Sankey icon, "Step" in its Sankey chart) and drops its Flow view.
+10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept.
 
 ## Behaviour
 
