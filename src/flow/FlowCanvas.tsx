@@ -59,7 +59,7 @@ export function RuleChips({ rules, steps, model, details, onRemove }: {
   );
 }
 
-/** The selected cards in a row, the Sankey under them: the cards are the step headers, and each node sits under its card. */
+/** The selected cards in a row, the Sankey under them (both scroll sideways together when the steps do not fit): the cards are the step headers, and each node sits under its card. */
 export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, details, blendables, version, card }: FlowCanvasProps): ReactNode {
   const stepIds = steps.map((s) => s.classId);
   const activeRules = prefs.rules.filter((r) => stepIds.includes(r.classId));
@@ -157,7 +157,9 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
 
   return (
     <div className="gy-flow-canvas">
-      <div className="gy-flow-cards" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+      <div className="gy-flow-scroll">
+      <div className="gy-flow-body">
+      <div className="gy-flow-cards" style={{ gridTemplateColumns: `repeat(${n}, minmax(22rem, 1fr))` }}>
         {steps.map((step, i) => {
           const cls = model.classes.find((c) => c.id === step.classId);
           if (!cls) return null;
@@ -183,6 +185,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
             {...(data ? { onNode: (step: number, key: string, anchor: Element) => setMenu({ kind: 'node', index: step, key, anchor }), canOpen: (step: number, key: string) => nodeItems(step, key).length > 0 } : {})}
           />
         )}
+      </div>
+      </div>
       </div>
       {!error && data && (note || data.capped) && (
         <div className="gy-flow-notes">

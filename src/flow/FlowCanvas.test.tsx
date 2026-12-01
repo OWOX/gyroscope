@@ -47,9 +47,19 @@ describe('FlowCanvas', () => {
     render(view());
     const cards = document.querySelector<HTMLElement>('.gy-flow-cards')!;
     expect([...cards.querySelectorAll<HTMLElement>('[data-class-id]')].map((el) => el.dataset.classId)).toEqual(['S', 'O']);
-    expect(cards.style.gridTemplateColumns).toBe('repeat(2, minmax(0, 1fr))');
+    expect(cards.style.gridTemplateColumns).toBe('repeat(2, minmax(22rem, 1fr))');
     expect(await screen.findByRole('group', { name: 'Flow' })).toBeInTheDocument();
     expect(document.querySelector('.gy-flow-plot')).toContainElement(screen.getByRole('group', { name: 'Flow' }));
+  });
+
+  it('scrolls the cards and the plot together, and never squeezes a card', async () => {
+    render(view());
+    const scroll = document.querySelector<HTMLElement>('.gy-flow-scroll')!;
+    expect(scroll).toContainElement(document.querySelector<HTMLElement>('.gy-flow-cards'));
+    expect(scroll).toContainElement(document.querySelector<HTMLElement>('.gy-flow-plot'));
+    for (const slot of document.querySelectorAll<HTMLElement>('.gy-flow-slot')) expect(slot.style.width).toBe('');
+    expect(document.querySelector('.gy-flow-cards')!.getAttribute('style')).not.toMatch(/minmax\(0/);
+    await screen.findByRole('group', { name: 'Flow' });
   });
 
   it('closes the open menu when the rules change', async () => {
