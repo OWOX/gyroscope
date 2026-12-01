@@ -37,7 +37,7 @@ export interface FlowCanvasProps {
   card: (cls: ClassNode, menu: ReactNode) => ReactNode;
 }
 
-const ICON_BOX = 28;
+const ICON_BOX = 40;
 
 type Open = { kind: 'step'; index: number; anchor: Element } | { kind: 'node'; index: number; key: string; anchor: Element };
 
@@ -124,7 +124,7 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   }, [stepsKey]);
   const icons = useRef(new Map<string, HTMLButtonElement>());
   const pop = useRef<HTMLDivElement>(null);
-  const [popLeft, setPopLeft] = useState<{ id: string; left: number } | null>(null);
+  const [place, setPlace] = useState<{ id: string; left: number; top: number; flip: boolean } | null>(null);
 
   const collapsed = useMemo(
     () => new Set(prefs.collapsed.flatMap((c) => { const i = stepIds.indexOf(c.classId); return i >= 0 ? [nodeId(i, c.key)] : []; })),
@@ -153,14 +153,24 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   const menuId = menu?.kind === 'step' ? steps[menu.index]?.classId ?? null : null;
   const shownId = menuId ?? hovered ?? kept;
   const iconLeft = (s: number) => Math.min(Math.max(0, xs[s]! + NODE_W / 2 - ICON_BOX / 2), Math.max(0, (width ?? 0) - ICON_BOX));
-  // the popup sits under its icon, its left clamped to stay inside the plot
+  // the card is placed so its own icon covers the step icon exactly; mirrored, icon at its right end, when it would run past the plot's right edge
   useLayoutEffect(() => {
     const el = pop.current;
-    if (!el || !shownId) { setPopLeft(null); return; }
+    if (!el || !shownId) { setPlace(null); return; }
     const s = stepIds.indexOf(shownId);
-    const w = el.getBoundingClientRect().width;
-    const left = Math.min(Math.max(0, iconLeft(s) + ICON_BOX / 2 - w / 2), Math.max(0, (width ?? 0) - w));
-    setPopLeft((p) => (p && p.id === shownId && p.left === left ? p : { id: shownId, left }));
+    const box = el.getBoundingClientRect();
+    const logo = el.querySelector('.gy-logo')?.getBoundingClientRect();
+    const cur = place && place.id === shownId ? place : null;
+    const flipped = !!cur?.flip;
+    const inset = logo ? (flipped ? box.right - logo.right : logo.left - box.left) : 0;
+    const top = logo ? -(logo.top - box.top) : 0;
+    const w = box.width;
+    const at = iconLeft(s);
+    const plain = at - inset;
+    const mirrored = at + ICON_BOX - w + inset;
+    const flip = plain + w > (width ?? 0) && mirrored >= -inset;
+    const left = flip ? mirrored : plain;
+    setPlace((p) => (p && p.id === shownId && p.left === left && p.top === top && p.flip === flip ? p : { id: shownId, left, top, flip }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownId, width, n]);
 
@@ -220,7 +230,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
               </button>
               {open && (
                 <div
-                  className="gy-flow-pop" ref={pop} style={{ left: popLeft?.id === id ? popLeft.left : iconLeft(i) }}
+                  className="gy-flow-pop" ref={pop} data-flip={place?.id === id && place.flip ? true : undefined}
+                  style={place?.id === id ? { left: place.left, top: place.top } : { left: iconLeft(i), top: 0 }}
                   onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => clearTimeout(timer.current)} onBlur={leave}
                 >
                   {card(cls, button)}

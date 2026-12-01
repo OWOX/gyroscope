@@ -19,7 +19,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 7. A node's Include and Exclude add flow filters (Filter, or Slice on a joined step), shown as removable chips above the flow.
 8. Selection, Flow on or off, each card's Metric and Stack by, collapsed nodes and flow filters are saved per member.
 9. data-explorer keeps its label changes ("Count unique", "Sum of Amount", the Sankey icon, "Step" in its Sankey chart) and drops its Flow view.
-10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept.
+10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept. The shown card's own icon sits exactly on the step icon.
 
 ## Behaviour
 
@@ -45,7 +45,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 ### The flow
 
 1. Step order: the top selected card is the last step, on the right. "Top" is the first in the canvas's reading order: the goal band, then core, then drivers, each left to right, top to bottom. The other selected cards follow the same reading order, left to right.
-2. Each step has its Data Mart's icon above its column of nodes, centred on it. The steps share the width evenly, so the flow fits its area at any step count. Hovering the icon (or focusing it) shows the step's card, unchanged, floating under the icon over the flow; it hides when the pointer leaves both. A click on the icon keeps the card shown (`aria-pressed="true"`); another click, or Escape, lets it go. One card is kept at a time: keeping another lets the first go. Showing or keeping a card never moves the icons or the flow. The context chips are hidden while Flow is on; the toolbar shows the flow filter chips instead.
+2. Each step has its Data Mart's icon above its column of nodes, centred on it. The steps share the width evenly, so the flow fits its area at any step count. Hovering the icon (or focusing it) shows the step's card, unchanged, placed so its own Data Mart icon covers the step icon exactly (mirrored, icon at its right end, when it would run past the right edge); it hides when the pointer leaves both. A click on the icon keeps the card shown (`aria-pressed="true"`); another click, or Escape, lets it go. One card is kept at a time: keeping another lets the first go. Showing or keeping a card never moves the icons or the flow. The context chips are hidden while Flow is on; the toolbar shows the flow filter chips instead.
 3. The Sankey is the one ported from data-explorer: each step on its own scale, tapered ribbons, the largest 8 values then Other, with (blank) first. Colours follow the first step.
 4. Hover a node: "<card> · <metric> by <field>: <value>, <value text> (<share>%)". Hover a ribbon: "Google → Shoes: 600 Sessions · $4,000 Revenue".
 5. Click a node: Collapse (a hatched square beside the node, its ribbons onward hidden; Expand on a collapsed node), Include <value>, Exclude <value>. On a step whose Data Mart is joined in a link read, Include and Exclude open Filter and Slice, with the hints from data-explorer. Include and Exclude are not shown on Other or on a step with no stacking.

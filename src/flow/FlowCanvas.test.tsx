@@ -141,8 +141,58 @@ describe('FlowCanvas', () => {
       expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('x', '0');
       expect(document.querySelector('[data-flow-node^="1|"]')).toHaveAttribute('x', '320');
       expect(icon('Sessions').style.left).toBe('0px');
-      expect(icon('Orders').style.left).toBe('308px');
+      expect(icon('Orders').style.left).toBe('296px');
     } finally { spy.mockRestore(); }
+  });
+
+  describe('card placement', () => {
+    const rect = (l: number, t: number, w: number, h: number) => ({ left: l, top: t, width: w, height: h, right: l + w, bottom: t + h, x: l, y: t, toJSON() {} }) as DOMRect;
+    const place = (last: boolean) => {
+      const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('gy-flow-plot')) return rect(0, 0, 1000, 300);
+        if (this.classList.contains('gy-flow-pop')) return rect(parseFloat(this.style.left) || 0, parseFloat(this.style.top) || 0, 352, 120);
+        if (this.classList.contains('gy-logo')) {
+          const pop = this.closest<HTMLElement>('.gy-flow-pop')!;
+          const l = parseFloat(pop.style.left) || 0, t = parseFloat(pop.style.top) || 0;
+          return rect(pop.hasAttribute('data-flip') ? l + 352 - 14 - 40 : l + 14, t + 14, 40, 40);
+        }
+        return rect(0, 0, 0, 0);
+      });
+      const card = (cls: { id: string; title: string }, menu: React.ReactNode) => <div data-class-id={cls.id}><span className="gy-logo" />{cls.title}{menu}</div>;
+      render(view({ card }));
+      fireEvent.click(icon(last ? 'Orders' : 'Sessions'));
+      return spy;
+    };
+
+    it('puts the card so its icon covers the step icon', async () => {
+      const spy = place(false);
+      try {
+        await screen.findByRole('group', { name: 'Flow' });
+        const pop = document.querySelector<HTMLElement>('.gy-flow-pop')!;
+        expect(pop.style.left).toBe(`${parseFloat(icon('Sessions').style.left) - 14}px`);
+        expect(pop.style.top).toBe('-14px');
+        expect(pop).not.toHaveAttribute('data-flip');
+      } finally { spy.mockRestore(); }
+    });
+
+    it('mirrors the card at the right edge, its icon at its right end', async () => {
+      const spy = place(true);
+      try {
+        await screen.findByRole('group', { name: 'Flow' });
+        const pop = document.querySelector<HTMLElement>('.gy-flow-pop')!;
+        expect(pop).toHaveAttribute('data-flip');
+        expect(pop.style.left).toBe(`${parseFloat(icon('Orders').style.left) + 40 + 14 - 352}px`);
+        expect(pop.style.top).toBe('-14px');
+      } finally { spy.mockRestore(); }
+    });
+
+    it('keeps the shown step icon above the card', () => {
+      const spy = place(false);
+      try {
+        expect(icon('Sessions')).toHaveAttribute('aria-expanded', 'true');
+        expect(icon('Orders')).toHaveAttribute('aria-expanded', 'false');
+      } finally { spy.mockRestore(); }
+    });
   });
 
   it('drops a kept card whose class is no longer a step', () => {
