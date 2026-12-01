@@ -46,8 +46,8 @@ interface Props {
   selected?: ReadonlySet<string>;
   onSelect?: (id: string) => void;
   onClearSelection?: () => void;
-  /** The flow (metrics view): its rule chips replace the context chips and its cards row replaces the bands. */
-  flow?: Omit<FlowCanvasProps, 'card'> | null;
+  /** The flow (metrics view): its rule chips replace the context chips and its step icons (each showing its card) replace the bands. */
+  flow?: Omit<FlowCanvasProps, 'card' | 'marts'> | null;
 }
 
 /** A line's colour: a status of the calculated metric it stands for, or 'none' when no metric on the canvas is one of its fields. */
@@ -218,7 +218,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     return () => ro.disconnect();
   }, [layout, onto, model, cache, mode]);
 
-  const card = (cls: ClassNode, menu?: ReactNode) => (
+  const card = (cls: ClassNode, menu?: ReactNode, selectable = mode === 'metrics') => (
     <div key={cls.id} className="gy-slot" onPointerEnter={() => setHover(cls.id)} onPointerLeave={() => setHover(null)}>
       <Card
         cls={cls}
@@ -240,7 +240,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         weekStart={weekStart}
         onRetry={onRetry}
         menu={menu}
-        {...(mode === 'metrics' ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
+        {...(selectable ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
       />
     </div>
   );
@@ -306,7 +306,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
             {onto.core.length === 0 && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
           </ul>
         ) : flow ? (
-          <FlowCanvas {...flow} card={(cls, menu) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu)} />
+          <FlowCanvas {...flow} marts={marts} card={(cls, menu) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, false)} />
         ) : (
         <div className="gy-bands">
           <section className="gy-band">

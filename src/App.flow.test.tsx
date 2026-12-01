@@ -84,8 +84,8 @@ describe('Flow on the canvas', () => {
     expect(flow).toBeEnabled();
     fireEvent.click(flow);
     await flowSvg();
-    const row = document.querySelector('.gy-flow-cards')!;
-    expect([...row.querySelectorAll<HTMLElement>('[data-class-id]')].map((el) => el.dataset.classId)).toEqual([SID, OID]);
+    expect([...document.querySelectorAll('.gy-flow-step')].map((el) => el.getAttribute('aria-label'))).toEqual(['Sessions', 'Orders']);
+    expect(card(OID)).toBeNull();
     expect(card(CID)).toBeNull();
     expect(document.querySelector('.gy-bands')).toBeNull();
     expect(screen.getByRole('button', { name: 'Flow' })).toHaveAttribute('aria-pressed', 'true');
@@ -105,11 +105,13 @@ describe('Flow on the canvas', () => {
     const { deps } = await setup({ prefs: FLOW_ON });
     render(<App ctx={ctx()} deps={deps} />);
     await flowSvg();
+    // a card shown from an icon is not selectable: the selection is cleared from the toolbar
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
     fireEvent.click(card(SID));
+    expect(screen.getByRole('group', { name: 'Flow' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(document.querySelector('.gy-bands')).toBeTruthy());
     expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
-    expect(screen.getByText('1 selected')).toBeInTheDocument();
-    expect(card(OID)).toHaveAttribute('data-selected', 'true');
     expect(screen.getByRole('button', { name: 'Flow' })).toBeDisabled();
   });
 
@@ -170,6 +172,7 @@ describe('Flow on the canvas', () => {
     render(<App ctx={ctx()} deps={deps} />);
     await flowSvg();
     expect(screen.getByRole('button', { name: 'Flow' })).toHaveAttribute('aria-pressed', 'true');
+    expect(document.querySelectorAll('.gy-flow-step')).toHaveLength(2);
     expect(card(CID)).toBeNull();
   });
 
@@ -179,6 +182,7 @@ describe('Flow on the canvas', () => {
     await flowSvg();
     await settled();
     const before = traversals();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
     const menu = screen.getByRole('menu', { name: 'Sessions step' });
     expect(within(menu).getByRole('menuitem', { name: 'Metric' })).toBeInTheDocument();

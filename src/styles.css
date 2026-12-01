@@ -849,13 +849,13 @@ button.gy-badge:hover { color: var(--foreground); }
 
 /* --- flow on the canvas -------------------------------------------------- */
 .gy-flow-canvas { display: grid; gap: 1rem; min-width: 0; }
-/* Cards keep their width; the cards and the plot scroll together when the steps do not fit. */
-.gy-flow-scroll { overflow-x: auto; min-width: 0; padding: 4px; margin: -4px; } /* room for the selected card outline */
-.gy-flow-body { display: grid; gap: 1rem; width: max-content; min-width: 100%; }
-.gy-flow-cards { display: grid; gap: 3.75rem; }
-.gy-flow-slot { display: flex; min-width: 0; }
-.gy-flow-slot > .gy-slot { flex: 1; min-width: 0; justify-content: center; }
-.gy-flow-slot .gy-row-btn { opacity: 1; }
+.gy-flow-head { position: relative; height: 32px; }
+.gy-flow-step { position: absolute; top: 2px; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--foreground); cursor: pointer; }
+.gy-flow-step:hover, .gy-flow-step[aria-pressed='true'] { background: var(--muted); }
+.gy-flow-step[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--primary); }
+.gy-flow-step:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gy-flow-pop { position: absolute; top: 100%; z-index: 30; width: 22rem; max-width: 100%; margin-top: 4px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1); }
+.gy-flow-pop .gy-row-btn { opacity: 1; }
 .gy-flow-plot { position: relative; min-width: 0; min-height: 2rem; }
 .gy-flow-error { display: flex; align-items: center; gap: 0.75rem; margin: 0; font-size: 0.8125rem; }
 .gy-flow-error p { margin: 0; }

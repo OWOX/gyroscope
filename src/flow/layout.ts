@@ -1,10 +1,12 @@
 // The flow's geometry, pure. Each step has its own scale (its metric has its own unit), so every step fills the height and a ribbon's
-// two ends are measured in their own step: it can be wider at one end. Steps sit at the given x, measured from the cards.
+// two ends are measured in their own step: it can be wider at one end. Steps sit at the given x, from the plot's left edge.
 import { OTHER_KEY, isBlankKey } from './keys';
 import type { FlowLink, FlowNode } from './fold';
 
 export const NODE_W = 16;
 export const NODE_GAP = 14;
+/** The x of each of n steps, shared evenly over the width: the first at 0, the last ending at the right edge; a single step sits at 0. */
+export const evenXs = (n: number, width: number): number[] => Array.from({ length: n }, (_, s) => (n < 2 ? 0 : (s * (width - NODE_W)) / (n - 1)));
 export type Tone = { kind: 'series'; color: string } | { kind: 'blank' } | { kind: 'other' };
 
 const LABEL_COLORS = 12;

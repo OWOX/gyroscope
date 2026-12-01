@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLANK_KEY, OTHER_KEY } from './keys';
-import { NODE_GAP, columnColors, layoutFlow, nodeId } from './layout';
+import { NODE_GAP, NODE_W, columnColors, evenXs, layoutFlow, nodeId } from './layout';
 
 const steps = [[{ key: 'a', value: 3 }, { key: 'b', value: 1 }], [{ key: 'x', value: 1000 }]];
 const links = [[{ source: 'a', target: 'x', from: 3, to: 600 }, { source: 'b', target: 'x', from: 1, to: 400 }]];
@@ -77,5 +77,15 @@ describe('columnColors', () => {
     expect(c.get('New')).toBe(c.get('new'));
     expect(c.get('New')).not.toBe(c.get('Paid'));
     expect(c.get('Paid')).toMatch(/^var\(--gy-series-(1[0-2]|[1-9])\)$/);
+  });
+});
+
+describe('evenXs', () => {
+  it('shares the width evenly, the last node ending at the right edge', () => {
+    expect(evenXs(3, 336)).toEqual([0, 160, 320]);
+    expect(336 - NODE_W).toBe(320);
+  });
+  it('puts a single step at 0', () => {
+    expect(evenXs(1, 500)).toEqual([0]);
   });
 });

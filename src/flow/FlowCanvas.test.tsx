@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwoxLike } from '../owox/sources';
 import { blendables, details, model } from './fixtures.test-util';
 import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
@@ -40,30 +40,137 @@ const props = (over: Partial<FlowCanvasProps> = {}): FlowCanvasProps => {
     ...over,
   };
 };
+const icon = (title: string) => screen.getByRole('button', { name: title });
+const shown = () => [...document.querySelectorAll<HTMLElement>('[data-class-id]')].map((el) => el.dataset.classId);
 const view = (over: Partial<FlowCanvasProps> = {}) => <FlowCanvas {...props(over)} />;
 
 describe('FlowCanvas', () => {
-  it('lays the cards in a row in step order with the flow under them', async () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('shows one icon per step, named by its card, in step order, and no card until one is hovered', async () => {
     render(view());
-    const cards = document.querySelector<HTMLElement>('.gy-flow-cards')!;
-    expect([...cards.querySelectorAll<HTMLElement>('[data-class-id]')].map((el) => el.dataset.classId)).toEqual(['S', 'O']);
-    expect(cards.style.gridTemplateColumns).toBe('repeat(2, minmax(22rem, 1fr))');
+    const icons = [...document.querySelectorAll<HTMLElement>('.gy-flow-step')];
+    expect(icons.map((b) => b.getAttribute('aria-label'))).toEqual(['Sessions', 'Orders']);
+    expect(icons.every((b) => b.closest('.gy-flow-head'))).toBe(true);
+    expect(shown()).toEqual([]);
+    expect(document.querySelector('.gy-flow-cards, .gy-flow-scroll')).toBeNull();
     expect(await screen.findByRole('group', { name: 'Flow' })).toBeInTheDocument();
     expect(document.querySelector('.gy-flow-plot')).toContainElement(screen.getByRole('group', { name: 'Flow' }));
   });
 
-  it('scrolls the cards and the plot together, and never squeezes a card', async () => {
+  it('shows a step\'s card while its icon is hovered and hides it after the linger', () => {
+    vi.useFakeTimers();
     render(view());
-    const scroll = document.querySelector<HTMLElement>('.gy-flow-scroll')!;
-    expect(scroll).toContainElement(document.querySelector<HTMLElement>('.gy-flow-cards'));
-    expect(scroll).toContainElement(document.querySelector<HTMLElement>('.gy-flow-plot'));
-    for (const slot of document.querySelectorAll<HTMLElement>('.gy-flow-slot')) expect(slot.style.width).toBe('');
-    expect(document.querySelector('.gy-flow-cards')!.getAttribute('style')).not.toMatch(/minmax\(0/);
-    await screen.findByRole('group', { name: 'Flow' });
+    fireEvent.pointerEnter(icon('Sessions'));
+    expect(shown()).toEqual(['S']);
+    expect(document.querySelector('.gy-flow-pop')).toContainElement(document.querySelector('[data-class-id="S"]'));
+    fireEvent.pointerLeave(icon('Sessions'));
+    expect(shown()).toEqual(['S']);
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(shown()).toEqual([]);
+  });
+
+  it('lets the pointer cross into the card', () => {
+    vi.useFakeTimers();
+    render(view());
+    fireEvent.pointerEnter(icon('Sessions'));
+    fireEvent.pointerLeave(icon('Sessions'));
+    act(() => { vi.advanceTimersByTime(100); });
+    fireEvent.pointerEnter(document.querySelector('.gy-flow-pop')!);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(shown()).toEqual(['S']);
+    fireEvent.pointerLeave(document.querySelector('.gy-flow-pop')!);
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(shown()).toEqual([]);
+  });
+
+  it('shows the card when the icon is focused', () => {
+    render(view());
+    fireEvent.focus(icon('Orders'));
+    expect(shown()).toEqual(['O']);
+  });
+
+  it('keeps a card on click, and a second click lets it go', () => {
+    vi.useFakeTimers();
+    render(view());
+    fireEvent.click(icon('Sessions'));
+    expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.pointerEnter(icon('Sessions'));
+    fireEvent.pointerLeave(icon('Sessions'));
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(shown()).toEqual(['S']);
+    fireEvent.click(icon('Sessions'));
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'false');
+    expect(shown()).toEqual([]);
+  });
+
+  it('keeps one card at a time', () => {
+    render(view());
+    fireEvent.click(icon('Sessions'));
+    fireEvent.click(icon('Orders'));
+    expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'false');
+    expect(icon('Orders')).toHaveAttribute('aria-pressed', 'true');
+    expect(shown()).toEqual(['O']);
+  });
+
+  it('lets a card go on Escape and puts focus back on its icon', () => {
+    render(view());
+    fireEvent.click(icon('Sessions'));
+    fireEvent.keyDown(document.querySelector('[data-class-id="S"]')!, { key: 'Escape' });
+    expect(shown()).toEqual([]);
+    expect(icon('Sessions')).toHaveFocus();
+    expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('never moves an icon when a card is shown or kept', () => {
+    render(view());
+    const lefts = () => [...document.querySelectorAll<HTMLElement>('.gy-flow-step')].map((b) => b.style.left);
+    const before = lefts();
+    expect(before.every((l) => l !== '')).toBe(true);
+    fireEvent.click(icon('Sessions'));
+    fireEvent.pointerEnter(icon('Orders'));
+    expect(lefts()).toEqual(before);
+  });
+
+  it('spreads the steps over the plot and centres each icon on its column, inside the plot', async () => {
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, width: 336, top: 0, right: 336, bottom: 0, height: 0, x: 0, y: 0, toJSON() {} }) as DOMRect);
+    try {
+      render(view());
+      await screen.findByRole('group', { name: 'Flow' });
+      expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('x', '0');
+      expect(document.querySelector('[data-flow-node^="1|"]')).toHaveAttribute('x', '320');
+      expect(icon('Sessions').style.left).toBe('0px');
+      expect(icon('Orders').style.left).toBe('308px');
+    } finally { spy.mockRestore(); }
+  });
+
+  it('drops a kept card whose class is no longer a step', () => {
+    const { rerender } = render(view());
+    fireEvent.click(icon('Sessions'));
+    rerender(view({ steps: stepsFor(base).slice(1) }));
+    expect(shown()).not.toContain('S');
+    rerender(view());
+    expect(shown()).toEqual([]);
+  });
+
+  it('opens the step menu from a shown card and keeps the card shown while it is open', async () => {
+    vi.useFakeTimers();
+    const onPrefs = vi.fn();
+    render(view({ onPrefs }));
+    fireEvent.pointerEnter(icon('Sessions'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+    fireEvent.pointerLeave(icon('Sessions'));
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(shown()).toEqual(['S']);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stack by' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'No stacking' }));
+    expect(onPrefs).toHaveBeenCalledWith(expect.objectContaining({ steps: expect.objectContaining({ S: { metric: { kind: 'uniqueCount' } } }) }));
   });
 
   it('closes the open menu when the rules change', async () => {
     const { rerender } = render(view());
+    fireEvent.pointerEnter(icon('Sessions'));
     fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
     expect(screen.getByRole('menu', { name: 'Sessions step' })).toBeInTheDocument();
     const rule: FlowRule = { classId: 'S', field: 'source', operator: 'eq', value: 'google', slice: false };
@@ -73,6 +180,7 @@ describe('FlowCanvas', () => {
 
   it('keeps the menu open while nothing in the flow changes', async () => {
     const { rerender } = render(view());
+    fireEvent.pointerEnter(icon('Sessions'));
     fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
     rerender(view());
     expect(screen.getByRole('menu', { name: 'Sessions step' })).toBeInTheDocument();
@@ -81,6 +189,7 @@ describe('FlowCanvas', () => {
   it('sends a step menu choice to onPrefs', async () => {
     const onPrefs = vi.fn();
     render(view({ onPrefs }));
+    fireEvent.pointerEnter(icon('Sessions'));
     fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Stack by' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'No stacking' }));
@@ -219,23 +328,6 @@ describe('FlowCanvas', () => {
     expect(last).not.toHaveAttribute('role', 'button');
     expect(last).not.toHaveAttribute('aria-haspopup');
     expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('aria-haspopup', 'menu');
-  });
-
-  it('measures each node under the card, not the slot', async () => {
-    const rect = (left: number, width: number) => () => ({ left, width, top: 0, right: left + width, bottom: 0, height: 0, x: left, y: 0, toJSON() {} }) as DOMRect;
-    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains('gy-card')) return rect(40, 100)();
-      if (this.classList.contains('gy-flow-slot')) return rect(0, 500)();
-      return rect(0, 600)();
-    });
-    try {
-      render(view({ card: (cls, menu) => <div className="gy-card" data-class-id={cls.id}>{cls.title}{menu}</div> }));
-      await screen.findByRole('group', { name: 'Flow' });
-      const x = Number(document.querySelector('[data-flow-node="0|google"]')!.getAttribute('x'));
-      // card centre 90 minus half a node, never the slot centre 250
-      expect(x).toBeLessThan(90);
-      expect(x).toBeGreaterThan(40);
-    } finally { spy.mockRestore(); }
   });
 
   it('shows the error and a Retry that reads again', async () => {

@@ -1,5 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MoreHorizontal, X } from 'lucide-react';
+import { LINGER_MS, type MartInfo } from '../ui/Card';
+import { MartIcon } from '../ui/MartIcon';
 import type { ClassNode, DateWindow, Model } from '../types';
 import type { Blendable, MartDetail, OwoxLike } from '../owox/sources';
 import { LoadingBar } from '../ui/LoadingBar';
@@ -7,7 +9,7 @@ import { FlowChart } from './FlowChart';
 import { FlowMenu, type FlowMenuItem } from './FlowMenu';
 import { joinOf, type Join } from './join';
 import { labelOf } from './keys';
-import { NODE_W, nodeId } from './layout';
+import { NODE_W, evenXs, nodeId } from './layout';
 import { nodeMenuItems, stepMenuItems } from './menus';
 import { addRule, removeRule, setStepPrefs, toggleCollapsed } from './prefs';
 import { linkRead, nodeRead } from './queries';
@@ -29,12 +31,15 @@ export interface FlowCanvasProps {
   blendables: ReadonlyMap<string, Blendable>;
   /** Bumps on Refresh. */
   version: number;
+  /** The Data Marts' icons, by class id. */
+  marts?: ReadonlyMap<string, MartInfo>;
   /** Renders a class's card, with the step menu button in its head. */
   card: (cls: ClassNode, menu: ReactNode) => ReactNode;
 }
 
+const ICON_BOX = 28;
+
 type Open = { kind: 'step'; index: number; anchor: Element } | { kind: 'node'; index: number; key: string; anchor: Element };
-type Geometry = { xs: number[]; width: number };
 
 /** One chip per rule, in the toolbar; a rule on a class that is not a step is dimmed and not applied. */
 export function RuleChips({ rules, steps, model, details, onRemove }: {
@@ -59,8 +64,8 @@ export function RuleChips({ rules, steps, model, details, onRemove }: {
   );
 }
 
-/** The selected cards in a row, the Sankey under them (both scroll sideways together when the steps do not fit): the cards are the step headers, and each node sits under its card. */
-export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, details, blendables, version, card }: FlowCanvasProps): ReactNode {
+/** The Sankey with each step's Data Mart icon above its nodes: hovering the icon shows the card, a click keeps it. The steps share the width evenly. */
+export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, details, blendables, version, marts, card }: FlowCanvasProps): ReactNode {
   const stepIds = steps.map((s) => s.classId);
   const activeRules = prefs.rules.filter((r) => stepIds.includes(r.classId));
   const joins: Join[] = steps.slice(1).map((s, i) => joinOf(steps[i]!.martId, s.martId, blendables)!);
@@ -88,29 +93,38 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   useEffect(() => setMenu(null), [data, stepsKey, prefs.collapsed, prefs.rules]);
 
   const plot = useRef<HTMLDivElement>(null);
-  const slots = useRef<(HTMLDivElement | null)[]>([]);
-  const [geo, setGeo] = useState<Geometry | null>(null);
+  const [width, setWidth] = useState<number | null>(null);
   const n = steps.length;
   useLayoutEffect(() => {
     const el = plot.current;
     if (!el) return;
-    const measure = () => {
-      const base = el.getBoundingClientRect();
-      const xs = Array.from({ length: n }, (_, s) => {
-        const slot = slots.current[s];
-        const r = (slot?.querySelector('.gy-card') ?? slot)?.getBoundingClientRect();
-        return r ? Math.round((r.left - base.left + r.width / 2 - NODE_W / 2) * 100) / 100 : 0;
-      });
-      const width = Math.round(base.width * 100) / 100;
-      setGeo((g) => (g && g.width === width && g.xs.join(',') === xs.join(',') ? g : { xs, width }));
-    };
+    const measure = () => { const w = Math.round(el.getBoundingClientRect().width * 100) / 100; setWidth((p) => (p === w ? p : w)); };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    for (const s of slots.current.slice(0, n)) if (s) { ro.observe(s); const card = s.querySelector('.gy-card'); if (card) ro.observe(card); }
     return () => ro.disconnect();
-  }, [n]);
+  }, []);
+  const xs = useMemo(() => evenXs(n, width ?? 0), [n, width]);
+
+  // the card shown from an icon: hovered or focused (hides after a linger), or kept by a click (one at a time)
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [kept, setKept] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  // Escape puts focus back on the icon without showing the card again
+  const restoring = useRef(false);
+  const enter = (id: string, focus = false) => { if (focus && restoring.current) { restoring.current = false; return; } clearTimeout(timer.current); setHovered(id); };
+  const leave = () => { clearTimeout(timer.current); timer.current = setTimeout(() => setHovered(null), LINGER_MS); };
+  // a class that stops being a step lets go of its card
+  useEffect(() => {
+    setKept((k) => (k && stepIds.includes(k) ? k : null));
+    setHovered((h) => (h && stepIds.includes(h) ? h : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepsKey]);
+  const icons = useRef(new Map<string, HTMLButtonElement>());
+  const pop = useRef<HTMLDivElement>(null);
+  const [popLeft, setPopLeft] = useState<{ id: string; left: number } | null>(null);
 
   const collapsed = useMemo(
     () => new Set(prefs.collapsed.flatMap((c) => { const i = stepIds.indexOf(c.classId); return i >= 0 ? [nodeId(i, c.key)] : []; })),
@@ -135,6 +149,21 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     onRule: (rule) => onPrefs(addRule(prefs, rule)),
   });
 
+  // a card whose step menu is open stays shown, as if kept
+  const menuId = menu?.kind === 'step' ? steps[menu.index]?.classId ?? null : null;
+  const shownId = menuId ?? hovered ?? kept;
+  const iconLeft = (s: number) => Math.min(Math.max(0, xs[s]! + NODE_W / 2 - ICON_BOX / 2), Math.max(0, (width ?? 0) - ICON_BOX));
+  // the popup sits under its icon, its left clamped to stay inside the plot
+  useLayoutEffect(() => {
+    const el = pop.current;
+    if (!el || !shownId) { setPopLeft(null); return; }
+    const s = stepIds.indexOf(shownId);
+    const w = el.getBoundingClientRect().width;
+    const left = Math.min(Math.max(0, iconLeft(s) + ICON_BOX / 2 - w / 2), Math.max(0, (width ?? 0) - w));
+    setPopLeft((p) => (p && p.id === shownId && p.left === left ? p : { id: shownId, left }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownId, width, n]);
+
   const menuView = ((): ReactNode => {
     if (!menu) return null;
     const step = steps[menu.index];
@@ -157,18 +186,48 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
 
   return (
     <div className="gy-flow-canvas">
-      <div className="gy-flow-scroll">
-      <div className="gy-flow-body">
-      <div className="gy-flow-cards" style={{ gridTemplateColumns: `repeat(${n}, minmax(22rem, 1fr))` }}>
+      <div
+        className="gy-flow-head"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || menu || !(hovered ?? kept)) return;
+          const id = hovered ?? kept!;
+          e.stopPropagation();
+          setKept(null); setHovered(null);
+          restoring.current = true;
+          icons.current.get(id)?.focus();
+          restoring.current = false;
+        }}
+      >
         {steps.map((step, i) => {
           const cls = model.classes.find((c) => c.id === step.classId);
           if (!cls) return null;
+          const id = step.classId;
+          const open = shownId === id;
           const button = (
             <button type="button" className="gy-row-btn" aria-label={`${step.title} step`} aria-haspopup="menu" aria-expanded={menu?.kind === 'step' && menu.index === i} onClick={openStep(i)}>
               <MoreHorizontal size={16} aria-hidden="true" />
             </button>
           );
-          return <div key={step.classId} className="gy-flow-slot" ref={(el) => { slots.current[i] = el; }}>{card(cls, button)}</div>;
+          return (
+            <Fragment key={id}>
+              <button
+                type="button" className="gy-flow-step" style={{ left: iconLeft(i) }} ref={(el) => { if (el) icons.current.set(id, el); else icons.current.delete(id); }}
+                aria-label={cls.title} aria-pressed={kept === id} aria-haspopup="dialog" aria-expanded={open}
+                onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => enter(id, true)} onBlur={leave}
+                onClick={() => { clearTimeout(timer.current); setHovered(null); setKept((k) => (k === id ? null : id)); }}
+              >
+                <MartIcon icon={marts?.get(id)?.icon} size={20} aria-hidden="true" />
+              </button>
+              {open && (
+                <div
+                  className="gy-flow-pop" ref={pop} style={{ left: popLeft?.id === id ? popLeft.left : iconLeft(i) }}
+                  onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => enter(id)} onBlur={leave}
+                >
+                  {card(cls, button)}
+                </div>
+              )}
+            </Fragment>
+          );
         })}
       </div>
       <div className="gy-flow-plot" ref={plot}>
@@ -179,14 +238,12 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
             <button type="button" className="gy-btn" onClick={retry}>Retry</button>
           </div>
         )}
-        {!error && drawn && geo && drawn.data.steps.some((s) => s.length > 0) && (
+        {!error && drawn && width !== null && drawn.data.steps.some((s) => s.length > 0) && (
           <FlowChart
-            data={drawn.data} steps={drawn.steps} xs={geo.xs} width={geo.width} collapsed={collapsed}
+            data={drawn.data} steps={drawn.steps} xs={xs} width={width} collapsed={collapsed}
             {...(data ? { onNode: (step: number, key: string, anchor: Element) => setMenu({ kind: 'node', index: step, key, anchor }), canOpen: (step: number, key: string) => nodeItems(step, key).length > 0 } : {})}
           />
         )}
-      </div>
-      </div>
       </div>
       {!error && data && (note || data.capped) && (
         <div className="gy-flow-notes">
