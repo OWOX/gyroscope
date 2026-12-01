@@ -221,7 +221,7 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
               {open && (
                 <div
                   className="gy-flow-pop" ref={pop} style={{ left: popLeft?.id === id ? popLeft.left : iconLeft(i) }}
-                  onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => enter(id)} onBlur={leave}
+                  onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => clearTimeout(timer.current)} onBlur={leave}
                 >
                   {card(cls, button)}
                 </div>

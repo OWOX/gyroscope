@@ -154,6 +154,19 @@ describe('FlowCanvas', () => {
     expect(shown()).toEqual([]);
   });
 
+  it('hides a hover-shown card once a mouse choice in its step menu closes the menu', () => {
+    vi.useFakeTimers();
+    render(view());
+    fireEvent.pointerEnter(icon('Sessions'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+    fireEvent.pointerLeave(icon('Sessions'));
+    act(() => { vi.advanceTimersByTime(500); });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stack by' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'No stacking' }));
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(shown()).toEqual([]);
+  });
+
   it('opens the step menu from a shown card and keeps the card shown while it is open', async () => {
     vi.useFakeTimers();
     const onPrefs = vi.fn();
