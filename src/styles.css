@@ -850,7 +850,7 @@ button.gy-badge:hover { color: var(--foreground); }
 /* --- flow on the canvas -------------------------------------------------- */
 .gy-flow-canvas { display: grid; gap: 1rem; min-width: 0; }
 /* Cards keep their width; the cards and the plot scroll together when the steps do not fit. */
-.gy-flow-scroll { overflow-x: auto; min-width: 0; }
+.gy-flow-scroll { overflow-x: auto; min-width: 0; padding: 4px; margin: -4px; } /* room for the selected card outline */
 .gy-flow-body { display: grid; gap: 1rem; width: max-content; min-width: 100%; }
 .gy-flow-cards { display: grid; gap: 3.75rem; }
 .gy-flow-slot { display: flex; min-width: 0; }
