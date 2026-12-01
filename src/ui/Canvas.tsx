@@ -39,7 +39,30 @@ interface Props {
   markdown?: MarkdownHtml;
   onOpen?: (path: string) => void;
   weekStart?: WeekStart;
+  /** The core classes Setup saved, by Data Mart id; the ones the model left out are named under the orbit. */
+  coreIds?: readonly string[];
   onRetry: () => void;
+}
+
+const NO_IDS: readonly string[] = [];
+
+/** Names joined as 'A', 'A and B', 'A, B and C'. */
+function listOf(names: string[]): string {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/**
+ * Why saved core classes are missing from the orbit: the model keeps a core class only when its Data Mart
+ * has a primary key and links to the goal. Null when every saved core class is in the model.
+ */
+export function missingCoreNote(coreIds: readonly string[], model: Model, marts?: ReadonlyMap<string, MartInfo>): string | null {
+  const drawn = new Set(model.classes.filter((c) => c.core).map((c) => c.id));
+  const missing = coreIds.filter((id) => !drawn.has(id) && id !== model.goal.classId);
+  if (missing.length === 0) return null;
+  const goal = model.classes.find((c) => c.id === model.goal.classId)?.title ?? 'the goal Data Mart';
+  const names = listOf(missing.map((id) => marts?.get(id)?.title ?? id));
+  const needs = missing.length === 1 ? 'it needs' : 'each needs';
+  return `${names} can't be drawn yet: ${needs} a primary key and a link to ${goal}. The checks in Settings, Setup show what to fix.`;
 }
 
 /** A line's colour: a status of the calculated metric it stands for, or 'none' when no metric on the canvas is one of its fields. */
@@ -148,7 +171,7 @@ export function curve(a: Box, b: Box): string {
   return `M${x1} ${y1} C${right ? x1 + pull : x1 - pull} ${y1} ${right ? x2 - pull : x2 + pull} ${y2} ${x2} ${y2}`;
 }
 
-export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, onRetry }: Props) {
+export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, coreIds = NO_IDS, onRetry }: Props) {
   const [picked, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<Line[]>([]);
   const [hover, setHover] = useState<string | null>(null);
@@ -170,6 +193,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
   const onto = useMemo(() => ontologyLayout(model, selected), [model, selected]);
   const layout = mode === 'ontology' ? onto : flow;
   const metricsById = useMemo(() => new Map(model.metrics.map((m) => [m.id, m])), [model]);
+  const missingNote = useMemo(() => (mode === 'ontology' ? missingCoreNote(coreIds, full, marts) : null), [mode, coreIds, full, marts]);
 
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -281,7 +305,8 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
                 <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} />
               </li>
             ))}
-            {onto.core.length === 0 && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
+            {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
+            {missingNote && <li className={`gy-muted gy-empty ${onto.core.length === 0 ? 'gy-orbit-empty' : 'gy-orbit-note'}`}>{missingNote}</li>}
           </ul>
         ) : (
         <div className="gy-bands">

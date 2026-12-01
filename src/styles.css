@@ -73,6 +73,7 @@ h2 { margin: 0; }
 .gy-orbit { display: grid; margin: 0; list-style: none; gap: 48px; grid-template-columns: repeat(3, minmax(0, 14rem)); justify-content: center; padding: 1rem 0; }
 .gy-orbit-cell { position: relative; z-index: 2; display: flex; }
 .gy-orbit-empty { grid-column: 1 / -1; grid-row: 3; text-align: center; }
+.gy-orbit-note { grid-column: 1 / -1; grid-row: 4; text-align: center; }
 .gy-ocard {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
   min-height: 7rem; padding: 1rem; border: 1px solid var(--border); border-radius: 0.5rem; background: var(--card);
@@ -82,7 +83,7 @@ h2 { margin: 0; }
 @media (max-width: 640px) {
   .gy-orbit { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
   .gy-orbit-cell { grid-column: 1 !important; grid-row: auto !important; }
-  .gy-orbit-empty { grid-row: auto; }
+  .gy-orbit-empty, .gy-orbit-note { grid-row: auto; }
 }
 .gy-bands { display: grid; gap: 1rem; }
 .gy-slot { position: relative; z-index: 2; display: flex; }

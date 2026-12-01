@@ -171,6 +171,25 @@ test('the ontology mode with no core classes says so', () => {
   expect(screen.getByText('No core classes yet. An admin can set them in Settings, Setup.')).toBeInTheDocument();
 });
 
+test('saved core classes the model left out are named instead of "no core classes"', () => {
+  const none = { ...onto, classes: onto.classes.map((x) => ({ ...x, core: false })) } as Model;
+  const marts = new Map([['p', { title: 'Contact', description: null, icon: null }], ['q', { title: 'Visitor', description: null, icon: null }]]);
+  render(<Canvas mode="ontology" model={none} cache={null} comparisonOn refreshing={false} coreIds={['p', 'q']} marts={marts} onRetry={() => {}} />);
+  expect(screen.queryByText(/No core classes yet/)).toBeNull();
+  expect(screen.getByText(/^Contact and Visitor can't be drawn yet: each needs a primary key and a link to /)).toBeInTheDocument();
+});
+
+test('drawn core classes are not named as missing; one left out is', () => {
+  render(<Canvas mode="ontology" model={onto} cache={null} comparisonOn refreshing={false} coreIds={['c', 'z']} onRetry={() => {}} />);
+  expect(screen.getByText(/^z can't be drawn yet: it needs/)).toBeInTheDocument();
+  expect(screen.getByText('Customers')).toBeInTheDocument();
+});
+
+test('every saved core class drawn: no note', () => {
+  const { container } = render(<Canvas mode="ontology" model={onto} cache={null} comparisonOn refreshing={false} coreIds={['c']} onRetry={() => {}} />);
+  expect(container.querySelector('.gy-orbit-note')).toBeNull();
+});
+
 const orbitOf = (n: number) => ({
   goal: { classId: 'g' },
   classes: [
