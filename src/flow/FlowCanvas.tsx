@@ -4,7 +4,7 @@ import type { ClassNode, DateWindow, Model } from '../types';
 import type { Blendable, MartDetail, OwoxLike } from '../owox/sources';
 import { LoadingBar } from '../ui/LoadingBar';
 import { FlowChart } from './FlowChart';
-import { FlowMenu } from './FlowMenu';
+import { FlowMenu, type FlowMenuItem } from './FlowMenu';
 import { joinOf, type Join } from './join';
 import { labelOf } from './keys';
 import { NODE_W, nodeId } from './layout';
@@ -78,7 +78,9 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   const last = useRef<{ data: NonNullable<typeof data>; steps: FlowStep[] } | null>(null);
   if (data) last.current = { data, steps };
   else if (error) last.current = null;
-  const drawn = data ? { data, steps } : last.current && last.current.steps.length === steps.length ? last.current : null;
+  // a stale flow is shown only for the same cards with the same stacks; its nodes are inert, as they belong to other steps' values
+  const sameSteps = (a: FlowStep[], b: FlowStep[]) => a.length === b.length && a.every((s, i) => s.classId === b[i]!.classId && (s.stack?.path ?? null) === (b[i]!.stack?.path ?? null));
+  const drawn = data ? { data, steps } : last.current && sameSteps(last.current.steps, steps) ? last.current : null;
 
   const [menu, setMenu] = useState<Open | null>(null);
   const stepsKey = JSON.stringify(steps);
@@ -95,7 +97,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     const measure = () => {
       const base = el.getBoundingClientRect();
       const xs = Array.from({ length: n }, (_, s) => {
-        const r = slots.current[s]?.getBoundingClientRect();
+        const slot = slots.current[s];
+        const r = (slot?.querySelector('.gy-card') ?? slot)?.getBoundingClientRect();
         return r ? Math.round((r.left - base.left + r.width / 2 - NODE_W / 2) * 100) / 100 : 0;
       });
       const width = Math.round(base.width * 100) / 100;
@@ -105,7 +108,7 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
-    for (const s of slots.current.slice(0, n)) if (s) ro.observe(s);
+    for (const s of slots.current.slice(0, n)) if (s) { ro.observe(s); const card = s.querySelector('.gy-card'); if (card) ro.observe(card); }
     return () => ro.disconnect();
   }, [n]);
 
@@ -125,6 +128,13 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     return (s > 0 && !!plan.links[s - 1] && joins[s - 1]!.joined === martId) || (s < steps.length - 1 && !!plan.links[s] && joins[s]!.joined === martId);
   };
 
+  const nodeItems = (index: number, key: string): FlowMenuItem[] => nodeMenuItems({
+    step: steps[index]!, index, last: index === steps.length - 1, key, joined: joinedAt(index),
+    collapsed: collapsed.has(nodeId(index, key)),
+    onCollapse: () => onPrefs(toggleCollapsed(prefs, steps[index]!.classId, key)),
+    onRule: (rule) => onPrefs(addRule(prefs, rule)),
+  });
+
   const menuView = ((): ReactNode => {
     if (!menu) return null;
     const step = steps[menu.index];
@@ -134,12 +144,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
       const items = stepMenuItems({ step, prefs: own, model, detail: details.get(step.classId), onChange: (next) => onPrefs(setStepPrefs(prefs, step.classId, next)) });
       return <FlowMenu anchor={menu.anchor} label={`${step.title} step`} items={items} onClose={close} />;
     }
-    const items = nodeMenuItems({
-      step, index: menu.index, last: menu.index === steps.length - 1, key: menu.key, joined: joinedAt(menu.index),
-      collapsed: collapsed.has(nodeId(menu.index, menu.key)),
-      onCollapse: () => onPrefs(toggleCollapsed(prefs, step.classId, menu.key)),
-      onRule: (rule) => onPrefs(addRule(prefs, rule)),
-    });
+    const items = nodeItems(menu.index, menu.key);
+    if (items.length === 0) return null;
     return <FlowMenu anchor={menu.anchor} label={labelOf(menu.key, step.title)} items={items} onClose={close} />;
   })();
 
@@ -171,8 +177,11 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
             <button type="button" className="gy-btn" onClick={retry}>Retry</button>
           </div>
         )}
-        {!error && drawn && geo && (
-          <FlowChart data={drawn.data} steps={drawn.steps} xs={geo.xs} width={geo.width} collapsed={collapsed} onNode={(step, key, anchor) => setMenu({ kind: 'node', index: step, key, anchor })} />
+        {!error && drawn && geo && drawn.data.steps.some((s) => s.length > 0) && (
+          <FlowChart
+            data={drawn.data} steps={drawn.steps} xs={geo.xs} width={geo.width} collapsed={collapsed}
+            {...(data ? { onNode: (step: number, key: string, anchor: Element) => setMenu({ kind: 'node', index: step, key, anchor }), canOpen: (step: number, key: string) => nodeItems(step, key).length > 0 } : {})}
+          />
         )}
       </div>
       {!error && data && (note || data.capped) && (

@@ -45,6 +45,24 @@ describe('FlowChart', () => {
     expect(document.querySelectorAll('[data-flow-link]')).toHaveLength(0);
   });
 
+  it('wraps the screen-reader table in a collapsing div', () => {
+    render(chart());
+    const table = document.querySelector('table')!;
+    expect(table).not.toHaveClass('gy-sr-only');
+    expect(table.parentElement).toHaveClass('gy-sr-only');
+  });
+
+  it('keeps the hover text but is not a button for a node that cannot open', () => {
+    render(chart({ canOpen: (s) => s === 0 }));
+    const dead = document.querySelector(`[data-flow-node="1|${TOTAL_KEY}"]`)!;
+    expect(dead).not.toHaveAttribute('role', 'button');
+    expect(dead).not.toHaveAttribute('tabindex');
+    expect(dead).not.toHaveAttribute('aria-haspopup');
+    fireEvent.pointerEnter(dead);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Orders · Sum of Revenue: 30 Revenue');
+    expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
   it('opens a node menu by click, Enter and Space', () => {
     const onNode = vi.fn();
     render(chart({ onNode }));

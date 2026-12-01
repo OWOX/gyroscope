@@ -851,7 +851,8 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-flow-canvas { display: grid; gap: 1rem; }
 .gy-flow-cards { display: grid; gap: 3.75rem; }
 .gy-flow-slot { display: flex; min-width: 0; }
-.gy-flow-slot > .gy-slot { flex: 1; min-width: 0; }
+.gy-flow-slot > .gy-slot { flex: 1; min-width: 0; justify-content: center; }
+.gy-flow-slot .gy-card { width: min(22rem, 100%); }
 .gy-flow-slot .gy-row-btn { opacity: 1; }
 .gy-flow-plot { position: relative; min-width: 0; min-height: 2rem; }
 .gy-flow-error { display: flex; align-items: center; gap: 0.75rem; margin: 0; font-size: 0.8125rem; }

@@ -169,10 +169,63 @@ describe('FlowCanvas', () => {
     const { rerender } = render(view({ owox }));
     await screen.findByRole('group', { name: 'Flow' });
     hold = new Promise(() => {});
-    rerender(view({ owox, prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } } }));
+    rerender(view({ owox, prefs: { ...base, steps: { S: sessionsStack, O: { metric: { kind: 'uniqueCount' } } } } }));
     await new Promise((r) => setTimeout(r, 30));
     expect(screen.getByRole('group', { name: 'Flow' })).toBeInTheDocument();
     expect(document.querySelector('[data-flow-node="0|google"]')).toBeTruthy();
+    // the stale nodes are inert: no button, no menu
+    expect(document.querySelector('[data-flow-node="0|google"]')).not.toHaveAttribute('role', 'button');
+  });
+
+  it('does not reuse the last flow when a step changes its stack', async () => {
+    let hold: Promise<void> | null = null;
+    const owox = {
+      dataMarts: {
+        traverseData: async (id: string, options: Record<string, unknown>) => {
+          if (hold) await hold;
+          const out = answers(id, options);
+          return { async *rowChunks() { yield out; } };
+        },
+      },
+    } as unknown as OwoxLike;
+    const { rerender } = render(view({ owox }));
+    await screen.findByRole('group', { name: 'Flow' });
+    hold = new Promise(() => {});
+    rerender(view({ owox, prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } } }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
+  });
+
+  it('draws no chart when every step folds to nothing', async () => {
+    render(view({ prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } }, owox: stub((id) => (id === 'O' ? [{ 'revenue | SUM': 0 }] : [{ 'Unique Count': 0 }])) }));
+    await screen.findByText('A step has no positive values to draw.');
+    expect(document.querySelector('.gy-flow-plot svg')).toBeNull();
+  });
+
+  it('makes the last step\'s node inert: no menu to open', async () => {
+    render(view());
+    await screen.findByRole('group', { name: 'Flow' });
+    const last = document.querySelector('[data-flow-node^="1|"]')!;
+    expect(last).not.toHaveAttribute('role', 'button');
+    expect(last).not.toHaveAttribute('aria-haspopup');
+    expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
+  it('measures each node under the card, not the slot', async () => {
+    const rect = (left: number, width: number) => () => ({ left, width, top: 0, right: left + width, bottom: 0, height: 0, x: left, y: 0, toJSON() {} }) as DOMRect;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.classList.contains('gy-card')) return rect(40, 100)();
+      if (this.classList.contains('gy-flow-slot')) return rect(0, 500)();
+      return rect(0, 600)();
+    });
+    try {
+      render(view({ card: (cls, menu) => <div className="gy-card" data-class-id={cls.id}>{cls.title}{menu}</div> }));
+      await screen.findByRole('group', { name: 'Flow' });
+      const x = Number(document.querySelector('[data-flow-node="0|google"]')!.getAttribute('x'));
+      // card centre 90 minus half a node, never the slot centre 250
+      expect(x).toBeLessThan(90);
+      expect(x).toBeGreaterThan(40);
+    } finally { spy.mockRestore(); }
   });
 
   it('shows the error and a Retry that reads again', async () => {

@@ -12,9 +12,12 @@ type Tip = { text: string; x: number; y: number };
  * The flow: one column of nodes per step, each on its own scale, joined by tapered ribbons. The cards above are the step headers, so the plot has no titles.
  * A node tells its value on hover and opens its menu on click, Enter or Space; a collapsed node is a hatched square and its ribbons onward are hidden.
  */
-export function FlowChart({ data, steps, xs, width, collapsed, onNode }: {
+export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen }: {
   data: FlowData; steps: FlowStep[]; xs: number[]; width: number; collapsed: ReadonlySet<string>;
-  onNode: (step: number, key: string, anchor: Element) => void;
+  /** Without it the nodes are inert and only tell their value. */
+  onNode?: (step: number, key: string, anchor: Element) => void;
+  /** False for a node whose menu would be empty; it then keeps its hover text but is not a button. */
+  canOpen?: (step: number, key: string) => boolean;
 }): ReactNode {
   const hatch = `gy-flow-hatch-${useId().replace(/:/g, '')}`;
   // keyed by the values of `xs` and `collapsed`, so a parent that rebuilds them on every render does not redraw the layout or close the hover box
@@ -59,18 +62,22 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode }: {
           const text = step?.stack
             ? `${metric}: ${label}, ${unit(n.step, n.value)} (${Math.round((n.value / (totals[n.step] || 1)) * 100)}%)`
             : `${metric}: ${unit(n.step, n.value)}`;
-          const open = (el: Element) => onNode(n.step, n.key, el);
+          const live = !!onNode && (canOpen ? canOpen(n.step, n.key) : true);
+          const open = (el: Element) => onNode?.(n.step, n.key, el);
           return (
-            <rect key={nodeId(n.step, n.key)} className="gy-flow-node" data-flow-node={nodeId(n.step, n.key)} role="button" tabIndex={0} aria-haspopup="menu" aria-label={text}
+            <rect key={nodeId(n.step, n.key)} className="gy-flow-node" data-flow-node={nodeId(n.step, n.key)} aria-label={text}
+              {...(live ? { role: 'button', tabIndex: 0, 'aria-haspopup': 'menu' as const } : { role: 'img' })}
               x={n.x} y={n.y} width={n.w} height={Math.max(1, n.h)} fill={n.tone.kind === 'blank' ? `url(#${hatch})` : fillOf(n.tone)}
               onPointerEnter={show(text)} onPointerMove={show(text)} onPointerLeave={hide}
-              onClick={(e) => open(e.currentTarget)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e.currentTarget); } }} />
+              {...(live ? {
+                onClick: (e: React.MouseEvent<SVGRectElement>) => open(e.currentTarget),
+                onKeyDown: (e: React.KeyboardEvent<SVGRectElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(e.currentTarget); } },
+              } : {})} />
           );
         })}
       </svg>
       {tip && <div className="gy-flow-tip" role="tooltip" style={{ left: tip.x + 12, top: tip.y + 12 }}>{tip.text}</div>}
-      <table className="gy-sr-only">
+      <div className="gy-sr-only"><table>
         <thead><tr><th>Steps</th><th>From</th><th>To</th><th>Value from</th><th>Value to</th></tr></thead>
         <tbody>
           {layout.ribbons.map((r) => (
@@ -80,7 +87,7 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
