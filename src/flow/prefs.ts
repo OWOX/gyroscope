@@ -27,6 +27,7 @@ function ruleOf(v: unknown): FlowRule | null {
   if (!isRecord(v) || typeof v.classId !== 'string' || typeof v.field !== 'string' || typeof v.slice !== 'boolean') return null;
   const operator = OPERATORS.find((o) => o === v.operator);
   if (!operator) return null;
+  if ((operator === 'eq' || operator === 'neq') && typeof v.value !== 'string') return null;
   return { classId: v.classId, field: v.field, operator, ...(typeof v.value === 'string' ? { value: v.value } : {}), slice: v.slice };
 }
 

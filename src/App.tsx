@@ -262,9 +262,9 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   };
   useEffect(() => () => { if (flowSave.current) clearTimeout(flowSave.current); }, []);
 
-  // a selected card whose Data Mart could not be read is still loading: no metric check for it, and no flow until it resolves
+  // the schema checks wait for the details and blendables; a selected card with no loaded details is a blocker of its own
   const flowIds = useMemo(() => (model ? stepOrder(model, flowPrefs.selected) : []), [model, flowPrefs.selected]);
-  const flowPending = flowIds.some((id) => !detailsNow?.has(id));
+  const flowPending = !detailsNow || !blendablesNow;
   const blocker = model
     ? flowBlocker({ range: !!range, selected: flowPrefs.selected, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
     : null;

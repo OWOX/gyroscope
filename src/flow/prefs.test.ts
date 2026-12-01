@@ -11,6 +11,8 @@ describe('read, load and save', () => {
   it('reads a v1 doc and drops what is malformed', () => {
     expect(readFlowPrefs({ v: 1, on: true, selected: ['O', 'O', 3], steps: { O: { metric: { kind: 'uniqueCount' }, stack: 'status' }, X: { metric: 'bad' } }, collapsed: [{ classId: 'O', key: 'paid' }, {}], rules: [{ classId: 'O', field: 'status', operator: 'eq', value: 'paid', slice: false }, { operator: 'drop' }] }))
       .toEqual({ on: true, selected: ['O'], steps: { O: { metric: { kind: 'uniqueCount' }, stack: 'status' } }, collapsed: [{ classId: 'O', key: 'paid' }], rules: [{ classId: 'O', field: 'status', operator: 'eq', value: 'paid', slice: false }] });
+    expect(readFlowPrefs({ v: 1, rules: [{ classId: 'O', field: 'status', operator: 'eq', slice: false }, { classId: 'O', field: 'status', operator: 'neq', value: 3, slice: false }, { classId: 'O', field: 'paid', operator: 'is_true', slice: false }] }).rules)
+      .toEqual([{ classId: 'O', field: 'paid', operator: 'is_true', slice: false }]);
     expect(readFlowPrefs({ on: true })).toEqual(EMPTY_FLOW);
     expect(readFlowPrefs(null)).toEqual(EMPTY_FLOW);
   });

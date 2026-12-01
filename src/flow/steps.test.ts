@@ -56,6 +56,9 @@ describe('flowBlocker', () => {
     expect(flowBlocker({ ...base, selected: ['O', 'C'], blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
     expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
   });
+  it('blocks a selected card whose details did not load, as no access', () => {
+    expect(flowBlocker({ ...base, details: new Map([...details].filter(([id]) => id !== 'S')) })).toBe("You don't have access to Sessions");
+  });
   it('skips the schema checks until details and blendables load', () => {
     expect(flowBlocker({ ...base, details: undefined, blendables: undefined })).toBeNull();
   });

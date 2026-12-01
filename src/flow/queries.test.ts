@@ -47,6 +47,15 @@ describe('flow reads', () => {
     });
     expect([r.from, r.to, r.sourceStack, r.targetStack]).toEqual(['sessions__unique_count', 'revenue | SUM', 'sessions.source', 'status']);
   });
+  it('keeps a plain filter on the joined side unplaced, and a slice on the root side unplaced', () => {
+    const filterJoined = { classId: 'S', field: 'source', operator: 'eq' as const, value: 'google', slice: false };
+    const sliceRoot = { classId: 'O', field: 'status', operator: 'eq' as const, value: 'paid', slice: true };
+    const r = linkRead(sessions, orders, { root: 'O', joined: 'S', alias: 'sessions' }, w, [filterJoined, sliceRoot])!;
+    const filter = r.options.filter as Record<string, unknown>[];
+    expect(filter).toContainEqual({ column: 'sessions.source', operator: 'eq', value: 'google' });
+    expect(filter).toContainEqual({ column: 'status', operator: 'eq', value: 'paid' });
+    expect(filter.some((f) => 'placement' in f)).toBe(false);
+  });
   it('names a joined Sum by its blended key', () => {
     const r = linkRead(orders, sessions, { root: 'S', joined: 'O', alias: 'orders' }, w, [])!;
     expect(r.from).toBe('orders_revenue | SUM');

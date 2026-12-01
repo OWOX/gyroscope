@@ -106,6 +106,8 @@ export function flowBlocker(a: {
   const hidden = ids.find((id) => a.visibleIds && !a.visibleIds.has(id));
   if (hidden !== undefined) return `You don't have access to ${title(hidden)}`;
   if (a.details) {
+    const unread = ids.find((id) => !a.details!.has(id));
+    if (unread !== undefined) return `You don't have access to ${title(unread)}`;
     const bare = ids.find((id) => defaultMetric(id, a.model, a.details!.get(id)) === null);
     if (bare !== undefined) return `${title(bare)} has no metric a flow can add up`;
   }
