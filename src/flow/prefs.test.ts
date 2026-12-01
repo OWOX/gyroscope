@@ -38,24 +38,23 @@ describe('cleanFlowPrefs', () => {
       selected: ['O', 'gone', 'S'],
       steps: {
         O: { metric: { kind: 'metric', metricId: KEY_METRIC_OF_ORDERS }, stack: 'status' },
-        S: { metric: { kind: 'metric', metricId: 'gone' }, stack: 'source' },
+        S: { metric: { kind: 'uniqueCount' }, stack: 'gone' },
         C: { metric: { kind: 'uniqueCount' } },
-        P: { metric: { kind: 'uniqueCount' }, stack: 'gone' },
         gone: { metric: { kind: 'uniqueCount' } },
       },
       collapsed: [{ classId: 'O', key: 'paid' }, { classId: 'gone', key: 'x' }],
       rules: [inc, { ...inc, field: 'gone' }, { ...inc, classId: 'gone' }, { ...inc, classId: 'X', field: 'status' }],
     };
-    const keep: FlowPrefs = { ...p, steps: { ...p.steps, S: { metric: { kind: 'uniqueCount' }, stack: 'source' } } };
+    const goneMetric: FlowPrefs = { ...p, steps: { ...p.steps, S: { metric: { kind: 'metric', metricId: 'gone' }, stack: 'source' } } };
     expect(cleanFlowPrefs(p, model, details)).toEqual({
       on: true,
       selected: ['O', 'S'],
-      steps: { O: { metric: { kind: 'metric', metricId: KEY_METRIC_OF_ORDERS }, stack: 'status' } },
+      steps: { O: { metric: { kind: 'metric', metricId: KEY_METRIC_OF_ORDERS }, stack: 'status' }, S: { metric: { kind: 'uniqueCount' } } },
       collapsed: [{ classId: 'O', key: 'paid' }],
       rules: [inc],
     });
-    // C has no metric a flow can add up and gone is no class: both steps drop; S's step has an offered metric and a real Stack by field, so it stays
-    expect(cleanFlowPrefs(keep, model, details).steps.S).toEqual({ metric: { kind: 'uniqueCount' }, stack: 'source' });
+    // C has no metric a flow can add up, gone is no class, and S's gone stack goes but its metric stays; a gone metric drops the whole step
+    expect(cleanFlowPrefs(goneMetric, model, details).steps.S).toBeUndefined();
   });
   it('keeps what it cannot check: a class with no detail', () => {
     const p: FlowPrefs = { ...EMPTY_FLOW, steps: { O: { metric: { kind: 'metric', metricId: 'gone' }, stack: 'gone' } }, rules: [{ ...inc, field: 'gone' }] };
