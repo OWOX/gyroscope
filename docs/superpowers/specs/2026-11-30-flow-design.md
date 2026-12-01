@@ -12,7 +12,8 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 
 1. Flow is a button to the left of the date range control.
 2. A click on a card selects it. Two or more selected cards make the button active. Otherwise the button is disabled and its tooltip names the blocker.
-3. With Flow on, the selected cards become the steps: they line up left to right, the top selected card moves to the far right, each step's nodes sit under its card, and ribbons run between them. Unselected cards are hidden.
+3. With Flow on, the selected cards become the steps: they line up left to right, the top selected card moves to the far right, and ribbons run between them. Unselected cards are hidden.
+10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept.
 4. Each step starts on its card's key metric, with no stacking. Metric and Stack by stay in the step's menu.
 5. "Flow" now means this Sankey. The date-range canvas, called "the flow view" today, is renamed "the metrics view" in code and docs.
 6. The data-explorer code is ported into Gyroscope, rebuilt on Gyroscope's UI kit. No shared package.
@@ -44,7 +45,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 ### The flow
 
 1. Step order: the top selected card is the last step, on the right. "Top" is the first in the canvas's reading order: the goal band, then core, then drivers, each left to right, top to bottom. The other selected cards follow the same reading order, left to right.
-2. Each card keeps its size and content and sits above its step's column of nodes. The context chips are hidden while Flow is on; the toolbar shows the flow filter chips instead.
+2. Each step has its Data Mart's icon above its column of nodes, centred on it. The steps share the width evenly, so the flow fits its area at any step count. Hovering the icon (or focusing it) shows the step's card, unchanged, floating under the icon over the flow; it hides when the pointer leaves both. A click on the icon keeps the card shown (`aria-pressed="true"`); another click, or Escape, lets it go. One card is kept at a time: keeping another lets the first go. Showing or keeping a card never moves the icons or the flow. The context chips are hidden while Flow is on; the toolbar shows the flow filter chips instead.
 3. The Sankey is the one ported from data-explorer: each step on its own scale, tapered ribbons, the largest 8 values then Other, with (blank) first. Colours follow the first step.
 4. Hover a node: "<card> · <metric> by <field>: <value>, <value text> (<share>%)". Hover a ribbon: "Google → Shoes: 600 Sessions · $4,000 Revenue".
 5. Click a node: Collapse (a hatched square beside the node, its ribbons onward hidden; Expand on a collapsed node), Include <value>, Exclude <value>. On a step whose Data Mart is joined in a link read, Include and Exclude open Filter and Slice, with the hints from data-explorer. Include and Exclude are not shown on Other or on a step with no stacking.
@@ -52,7 +53,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 
 ### A step's menu
 
-The card's header gets a menu button while Flow is on. It opens:
+The card shown from a step's icon has a menu button in its header. It opens:
 
 1. **Metric.** Count unique (when the Data Mart has a primary key), then the card's metrics whose function is Sum or Count unique, named "Sum of Revenue", "Count unique of Email". The card's other metrics follow a separator, dimmed, with the hint "No Sum or Count unique".
 2. **Stack by.** No stacking, then the Data Mart's text and boolean fields, each with its description in a (?).
