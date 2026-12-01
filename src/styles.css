@@ -845,7 +845,6 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-flow-btn { height: 2rem; padding: 0 0.75rem; font-size: 0.8125rem; }
 .gy-flow-btn[aria-pressed='true'] { border-color: var(--primary); color: var(--primary); }
 .gy-flow-hint-wrap { align-self: auto; opacity: 1; cursor: default; }
-.gy-selected { align-self: center; font-size: 0.8125rem; color: var(--muted-foreground); white-space: nowrap; }
 
 /* --- flow on the canvas -------------------------------------------------- */
 .gy-flow-canvas { display: grid; gap: 1rem; min-width: 0; }

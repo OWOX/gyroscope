@@ -8,7 +8,7 @@ import { shownModel } from '../model/shown';
 import { Card, type MartInfo } from './Card';
 import { LoadingBar, type LoadingProgress } from './LoadingBar';
 import { OntologyCard } from './OntologyCard';
-import { FlowCanvas, RuleChips, type FlowCanvasProps } from '../flow/FlowCanvas';
+import { FlowCanvas, RuleChips, type FlowCanvasProps, type FlowCardPick } from '../flow/FlowCanvas';
 import { removeRule } from '../flow/prefs';
 import { contextsOf, layoutFor, ontologyLayout, type Connector } from './layout';
 
@@ -45,7 +45,6 @@ interface Props {
   /** Class ids picked for a flow (metrics view); may include ones a chip hides. */
   selected?: ReadonlySet<string>;
   onSelect?: (id: string) => void;
-  onClearSelection?: () => void;
   /** The flow (metrics view): its rule chips replace the context chips and its step icons (each showing its card) replace the bands. */
   flow?: Omit<FlowCanvasProps, 'card' | 'marts'> | null;
 }
@@ -156,7 +155,7 @@ export function curve(a: Box, b: Box): string {
   return `M${x1} ${y1} C${right ? x1 + pull : x1 - pull} ${y1} ${right ? x2 - pull : x2 + pull} ${y2} ${x2} ${y2}`;
 }
 
-export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, onRetry, selected: picks, onSelect, onClearSelection, flow }: Props) {
+export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, onRetry, selected: picks, onSelect, flow }: Props) {
   const [picked, setChips] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<Line[]>([]);
   const [hover, setHover] = useState<string | null>(null);
@@ -218,7 +217,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     return () => ro.disconnect();
   }, [layout, onto, model, cache, mode]);
 
-  const card = (cls: ClassNode, menu?: ReactNode, selectable = mode === 'metrics') => (
+  const card = (cls: ClassNode, menu?: ReactNode, selectable = mode === 'metrics', pick?: FlowCardPick) => (
     <div key={cls.id} className="gy-slot" onPointerEnter={() => setHover(cls.id)} onPointerLeave={() => setHover(null)}>
       <Card
         cls={cls}
@@ -240,6 +239,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         weekStart={weekStart}
         onRetry={onRetry}
         menu={menu}
+        {...(pick ?? {})}
         {...(selectable ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
       />
     </div>
@@ -260,12 +260,6 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
             </>
           )}
         </div>
-        {mode === 'metrics' && picks && picks.size > 0 && (
-          <>
-            <span className="gy-selected">{picks.size} selected</span>
-            <button type="button" className="gy-link" onClick={onClearSelection}>Clear</button>
-          </>
-        )}
         {tools && <div className="gy-toolbar-end">{tools}</div>}
       </div>
       <div className="gy-canvas" ref={ref} data-hover={hover ?? undefined}>
@@ -306,7 +300,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
             {onto.core.length === 0 && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
           </ul>
         ) : flow ? (
-          <FlowCanvas {...flow} marts={marts} card={(cls, menu) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, false)} />
+          <FlowCanvas {...flow} marts={marts} card={(cls, menu, pick) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, false, pick)} />
         ) : (
         <div className="gy-bands">
           <section className="gy-band">

@@ -1,4 +1,4 @@
-import { addRule, cleanFlowPrefs, clearSelected, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed, toggleSelected } from './prefs';
+import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed, toggleSelected } from './prefs';
 import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 import { memoryCollections } from '../store/collections';
 import { EMPTY_FLOW } from './types';
@@ -34,6 +34,12 @@ describe('read, load and save', () => {
 });
 
 describe('cleanFlowPrefs', () => {
+  it('drops a saved Count unique on a card without a unique-count metric', () => {
+    const noCount = { ...model, classes: model.classes.map((c) => (c.id === 'O' ? { ...c, metricIds: [KEY_METRIC_OF_ORDERS] } : c)) } as typeof model;
+    const p: FlowPrefs = { ...EMPTY_FLOW, selected: ['O'], steps: { O: { metric: { kind: 'uniqueCount' } } } };
+    expect(cleanFlowPrefs(p, noCount, details).steps).toEqual({});
+    expect(cleanFlowPrefs(p, model, details)).toBe(p);
+  });
   it('cleans gone classes, metrics, Stack by fields and rules', () => {
     const p: FlowPrefs = {
       on: true,
@@ -69,10 +75,9 @@ describe('cleanFlowPrefs', () => {
 });
 
 describe('edits', () => {
-  it('toggles and clears the selection, and turns the flow on or off', () => {
+  it('toggles the selection, and turns the flow on or off', () => {
     expect(toggleSelected(EMPTY_FLOW, 'O').selected).toEqual(['O']);
     expect(toggleSelected(toggleSelected(EMPTY_FLOW, 'O'), 'O').selected).toEqual([]);
-    expect(clearSelected({ ...EMPTY_FLOW, selected: ['O'] }).selected).toEqual([]);
     expect(setOn(EMPTY_FLOW, true).on).toBe(true);
   });
   it('keeps one of Include and Exclude for the same value', () => {

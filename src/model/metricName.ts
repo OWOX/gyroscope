@@ -16,3 +16,8 @@ export function metricName(metric: MetricDef, detail: MartDetail | undefined): s
   const field = detail ? fieldAt(detail, metric.measure.field) : undefined;
   return field ? fieldLabel(field.alias, metric.measure.field) : metric.alias;
 }
+
+/** The name a card shows a metric under: its unique count reads "Count", the others their field's name. Cards and Flow steps both use it. */
+export function cardMetricName(metric: MetricDef, detail: MartDetail | undefined): string {
+  return metric.isUniqueCount ? 'Count' : metricName(metric, detail);
+}

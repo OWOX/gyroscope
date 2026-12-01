@@ -1,13 +1,13 @@
 import type { MetricDef, Model } from '../types';
 import { flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { fieldAt, typeCategory } from '../model/aggregations';
-import { hasPrimaryKey } from '../model/graph';
-import { fieldLabel, metricName } from '../model/metricName';
+import { cardMetricName, fieldLabel, metricName } from '../model/metricName';
 import { layoutFor } from '../ui/layout';
 import { joinOf } from './join';
 import { FLOW_MAX, FLOW_MIN, type FlowMetric, type FlowStep, type FlowStepPrefs, type StackField } from './types';
 
-export interface MetricOption { metric: FlowMetric; label: string; hint?: string }
+/** `id` is the card metric the option stands for. */
+export interface MetricOption { id: string; metric: FlowMetric; label: string; hint?: string }
 export interface MetricOptions { offered: MetricOption[]; others: { id: string; label: string }[] }
 
 /** Class ids as the canvas reads them: main, core, drivers. */
@@ -30,37 +30,34 @@ const metricsOf = (classId: string, model: Model): MetricDef[] => {
 };
 
 const uniqueCountOf = (classId: string, model: Model): MetricDef | undefined =>
-  model.metrics.find((m) => m.martId === classId && m.isUniqueCount);
+  metricsOf(classId, model).find((m) => m.isUniqueCount);
 
-/** What a step can add up: Count unique, then Sum and Count unique metrics; the other metrics are listed dimmed. */
+/** The card metric a step metric stands for. */
+export function stepMetricId(classId: string, model: Model, metric: FlowMetric): string | undefined {
+  return metric.kind === 'metric' ? metric.metricId : uniqueCountOf(classId, model)?.id;
+}
+
+/** What a step can add up, from the card's own metrics in card order: its Count, and the Sum and Count unique ones; the rest are listed dimmed. Named as the card names them. */
 export function metricOptions(classId: string, model: Model, detail: MartDetail | undefined): MetricOptions {
   const offered: MetricOption[] = [];
-  if (detail && hasPrimaryKey(detail)) offered.push({ metric: { kind: 'uniqueCount' }, label: 'Count unique' });
   const others: { id: string; label: string }[] = [];
   for (const m of metricsOf(classId, model)) {
-    if (m.isUniqueCount) continue;
-    const fn = m.measure.fn;
-    if (!m.ratio && (fn === 'SUM' || fn === 'COUNT_DISTINCT')) {
-      const name = metricName(m, detail);
-      const hint = (detail && fieldAt(detail, m.measure.field)?.description) || m.description || undefined;
-      offered.push({ metric: { kind: 'metric', metricId: m.id }, label: `${fn === 'SUM' ? 'Sum' : 'Count unique'} of ${name}`, ...(hint ? { hint } : {}) });
-    } else others.push({ id: m.id, label: metricName(m, detail) });
+    const label = cardMetricName(m, detail);
+    const hint = (!m.isUniqueCount && detail && fieldAt(detail, m.measure.field)?.description) || m.description || undefined;
+    if (m.isUniqueCount) offered.push({ id: m.id, metric: { kind: 'uniqueCount' }, label, ...(hint ? { hint } : {}) });
+    else if (!m.ratio && (m.measure.fn === 'SUM' || m.measure.fn === 'COUNT_DISTINCT')) offered.push({ id: m.id, metric: { kind: 'metric', metricId: m.id }, label, ...(hint ? { hint } : {}) });
+    else others.push({ id: m.id, label });
   }
   return { offered, others };
 }
 
 const sameMetric = (a: FlowMetric, b: FlowMetric) => a.kind === b.kind && (a.kind !== 'metric' || a.metricId === (b as { metricId: string }).metricId);
 
-/** The key metric when it is offered, else Count unique, else the first offered, else null. */
+/** The card's key metric when it is offered, else the first offered metric in card order, else null. */
 export function defaultMetric(classId: string, model: Model, detail: MartDetail | undefined): FlowMetric | null {
   const { offered } = metricOptions(classId, model, detail);
   const key = model.classes.find((c) => c.id === classId)?.keyMetricId;
-  return (
-    offered.find((o) => o.metric.kind === 'metric' && o.metric.metricId === key)?.metric
-    ?? offered.find((o) => o.metric.kind === 'uniqueCount')?.metric
-    ?? offered[0]?.metric
-    ?? null
-  );
+  return (offered.find((o) => o.id === key) ?? offered[0])?.metric ?? null;
 }
 
 /** Text and boolean fields a step can stack by: no keys, no metric-level calculated fields. */

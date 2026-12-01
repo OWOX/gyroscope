@@ -24,7 +24,7 @@ import { LoadingBar } from './ui/LoadingBar';
 import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
-import { cleanFlowPrefs, clearSelected, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
+import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
 import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
@@ -410,7 +410,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           <Canvas
             mode={range ? 'metrics' : 'ontology'}
             tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={refreshAll} onSettings={() => openSettings()} flow={<FlowButton on={flowOn} blocker={blocker} onToggle={() => changeFlow(setOn(flowPrefs, !flowPrefs.on))} />} />}
-            selected={new Set(flowPrefs.selected)} onSelect={(id) => changeFlow(toggleSelected(flowPrefs, id))} onClearSelection={() => changeFlow(clearSelected(flowPrefs))}
+            selected={new Set(flowPrefs.selected)} onSelect={(id) => changeFlow(toggleSelected(flowPrefs, id))}
             flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps ? { owox, model, steps: flowSteps, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
             model={model} cache={cache} visibleIds={visible} details={detailsNow} marts={marts}
             compareLabel={range ? compareLabel(range, compare, now(), settings.weekStart) ?? undefined : undefined}

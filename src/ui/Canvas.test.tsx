@@ -282,20 +282,9 @@ test('a core class the member cannot access shows a lock card', () => {
   expect(a.querySelector('.gy-lock')).not.toBeNull();
 });
 
-test('shows N selected with Clear, and keeps a selected card a chip hides', () => {
-  const onClearSelection = vi.fn();
-  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a', 'b'])} onSelect={() => {}} onClearSelection={onClearSelection} />);
-  expect(screen.getByText('2 selected')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Sales' }));
-  expect(screen.queryByText('Alpha')).toBeNull();
-  expect(screen.getByText('2 selected')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-  expect(onClearSelection).toHaveBeenCalledTimes(1);
-});
-
-test('no count or Clear without a selection; a card click reports its id', () => {
+test('has no selection count or Clear; a card click reports its id, and a selected card a chip hides stays selected', () => {
   const onSelect = vi.fn();
-  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} onClearSelection={() => {}} />);
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a', 'b'])} onSelect={onSelect} />);
   expect(screen.queryByText(/selected$/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
   fireEvent.click(screen.getByText('Alpha'));
@@ -304,7 +293,7 @@ test('no count or Clear without a selection; a card click reports its id', () =>
 
 test('makes no card selectable in the ontology view', () => {
   const core = { ...rich, classes: rich.classes.map((c) => ({ ...c, core: true })) } as unknown as Model;
-  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a'])} onSelect={() => {}} onClearSelection={() => {}} />);
+  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a'])} onSelect={() => {}} />);
   expect(container.querySelector('[aria-pressed][data-class-id]')).toBeNull();
   expect(screen.queryByText(/selected$/)).toBeNull();
 });

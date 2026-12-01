@@ -7,7 +7,7 @@ import { excludeRule, includeRule } from './rules';
 import type { FlowMenuItem } from './FlowMenu';
 import type { FlowStep, FlowStepPrefs } from './types';
 
-const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
+const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
 const unstacked: FlowStep = { ...orders, stack: null };
 const group = (items: FlowMenuItem[], label: string) => { const g = items.find((i) => i.label === label); if (g?.kind !== 'group') throw new Error(`no group ${label}`); return g; };
 
@@ -24,8 +24,8 @@ describe('stepMenuItems', () => {
   it('lists the offered metrics, checking the current one', () => {
     const { items } = build();
     const metric = group(items, 'Metric').items;
-    expect(metric.map((i) => i.label)).toEqual(['Count unique', 'Sum of Revenue']);
-    expect(metric.map((i) => i.kind === 'radio' && i.checked)).toEqual([true, false]);
+    expect(metric.map((i) => i.label)).toEqual(['Revenue', 'Count']);
+    expect(metric.map((i) => i.kind === 'radio' && i.checked)).toEqual([false, true]);
   });
 
   it('lists No stacking, then the stack fields', () => {
@@ -41,7 +41,7 @@ describe('stepMenuItems', () => {
     if (status.kind === 'radio') status.onSelect();
     expect(onChange).toHaveBeenLastCalledWith({ metric: { kind: 'uniqueCount' }, stack: 'status' });
     const again = build(vi.fn(), { metric: { kind: 'uniqueCount' }, stack: 'status' });
-    const sum = group(again.items, 'Metric').items.find((i) => i.label === 'Sum of Revenue')!;
+    const sum = group(again.items, 'Metric').items.find((i) => i.label === 'Revenue')!;
     if (sum.kind === 'radio') sum.onSelect();
     expect(again.onChange).toHaveBeenLastCalledWith({ metric: { kind: 'metric', metricId: 'O:revenue:SUM' }, stack: 'status' });
     const none = group(again.items, 'Stack by').items[0]!;

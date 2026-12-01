@@ -105,11 +105,10 @@ describe('Flow on the canvas', () => {
     const { deps } = await setup({ prefs: FLOW_ON });
     render(<App ctx={ctx()} deps={deps} />);
     await flowSvg();
-    // a card shown from an icon is not selectable: the selection is cleared from the toolbar
-    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
+    // a card shown from an icon is not selectable: with Flow off, a click on a card unselects it
+    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    await waitFor(() => expect(document.querySelector('.gy-bands')).toBeTruthy());
     fireEvent.click(card(SID));
-    expect(screen.getByRole('group', { name: 'Flow' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(document.querySelector('.gy-bands')).toBeTruthy());
     expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Flow' })).toBeDisabled();

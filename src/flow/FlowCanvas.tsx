@@ -14,7 +14,7 @@ import { nodeMenuItems, stepMenuItems } from './menus';
 import { addRule, removeRule, setStepPrefs, toggleCollapsed } from './prefs';
 import { linkRead, nodeRead } from './queries';
 import { ruleText } from './rules';
-import { stackOptions } from './steps';
+import { metricOptions, stackOptions, stepMetricId } from './steps';
 import type { FlowPrefs, FlowRule, FlowStep } from './types';
 import { useFlowData, type FlowPlan } from './useFlowData';
 
@@ -33,9 +33,12 @@ export interface FlowCanvasProps {
   version: number;
   /** The Data Marts' icons, by class id. */
   marts?: ReadonlyMap<string, MartInfo>;
-  /** Renders a class's card, with the step menu button in its head. */
-  card: (cls: ClassNode, menu: ReactNode) => ReactNode;
+  /** Renders a class's card, with the step menu button in its head; `pick` makes the step's metric its main one. */
+  card: (cls: ClassNode, menu: ReactNode, pick: FlowCardPick) => ReactNode;
 }
+
+/** What a step asks of the card it shows: the step's metric as the main one, and a click on another metric changes the step's. */
+export interface FlowCardPick { keyMetric?: string; onPickMetric: (id: string) => void; canPick: (id: string) => boolean }
 
 const ICON_BOX = 40;
 const rem = (): number => (typeof document === 'undefined' ? 16 : parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
@@ -194,6 +197,19 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownId, width, n]);
 
+  const pickFor = (step: FlowStep): FlowCardPick => {
+    const { offered } = metricOptions(step.classId, model, details.get(step.classId));
+    const keyMetric = stepMetricId(step.classId, model, step.metric);
+    return {
+      ...(keyMetric !== undefined ? { keyMetric } : {}),
+      canPick: (id) => offered.some((o) => o.id === id),
+      onPickMetric: (id) => {
+        const o = offered.find((x) => x.id === id);
+        if (o) onPrefs(setStepPrefs(prefs, step.classId, { metric: o.metric, ...(step.stack ? { stack: step.stack.path } : {}) }));
+      },
+    };
+  };
+
   const menuView = ((): ReactNode => {
     if (!menu) return null;
     const step = steps[menu.index];
@@ -258,7 +274,7 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
                   style={place?.id === id ? { left: place.left, top: place.top } : { left: iconLeft(i), top: 0 }}
                   onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => clearTimeout(timer.current)} onBlur={leave}
                 >
-                  {card(cls, button)}
+                  {card(cls, button, pickFor(step))}
                 </div>
               )}
             </Fragment>

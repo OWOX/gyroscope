@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwoxLike } from '../owox/sources';
 import { blendables, details, model } from './fixtures.test-util';
+import { Card } from '../ui/Card';
+import type { CardCache, MetricResult } from '../types';
 import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
 import { stepOrder, resolveStep } from './steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowRule, type FlowStep, type Row } from './types';
@@ -44,6 +46,12 @@ const icon = (title: string) => screen.getByRole('button', { name: title });
 const shown = () => [...document.querySelectorAll<HTMLElement>('[data-class-id]')].map((el) => el.dataset.classId);
 const view = (over: Partial<FlowCanvasProps> = {}) => <FlowCanvas {...props(over)} />;
 
+const mres = (fact: number): MetricResult => ({ fact, compareFact: null, comparison: null, diffPct: null, plan: null, forecast: null, forecastApprox: false, status: 'near', trend: 'up', note: null, error: null });
+const ordersCache: CardCache = { metrics: { 'O:revenue:SUM': mres(90), 'O:id:COUNT_DISTINCT': mres(12) }, spark: null } as unknown as CardCache;
+const realCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
+  <Card cls={cls} metrics={cls.metricIds.map((id) => model.metrics.find((m) => m.id === id)!)} cache={ordersCache} details={details} comparisonOn={false} refreshing={false} onRetry={() => {}} menu={menu} {...pick} />
+);
+
 describe('FlowCanvas', () => {
   afterEach(() => { vi.useRealTimers(); });
 
@@ -68,6 +76,28 @@ describe('FlowCanvas', () => {
     expect(shown()).toEqual(['S']);
     act(() => { vi.advanceTimersByTime(250); });
     expect(shown()).toEqual([]);
+  });
+
+  describe('the card shown from a step', () => {
+    const countStep: FlowPrefs = { ...base, steps: { ...base.steps, O: { metric: { kind: 'uniqueCount' } } } };
+
+    it('shows the step\'s metric as its main one, even when the class key metric differs, under the step\'s label', () => {
+      render(view({ prefs: countStep, card: realCard }));
+      fireEvent.pointerEnter(icon('Orders'));
+      const head = document.querySelector('.gy-flow-pop .gy-card-metric')!;
+      expect(head).toHaveTextContent(stepsFor(countStep)[1]!.metricLabel);
+      expect(head).toHaveTextContent('Count');
+      expect(document.querySelector('.gy-flow-pop .gy-big')).toHaveTextContent('12');
+      expect(document.querySelector('.gy-flow-pop')).toContainElement(screen.getByRole('button', { name: 'Show Revenue, 90' }));
+    });
+
+    it('changes the step\'s metric when an offered secondary metric is clicked', () => {
+      const onPrefs = vi.fn();
+      render(view({ prefs: countStep, card: realCard, onPrefs }));
+      fireEvent.pointerEnter(icon('Orders'));
+      fireEvent.click(screen.getByRole('button', { name: 'Show Revenue, 90' }));
+      expect(onPrefs).toHaveBeenCalledWith(expect.objectContaining({ steps: expect.objectContaining({ O: { metric: ordersMetric } }) }));
+    });
   });
 
   it('lets the pointer cross into the card', () => {
@@ -358,7 +388,7 @@ describe('FlowCanvas', () => {
   it('collapses a node from its menu and draws the band of a collapsed one', async () => {
     const onPrefs = vi.fn();
     const { rerender } = render(view({ onPrefs }));
-    fireEvent.click(await screen.findByLabelText(/Sessions · Count unique by source: google/));
+    fireEvent.click(await screen.findByLabelText(/Sessions · Count by source: google/));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Collapse' }));
     expect(onPrefs).toHaveBeenCalledWith(expect.objectContaining({ collapsed: [{ classId: 'S', key: 'google' }] }));
     expect(document.querySelector('[data-flow-band]')).toBeNull();
@@ -369,7 +399,7 @@ describe('FlowCanvas', () => {
   it('adds a rule from a node menu', async () => {
     const onPrefs = vi.fn();
     render(view({ onPrefs }));
-    fireEvent.click(await screen.findByLabelText(/Sessions · Count unique by source: bing/));
+    fireEvent.click(await screen.findByLabelText(/Sessions · Count by source: bing/));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Exclude bing' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Slice' }));
     expect(onPrefs).toHaveBeenCalledWith(expect.objectContaining({ rules: [{ classId: 'S', field: 'source', operator: 'neq', value: 'bing', slice: true }] }));

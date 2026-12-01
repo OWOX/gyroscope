@@ -733,3 +733,18 @@ test('shows its menu in the head', () => {
   render(<Card {...baseProps} menu={<button type="button">Step menu</button>} />);
   expect(screen.getByRole('button', { name: 'Step menu' })).toBeVisible();
 });
+
+test('keyMetric makes another metric the main one, and a badge click calls onPickMetric instead of swapping', () => {
+  const onPickMetric = vi.fn();
+  const { container } = render(<Card cls={cls} metrics={[arr, uc]} cache={cache()} comparisonOn={false} refreshing={false} onRetry={() => {}} keyMetric="uc" onPickMetric={onPickMetric} />);
+  expect(container.querySelector('.gy-card-metric')).toHaveTextContent('Count');
+  expect(container.querySelector('.gy-big')).toHaveTextContent('7.15K');
+  fireEvent.click(screen.getByRole('button', { name: 'Show ARR, 1.24M' }));
+  expect(onPickMetric).toHaveBeenCalledWith('arr');
+  expect(container.querySelector('.gy-big')).toHaveTextContent('7.15K');
+});
+
+test('a secondary metric canPick rules out is not clickable', () => {
+  render(<Card cls={cls} metrics={[arr, uc]} cache={cache()} comparisonOn={false} refreshing={false} onRetry={() => {}} keyMetric="uc" onPickMetric={() => {}} canPick={() => false} />);
+  expect(screen.queryByRole('button', { name: 'Show ARR, 1.24M' })).toBeNull();
+});

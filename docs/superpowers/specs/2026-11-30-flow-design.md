@@ -20,6 +20,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 8. Selection, Flow on or off, each card's Metric and Stack by, collapsed nodes and flow filters are saved per member.
 9. data-explorer keeps its label changes ("Count unique", "Sum of Amount", the Sankey icon, "Step" in its Sankey chart) and drops its Flow view.
 10. (Changed 2026-11-30.) Each step shows its Data Mart's icon above its nodes, in place of the card. Hovering the icon shows the card. A click on the icon keeps the card shown. Icons never move when a card is shown or kept. The shown card's own icon sits exactly on the step icon. The step's title and metric show beside its icon at all times (2026-12-01).
+11. (2026-12-01) No selection count or Clear in the toolbar. A step's metric is always one of its card's metrics, named the same; the card shown from a step shows it.
 
 ## Behaviour
 
@@ -27,7 +28,7 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 
 1. In the metrics view, a click on a card's body toggles its selection. Links, the (?) and the buttons inside the card keep their own clicks.
 2. A selected card has an accent outline and `aria-pressed="true"`. Enter or Space on a focused card toggles it too.
-3. The toolbar shows "N selected" with a Clear button while any card is selected.
+3. There is no selection count or Clear in the toolbar (removed 2026-12-01); a click on a selected card unselects it.
 4. Selection is kept when the context chips change. A selected card that a chip hides stays selected and counts.
 5. In the ontology view (no date range) cards cannot be selected.
 
@@ -55,10 +56,10 @@ A member selects two or more cards and turns on Flow. The selected cards line up
 
 The card shown from a step's icon has a menu button in its header. It opens:
 
-1. **Metric.** Count unique (when the Data Mart has a primary key), then the card's metrics whose function is Sum or Count unique, named "Sum of Revenue", "Count unique of Email". The card's other metrics follow a separator, dimmed, with the hint "No Sum or Count unique".
+1. **Metric.** The card's metrics a flow can add up (its Count, and those whose function is Sum or Count unique), in card order, named as the card names them. The card's other metrics follow a separator, dimmed, with the hint "No Sum or Count unique".
 2. **Stack by.** No stacking, then the Data Mart's text and boolean fields, each with its description in a (?).
 
-Default metric: the key metric when it is Sum or Count unique, else Count unique, else the card's first Sum or Count unique metric. A card with none of these cannot be a step: the button's tooltip says "<card> has no metric a flow can add up".
+Default metric: the card's key metric when a flow can add it up, else the card's first metric that it can. The card shown from a step always shows the step's metric; picking another addable metric on that card changes the step's metric. A card with none of these cannot be a step: the button's tooltip says "<card> has no metric a flow can add up".
 
 ### Flow filters
 
