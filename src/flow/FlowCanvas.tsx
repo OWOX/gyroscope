@@ -158,20 +158,25 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   // the card's padding + border, and its width: one decision, used by both the card and the step's label, so they agree and never change on hover
   const INSET = 0.75 * r + 2;
   const CARD_W = 22 * r;
-  const facesLeft = (s: number): boolean => iconLeft(s) - INSET + CARD_W > (width ?? 0) && iconLeft(s) + ICON_BOX + INSET - CARD_W >= -INSET;
+  // the card is never wider than the plot (max-width: 100%)
+  const cardW = Math.min(CARD_W, width ?? 0);
+  const facesLeft = (s: number): boolean => iconLeft(s) - INSET + cardW > (width ?? 0) && iconLeft(s) + ICON_BOX + INSET - cardW >= -INSET;
   // a label runs from its icon to the next icon on its side (less a margin), half each when two labels face each other
   const labelMax = (s: number): number => {
     const gap = 0.625 * r, margin = 0.75 * r;
+    // a label stays under the shown card's head text (card less its padding, the icon, the step menu button and their gaps), so hiding it under the card never leaves the pointer outside
+    const cap = Math.max(0, cardW - 2 * INSET - ICON_BOX - gap - (2 * r + gap));
+    const fit = (room: number) => Math.min(cap, Math.max(0, room));
     if (facesLeft(s)) {
       const end = iconLeft(s) - gap;
-      if (s === 0) return Math.max(0, end);
+      if (s === 0) return fit(end);
       const free = end - (iconLeft(s - 1) + ICON_BOX) - margin;
-      return Math.max(0, facesLeft(s - 1) ? free : free / 2);
+      return fit(facesLeft(s - 1) ? free : (free - gap) / 2);
     }
     const start = iconLeft(s) + ICON_BOX + gap;
-    if (s === n - 1) return Math.max(0, (width ?? 0) - start);
+    if (s === n - 1) return fit((width ?? 0) - start);
     const free = iconLeft(s + 1) - start - margin;
-    return Math.max(0, facesLeft(s + 1) ? free / 2 : free);
+    return fit(facesLeft(s + 1) ? (free - gap) / 2 : free);
   };
   // the card is placed so its own icon covers the step icon exactly; mirrored, icon at its right end, when it would run past the plot's right edge
   useLayoutEffect(() => {

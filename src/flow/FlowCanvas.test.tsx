@@ -196,12 +196,47 @@ describe('FlowCanvas', () => {
         const max = (t: string) => parseFloat(label(t).style.maxWidth);
         const order = steps.map((st) => st.title);
         const at = order.map((t) => left(icon(t))), mx = order.map((t) => max(t));
-        // the first step faces right toward the middle one (also facing right): the room up to its icon, less 0.75rem
-        expect(mx[0]).toBeCloseTo(at[1]! - (at[0]! + 40 + 10) - 12);
-        // the middle step faces right toward the last step, whose label faces left: the room is split in half
-        expect(mx[1]).toBeCloseTo((at[2]! - (at[1]! + 40 + 10) - 12) / 2);
-        // the last step faces left toward the middle step, whose label faces right: half again
-        expect(mx[2]).toBeCloseTo((at[2]! - 10 - (at[1]! + 40) - 12) / 2);
+        // 1000px plot, 16px rem: icons at 0, 480, 960. The cap is 352 - 28 - 40 - 10 - 42 = 232.
+        expect(at).toEqual([0, 480, 960]);
+        expect(mx[0]).toBe(232);
+        // Orders faces right, toward Customers whose label faces left: (960 - 530 - 12 - 10) / 2
+        expect(mx[1]).toBe(204);
+        // Customers faces left toward Orders: (950 - 520 - 12 - 10) / 2
+        expect(mx[2]).toBe(204);
+      } finally { spy.mockRestore(); }
+    });
+
+    it('splits the room between two facing labels so 0.75rem stays between them', async () => {
+      const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('gy-flow-plot') ? rect(0, 400) : rect(0, 0);
+      });
+      try {
+        render(view());
+        await screen.findByRole('group', { name: 'Flow' });
+        // 400px plot: icons at 0 and 360; Orders (360) faces left, Sessions faces right.
+        // Sessions' text starts at 50 and Orders' ends at 350: 300 apart, less 0.75rem = 288; each gets half, 144 (under the 232 cap).
+        expect(label('Sessions').style.maxWidth).toBe('144px');
+        expect(label('Orders').style.maxWidth).toBe('144px');
+        // texts: 50..194 and 206..350, 12px apart
+      } finally { spy.mockRestore(); }
+    });
+
+    it('hides the shown step\'s label, and hovering a label shows the card', async () => {
+      render(view());
+      expect(label('Sessions')).not.toHaveAttribute('data-hidden');
+      fireEvent.pointerEnter(label('Sessions'));
+      expect(shown()).toEqual(['S']);
+      expect(label('Sessions')).toHaveAttribute('data-hidden');
+      expect(label('Orders')).not.toHaveAttribute('data-hidden');
+    });
+
+    it('never lets a label run past the card head, even in a wide plot with two steps', async () => {
+      const spy = wide();
+      try {
+        render(view());
+        await screen.findByRole('group', { name: 'Flow' });
+        expect(label('Sessions').style.maxWidth).toBe('232px');
+        expect(label('Orders').style.maxWidth).toBe('232px');
       } finally { spy.mockRestore(); }
     });
   });
