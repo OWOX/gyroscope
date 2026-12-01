@@ -155,6 +155,26 @@ describe('FlowCanvas', () => {
     });
   });
 
+  it('keeps drawing the last flow under the loading bar while new reads run', async () => {
+    let hold: Promise<void> | null = null;
+    const owox = {
+      dataMarts: {
+        traverseData: async (id: string, options: Record<string, unknown>) => {
+          if (hold) await hold;
+          const out = answers(id, options);
+          return { async *rowChunks() { yield out; } };
+        },
+      },
+    } as unknown as OwoxLike;
+    const { rerender } = render(view({ owox }));
+    await screen.findByRole('group', { name: 'Flow' });
+    hold = new Promise(() => {});
+    rerender(view({ owox, prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } } }));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByRole('group', { name: 'Flow' })).toBeInTheDocument();
+    expect(document.querySelector('[data-flow-node="0|google"]')).toBeTruthy();
+  });
+
   it('shows the error and a Retry that reads again', async () => {
     let fail = true;
     render(view({ owox: stub((id, o) => { if (fail && id === 'S') throw new Error('boom'); return answers(id, o); }) }));

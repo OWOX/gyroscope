@@ -74,6 +74,12 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   const plan = useMemo(() => built, [planKey]);
   const { data, loading, error, progress, retry } = useFlowData(owox, plan, version);
 
+  // the last drawn flow stays under the loading bar while new reads run; it keeps the steps it was folded from
+  const last = useRef<{ data: NonNullable<typeof data>; steps: FlowStep[] } | null>(null);
+  if (data) last.current = { data, steps };
+  else if (error) last.current = null;
+  const drawn = data ? { data, steps } : last.current && last.current.steps.length === steps.length ? last.current : null;
+
   const [menu, setMenu] = useState<Open | null>(null);
   const stepsKey = JSON.stringify(steps);
   // an open menu closes when the flow changes
@@ -165,8 +171,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
             <button type="button" className="gy-btn" onClick={retry}>Retry</button>
           </div>
         )}
-        {!error && data && geo && (
-          <FlowChart data={data} steps={steps} xs={geo.xs} width={geo.width} collapsed={collapsed} onNode={(step, key, anchor) => setMenu({ kind: 'node', index: step, key, anchor })} />
+        {!error && drawn && geo && (
+          <FlowChart data={drawn.data} steps={drawn.steps} xs={geo.xs} width={geo.width} collapsed={collapsed} onNode={(step, key, anchor) => setMenu({ kind: 'node', index: step, key, anchor })} />
         )}
       </div>
       {!error && data && (note || data.capped) && (

@@ -268,11 +268,16 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const blocker = model
     ? flowBlocker({ range: !!range, selected: flowPrefs.selected, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
     : null;
-  // a failed check turns Flow off; the selection stays
+  // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
+  // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.
+  const prevBlocker = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (flowPrefs.on && blocker) changeFlow(setOn(flowPrefs, false));
+    if (!model || !detailsNow || !visible) { prevBlocker.current = undefined; return; }
+    const prev = prevBlocker.current;
+    prevBlocker.current = blocker;
+    if (prev === null && blocker && flowPrefs.on) changeFlow(setOn(flowPrefs, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowPrefs, blocker]);
+  }, [model, detailsNow, visible, flowPrefs, blocker]);
   const flowSteps = useMemo<FlowStep[] | null>(() => {
     if (!model || !detailsNow) return null;
     const steps = flowIds.map((id) => resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id)));

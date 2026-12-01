@@ -143,6 +143,18 @@ describe('Flow on the canvas', () => {
     expect(screen.queryByText('Sessions · Source is google')).toBeNull();
   });
 
+  it('brings a saved flow back when a range is picked, without having turned it off on open', async () => {
+    const { deps, store } = await setup({ prefs: FLOW_ON, range: false });
+    render(<App ctx={ctx()} deps={deps} />);
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Flow' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
+    fireEvent.click(screen.getByRole('button', { name: 'This month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await flowSvg();
+    expect(await loadFlowPrefs(store)).toMatchObject({ on: true, selected: [OID, SID] });
+  });
+
   it('saves the flow for the member and restores it on the next open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { deps, store } = await setup();
