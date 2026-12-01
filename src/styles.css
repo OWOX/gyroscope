@@ -861,6 +861,8 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-flow-pop[data-flip] .gy-card-names { text-align: right; }
 .gy-flow-pop[data-flip] .gy-card-line { justify-content: flex-end; }
 .gy-flow-pop[data-flip] .gy-card-foot { margin-left: 0; margin-right: var(--indent); text-align: right; }
+/* Mirrored, the head's tips open leftwards so they stay on the page. */
+.gy-flow-pop[data-flip] .gy-card-head .gy-hint-left { left: auto; right: -0.25rem; }
 .gy-flow-plot { position: relative; min-width: 0; min-height: 2rem; }
 .gy-flow-error { display: flex; align-items: center; gap: 0.75rem; margin: 0; font-size: 0.8125rem; }
 .gy-flow-error p { margin: 0; }
