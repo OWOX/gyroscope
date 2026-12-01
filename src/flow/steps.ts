@@ -1,0 +1,119 @@
+import type { MetricDef, Model } from '../types';
+import { flattenFields, type Blendable, type MartDetail } from '../owox/sources';
+import { fieldAt, typeCategory } from '../model/aggregations';
+import { hasPrimaryKey } from '../model/graph';
+import { fieldLabel, metricName } from '../model/metricName';
+import { layoutFor } from '../ui/layout';
+import { joinOf } from './join';
+import { FLOW_MAX, FLOW_MIN, type FlowMetric, type FlowStep, type FlowStepPrefs, type StackField } from './types';
+
+export interface MetricOption { metric: FlowMetric; label: string; hint?: string }
+export interface MetricOptions { offered: MetricOption[]; others: { id: string; label: string }[] }
+
+/** Class ids as the canvas reads them: main, core, drivers. */
+export function readingOrder(model: Model): string[] {
+  const l = layoutFor(model, new Set());
+  return [...(l.main ? [l.main] : []), ...l.core, ...l.drivers].map((c) => c.id);
+}
+
+/** The selected classes in reading order, the first one moved to the end. */
+export function stepOrder(model: Model, selected: readonly string[]): string[] {
+  const order = readingOrder(model);
+  const [first, ...rest] = order.filter((id) => selected.includes(id));
+  return first === undefined ? [] : [...rest, first];
+}
+
+const metricsOf = (classId: string, model: Model): MetricDef[] => {
+  const byId = new Map(model.metrics.map((m) => [m.id, m]));
+  const cls = model.classes.find((c) => c.id === classId);
+  return (cls?.metricIds ?? []).flatMap((id) => byId.get(id) ?? []);
+};
+
+const uniqueCountOf = (classId: string, model: Model): MetricDef | undefined =>
+  model.metrics.find((m) => m.martId === classId && m.isUniqueCount);
+
+/** What a step can add up: Count unique, then Sum and Count unique metrics; the other metrics are listed dimmed. */
+export function metricOptions(classId: string, model: Model, detail: MartDetail | undefined): MetricOptions {
+  const offered: MetricOption[] = [];
+  if (detail && hasPrimaryKey(detail)) offered.push({ metric: { kind: 'uniqueCount' }, label: 'Count unique' });
+  const others: { id: string; label: string }[] = [];
+  for (const m of metricsOf(classId, model)) {
+    if (m.isUniqueCount) continue;
+    const fn = m.measure.fn;
+    if (!m.ratio && (fn === 'SUM' || fn === 'COUNT_DISTINCT')) {
+      const name = metricName(m, detail);
+      const hint = (detail && fieldAt(detail, m.measure.field)?.description) || m.description || undefined;
+      offered.push({ metric: { kind: 'metric', metricId: m.id }, label: `${fn === 'SUM' ? 'Sum' : 'Count unique'} of ${name}`, ...(hint ? { hint } : {}) });
+    } else others.push({ id: m.id, label: metricName(m, detail) });
+  }
+  return { offered, others };
+}
+
+const sameMetric = (a: FlowMetric, b: FlowMetric) => a.kind === b.kind && (a.kind !== 'metric' || a.metricId === (b as { metricId: string }).metricId);
+
+/** The key metric when it is offered, else Count unique, else the first offered, else null. */
+export function defaultMetric(classId: string, model: Model, detail: MartDetail | undefined): FlowMetric | null {
+  const { offered } = metricOptions(classId, model, detail);
+  const key = model.classes.find((c) => c.id === classId)?.keyMetricId;
+  return (
+    offered.find((o) => o.metric.kind === 'metric' && o.metric.metricId === key)?.metric
+    ?? offered.find((o) => o.metric.kind === 'uniqueCount')?.metric
+    ?? offered[0]?.metric
+    ?? null
+  );
+}
+
+/** Text and boolean fields a step can stack by: no keys, no metric-level calculated fields. */
+export function stackOptions(detail: MartDetail | undefined): StackField[] {
+  if (!detail) return [];
+  return flattenFields(detail.fields).flatMap(({ path, field }) => {
+    const cat = typeCategory(field.type);
+    if ((cat !== 'string' && cat !== 'boolean') || field.isPrimaryKey) return [];
+    if (field.calculated && field.calculated.level !== 'column') return [];
+    return [{ path, label: fieldLabel(field.alias, path), boolean: cat === 'boolean', ...(field.description ? { description: field.description } : {}) }];
+  });
+}
+
+/** One step against the model and the live schema; null when it has no metric a flow can add up. */
+export function resolveStep(classId: string, prefs: FlowStepPrefs | undefined, model: Model, detail: MartDetail | undefined): FlowStep | null {
+  const cls = model.classes.find((c) => c.id === classId);
+  if (!cls) return null;
+  const { offered } = metricOptions(classId, model, detail);
+  const fallback = defaultMetric(classId, model, detail);
+  const chosen = (prefs && offered.find((o) => sameMetric(o.metric, prefs.metric))) || offered.find((o) => fallback && sameMetric(o.metric, fallback));
+  if (!chosen) return null;
+  const metric = chosen.metric;
+  const def = metric.kind === 'metric' ? model.metrics.find((m) => m.id === metric.metricId) : undefined;
+  if (metric.kind === 'metric' && !def) return null;
+  const keyMetric = model.metrics.find((m) => m.id === cls.keyMetricId);
+  const dateField = def ? def.dateField : (uniqueCountOf(classId, model)?.dateField ?? keyMetric?.dateField ?? null);
+  const name = def ? metricName(def, detail) : '';
+  const unit = !def ? cls.title : def.measure.fn === 'SUM' ? name : `unique ${name}`;
+  const stack = prefs?.stack ? stackOptions(detail).find((f) => f.path === prefs.stack) ?? null : null;
+  return { classId, martId: cls.martId, title: cls.title, metric, measure: def ? def.measure : null, metricLabel: chosen.label, unit, dateField, stack };
+}
+
+/** Why the Flow button is off, or null. Checks run in a fixed order and the first failure wins. */
+export function flowBlocker(a: {
+  range: boolean; selected: readonly string[]; model: Model; visibleIds: ReadonlySet<string> | null;
+  details: ReadonlyMap<string, MartDetail> | undefined; blendables: ReadonlyMap<string, Blendable> | undefined;
+}): string | null {
+  if (!a.range) return 'Pick a date range to see a flow';
+  const ids = stepOrder(a.model, a.selected);
+  if (ids.length < FLOW_MIN) return `Select ${FLOW_MIN} or more cards to see a flow`;
+  if (ids.length > FLOW_MAX) return `A flow takes up to ${FLOW_MAX} cards`;
+  const title = (id: string) => a.model.classes.find((c) => c.id === id)?.title ?? id;
+  const hidden = ids.find((id) => a.visibleIds && !a.visibleIds.has(id));
+  if (hidden !== undefined) return `You don't have access to ${title(hidden)}`;
+  if (a.details) {
+    const bare = ids.find((id) => defaultMetric(id, a.model, a.details!.get(id)) === null);
+    if (bare !== undefined) return `${title(bare)} has no metric a flow can add up`;
+  }
+  if (a.blendables) {
+    for (let i = 1; i < ids.length; i++) {
+      const [x, y] = [ids[i - 1]!, ids[i]!];
+      if (!joinOf(x, y, a.blendables)) return `${title(x)} and ${title(y)} have no relationship, so the flow can't join them`;
+    }
+  }
+  return null;
+}
