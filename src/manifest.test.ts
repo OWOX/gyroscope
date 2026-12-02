@@ -3,9 +3,9 @@ import { join } from 'node:path';
 
 const read = (f: string) => JSON.parse(readFileSync(join(__dirname, '..', f), 'utf8'));
 
-test('the 0.6 compatibility line serves the page and actions from Gyroscope’s Void origin', () => {
+test('the 0.7 compatibility line serves the page and actions from Gyroscope’s Void origin', () => {
   const manifest = read('plugin.json');
-  expect(read('package.json').version).toMatch(/^0\.6\.\d+$/);
+  expect(read('package.json').version).toMatch(/^0\.7\.\d+$/);
   expect(manifest.delivery.url).toBe('https://gyroscope.owox.app/');
   expect(manifest.backend.url).toBe('/owox');
 });
