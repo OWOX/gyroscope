@@ -6,7 +6,7 @@ const TOKEN: Record<AggFn, string> = { SUM: 'SUM', AVG: 'AVG', MIN: 'MIN', MAX: 
 
 export const valueKey = (m: Measure): string => (m.fn ? `${m.field.replace(/\./g, '_')} | ${TOKEN[m.fn]}` : m.field);
 
-const dateFilter = (dateField: string, w: DateWindow) => [
+export const dateFilter = (dateField: string, w: DateWindow) => [
   { column: dateField, operator: 'gte', value: w.from },
   { column: dateField, operator: 'lt', value: addDays(w.to, 1) },
 ];

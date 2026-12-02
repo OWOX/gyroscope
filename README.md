@@ -3,7 +3,8 @@
 Gyroscope is an OWOX Data Marts plugin that answers one question first: are we on track for the goal in the project description? It draws the project's ontology: one model of business classes, the same for every member of the project.
 
 1. With no date range, the default, the canvas is the ontology view. The class that owns the goal sits in the center, with 3 to 7 core dictionary classes (Customers, Users, Products) around it. Cards show class names only.
-2. With a date range, the canvas is the flow view. Each card shows one key metric against plan, with a trend, and with a forecast when the range ends in the future. Classes connected to the core ones appear below them.
+2. With a date range, the canvas is the metrics view. Each card shows one key metric against plan, with a trend, and with a forecast when the range ends in the future. Classes connected to the core ones appear below them.
+3. In the metrics view, a member can select 2 to 6 cards and turn on Flow. The selected cards become the steps of one Sankey: each step splits its metric by a field, and ribbons show how it carries into the next step.
 
 The [shared ontology spec](docs/superpowers/specs/2026-11-11-shared-ontology-design.md) describes both views.
 
@@ -19,6 +20,14 @@ General holds your own view settings. Setup replaces Checkup and Metrics: one li
 In Settings → Schedules, each member can schedule a cache refresh for up to five date ranges. A schedule uses the member's default date range when they leave the selection empty. Members who use the ontology view by default select a range before saving.
 
 ## Release notes
+
+### 0.7.0
+
+1. Flow: select 2 to 6 cards in the metrics view and press Flow, left of the date range. The cards become the steps of one Sankey, with the top selected card on the right. When Flow can't turn on, the button's tooltip says why.
+2. Each step shows its Data Mart icon, card name and metric. Hovering the icon shows the card, and a click keeps it open. A step's metric is always one of its card's metrics, under the same name.
+3. A step's menu sets its metric and the field it splits by. A node's menu collapses it, or includes or excludes its value as a filter, shown as a chip in the toolbar.
+4. Selection, Flow on or off, each step's settings, collapsed nodes and filters are saved per member.
+5. The ontology view names saved core classes it can't draw, and what each needs, instead of saying there are none.
 
 ### 0.6.2
 

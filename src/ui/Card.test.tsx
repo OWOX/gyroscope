@@ -676,3 +676,75 @@ test('an undated metric shows its value with no diff, sparkline or forecast', ()
   expect(container.querySelector('.gy-spark-slot')).toBeNull();
   expect(container.querySelector('.gy-proj')).toBeNull();
 });
+
+const baseProps = { cls, metrics: [arr, uc], cache: cache(), comparisonOn: true, compareLabel: 'Last Month', refreshing: false, onRetry: () => {} };
+
+test('toggles selection by a click on its body, Enter and Space, not by its links and buttons', () => {
+  const onSelect = vi.fn();
+  render(<Card {...baseProps} selectable selected={false} onSelect={onSelect} onOpen={() => {}} />);
+  const card = screen.getByRole('button', { pressed: false });
+  fireEvent.click(card.querySelector('.gy-card-body')!);
+  fireEvent.keyDown(card, { key: 'Enter' });
+  fireEvent.keyDown(card, { key: ' ' });
+  fireEvent.click(screen.getByRole('button', { name: /Open .* in OWOX/ }));
+  expect(onSelect).toHaveBeenCalledTimes(3);
+});
+
+test('a key pressed on an inner control does not toggle the selection', () => {
+  const onSelect = vi.fn();
+  render(<Card {...baseProps} selectable selected={false} onSelect={onSelect} onOpen={() => {}} />);
+  fireEvent.keyDown(screen.getByRole('button', { name: /Open .* in OWOX/ }), { key: 'Enter' });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('a click on the open badges panel padding does not toggle selection', () => {
+  const onSelect = vi.fn();
+  const ms = extra(5);
+  const c: CardCache = { ...cache(), metrics: { ...cache().metrics, ...Object.fromEntries(ms.map((m) => [m.id, res({ fact: 5, plan: null })])) } };
+  const { container } = render(<Card cls={{ ...cls, metricIds: ['arr', ...ms.map((m) => m.id)] }} metrics={[arr, ...ms]} cache={c} comparisonOn={false} refreshing={false} onRetry={() => {}} selectable selected={false} onSelect={onSelect} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show +2 more' }));
+  fireEvent.click(container.querySelector('.gy-badges-panel')!);
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test('every state of the card carries the selection attributes', () => {
+  const props = { ...baseProps, selectable: true, selected: true, onSelect: () => {} };
+  const states: [string, Parameters<typeof render>[0]][] = [
+    ['no access', <Card {...props} noAccess />],
+    ['no metric', <Card {...props} metrics={[]} cls={{ ...cls, keyMetricId: null, metricIds: [] }} />],
+    ['loading', <Card {...props} cache={undefined} refreshing />],
+    ['empty', <Card {...props} cache={undefined} />],
+    ['normal', <Card {...props} />],
+  ];
+  for (const [name, ui] of states) {
+    const { container, unmount } = render(ui);
+    const a = container.querySelector('article')!;
+    expect([name, a.getAttribute('role'), a.getAttribute('aria-pressed'), a.getAttribute('data-selected'), a.getAttribute('tabindex')]).toEqual([name, 'button', 'true', 'true', '0']);
+    unmount();
+  }
+});
+
+test('is not selectable without the prop', () => {
+  render(<Card {...baseProps} />);
+  expect(document.querySelector('article')!.getAttribute('aria-pressed')).toBeNull();
+});
+
+test('shows its menu in the head', () => {
+  render(<Card {...baseProps} menu={<button type="button">Step menu</button>} />);
+  expect(screen.getByRole('button', { name: 'Step menu' })).toBeVisible();
+});
+
+test('keyMetric makes another metric the main one, and a badge click calls onPickMetric instead of swapping', () => {
+  const onPickMetric = vi.fn();
+  const { container } = render(<Card cls={cls} metrics={[arr, uc]} cache={cache()} comparisonOn={false} refreshing={false} onRetry={() => {}} keyMetric="uc" onPickMetric={onPickMetric} />);
+  expect(container.querySelector('.gy-card-metric')).toHaveTextContent('Count');
+  expect(container.querySelector('.gy-big')).toHaveTextContent('7.15K');
+  fireEvent.click(screen.getByRole('button', { name: 'Show ARR, 1.24M' }));
+  expect(onPickMetric).toHaveBeenCalledWith('arr');
+  expect(container.querySelector('.gy-big')).toHaveTextContent('7.15K');
+});
+
+test('a secondary metric canPick rules out is not clickable', () => {
+  render(<Card cls={cls} metrics={[arr, uc]} cache={cache()} comparisonOn={false} refreshing={false} onRetry={() => {}} keyMetric="uc" onPickMetric={() => {}} canPick={() => false} />);
+  expect(screen.queryByRole('button', { name: 'Show ARR, 1.24M' })).toBeNull();
+});
