@@ -166,3 +166,14 @@ describe('a viewer without the project goal Data Mart', () => {
     expect(deriveModel(withContexts(['near']), g)).toMatchObject({ ok: false, blocked: { code: 'GOAL_NO_ACCESS', detail: expect.stringContaining('boom') } });
   });
 });
+
+test('a context Data Mart related to a core class becomes a non-core class one level below it, with no new edge', () => {
+  const ctx = [{ id: 'c1', name: 'C1' }];
+  const geo = { ...node('geo', [field('geo_id', 'STRING', { isPrimaryKey: true })], [], 'geo_id'), contexts: ctx };
+  const usersRel = { ...users, blendable: { ...users.blendable, availableSources: [{ aliasPath: 'geo', dataMartId: 'geo', title: 'geo', isAccessibleForReporting: true }] } };
+  const r = deriveModel(filled, graph([orders, usersRel, geo]));
+  if (!r.ok) throw new Error(r.blocked.code);
+  expect(r.model.classes.map((c) => [c.id, c.depth, c.core])).toEqual([['orders', 0, false], ['users', 1, true], ['geo', 2, false]]);
+  expect(r.model.classes[2]!.keyMetricId).toBe('geo:geo_id:COUNT_DISTINCT');
+  expect(r.model.edges).toEqual([{ from: 'orders', to: 'users', fields: ['user_ref'] }]);
+});
