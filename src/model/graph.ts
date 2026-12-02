@@ -70,7 +70,7 @@ export function classDepths(mainId: string, edges: Edge[], classable: ReadonlySe
 }
 
 /**
- * Data Marts that can be classes, sit in a context that counts, and have an OWOX relationship (either way) with a core class already in `depths`.
+ * Data Marts that can be classes, sit in a context that counts, and have a direct, reportable OWOX relationship (either way) with a core class already in `depths`.
  * They have no calculated field to stand for, so they get a depth (the nearest related core class's + 1) and no edge. Marts already in `depths` are left out.
  */
 export function relatedToCore(
@@ -85,8 +85,8 @@ export function relatedToCore(
     for (const c of core) {
       const d = depths.get(c);
       if (d === undefined) continue;
-      const related = n.blendable.availableSources.some((x) => x.dataMartId === c)
-        || !!byId.get(c)?.blendable.availableSources.some((x) => x.dataMartId === n.id);
+      const direct = (src: Blendable['availableSources'], id: string) => src.some((x) => x.dataMartId === id && x.isAccessibleForReporting && !x.aliasPath.includes('.'));
+      const related = direct(n.blendable.availableSources, c) || direct(byId.get(c)?.blendable.availableSources ?? [], n.id);
       if (related && d + 1 < best) best = d + 1;
     }
     if (best !== Infinity) found.set(n.id, best);

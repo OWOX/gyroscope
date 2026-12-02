@@ -48,6 +48,20 @@ describe('relatedToCore', () => {
   test('related through its own availableSources', () => {
     expect(run([mk('core'), mk('x', { src: ['core'] })])).toEqual([['x', 2]]);
   });
+  test('a nested join path or a source not accessible for reporting does not count', () => {
+    const nested = mk('core');
+    nested.blendable.availableSources = [{ ...src('sessions.x', 'x') }];
+    expect(run([nested, mk('x')])).toEqual([]);
+    const closed = mk('core');
+    closed.blendable.availableSources = [src('x', 'x', false)];
+    expect(run([closed, mk('x')])).toEqual([]);
+    const own = mk('x');
+    own.blendable.availableSources = [src('a.core', 'core')];
+    expect(run([mk('core'), own])).toEqual([]);
+    const own2 = mk('x');
+    own2.blendable.availableSources = [src('core', 'core', false)];
+    expect(run([mk('core'), own2])).toEqual([]);
+  });
   test('not in a counted context, no primary key, or not visible: out', () => {
     expect(run([mk('core', { src: ['x'] }), mk('x', { ctx: false })])).toEqual([]);
     expect(run([mk('core', { src: ['x'] }), mk('x', { pk: false })])).toEqual([]);
