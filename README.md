@@ -21,6 +21,10 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### 0.7.1
+
+1. The metrics view shows, below the core classes, every Data Mart in a context that has a direct OWOX relationship with a core class, even when no calculated field references it. The relationship draws no line.
+
 ### 0.7.0
 
 1. Flow: select 2 to 6 cards in the metrics view and press Flow, left of the date range. The cards become the steps of one Sankey, with the top selected card on the right. When Flow can't turn on, the button's tooltip says why.
