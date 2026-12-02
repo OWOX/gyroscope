@@ -166,3 +166,43 @@ describe('a viewer without the project goal Data Mart', () => {
     expect(deriveModel(withContexts(['near']), g)).toMatchObject({ ok: false, blocked: { code: 'GOAL_NO_ACCESS', detail: expect.stringContaining('boom') } });
   });
 });
+
+test('a context Data Mart related to a core class becomes a non-core class one level below it, with no new edge', () => {
+  const ctx = [{ id: 'c1', name: 'C1' }];
+  const geo = { ...node('geo', [field('geo_id', 'STRING', { isPrimaryKey: true })], [], 'geo_id'), contexts: ctx };
+  const usersRel = { ...users, blendable: { ...users.blendable, availableSources: [{ aliasPath: 'geo', dataMartId: 'geo', title: 'geo', isAccessibleForReporting: true }] } };
+  const r = deriveModel(filled, graph([orders, usersRel, geo]));
+  if (!r.ok) throw new Error(r.blocked.code);
+  expect(r.model.classes.map((c) => [c.id, c.depth, c.core])).toEqual([['orders', 0, false], ['users', 1, true], ['geo', 2, false]]);
+  expect(r.model.classes[2]!.keyMetricId).toBe('geo:geo_id:COUNT_DISTINCT');
+  expect(r.model.edges).toEqual([{ from: 'orders', to: 'users', fields: ['user_ref'] }]);
+});
+
+describe('context Data Marts related to a core class: edges and contexts', () => {
+  const ctx = [{ id: 'c1', name: 'C1' }];
+  const usersRel = { ...users, blendable: { ...users.blendable, availableSources: [{ aliasPath: 'geo', dataMartId: 'geo', title: 'geo', isAccessibleForReporting: true }] } };
+  const geoWith = (extra: object[], contexts = ctx) => ({
+    ...node('geo', [field('geo_id', 'STRING', { isPrimaryKey: true }), ...extra], [{ aliasPath: 'users', dataMartId: 'users' }], 'geo_id'), contexts,
+  });
+
+  test('a relationship-only class has no edge', () => {
+    const r = deriveModel(filled, graph([orders, usersRel, geoWith([])]));
+    if (!r.ok) throw new Error();
+    expect(r.model.classes.map((c) => c.id)).toContain('geo');
+    expect(r.model.edges.some((e) => e.from === 'geo' || e.to === 'geo')).toBe(false);
+  });
+
+  test('a new class with a calculated field referencing a class on the canvas keeps that real edge', () => {
+    const geo = geoWith([field('users_n', 'NUMERIC', { calculated: { formula: 'COUNT({{ref path="users" field="user_id"}})' } })]);
+    const r = deriveModel(filled, graph([orders, usersRel, geo]));
+    if (!r.ok) throw new Error();
+    expect(r.model.edges).toContainEqual({ from: 'geo', to: 'users', fields: ['users_n'] });
+  });
+
+  test('a mart whose only context does not count is not a class', () => {
+    const s: ProjectSettingsV5 = { ...filled, needleContexts: ['other'] };
+    const r = deriveModel(s, graph([orders, usersRel, geoWith([])]));
+    if (!r.ok) throw new Error();
+    expect(r.model.classes.map((c) => c.id)).not.toContain('geo');
+  });
+});
