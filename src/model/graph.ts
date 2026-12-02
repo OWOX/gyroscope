@@ -71,7 +71,7 @@ export function classDepths(mainId: string, edges: Edge[], classable: ReadonlySe
 
 /**
  * Data Marts that can be classes, sit in a context that counts, and have a direct, reportable OWOX relationship (either way) with a core class already in `depths`.
- * They have no calculated field to stand for, so they get a depth (the nearest related core class's + 1) and no edge. Marts already in `depths` are left out.
+ * Each gets a depth: the nearest related core class's + 1. The relationship itself draws no line; one of their calculated fields still can. Marts already in `depths` are left out.
  */
 export function relatedToCore(
   nodes: MartNode[], core: ReadonlySet<string>, depths: ReadonlyMap<string, number>,
