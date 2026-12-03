@@ -58,7 +58,7 @@ const actionOf = (row: Row | undefined, optionId: string): Action | undefined =>
 };
 
 /** Loads the settings and every schema, derives the canvas model, runs cached AI picks for admins and stages choices in a draft that one Save writes. */
-export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: ProjectSettingsV5 | null; reload: () => Promise<void> } {
+export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: ProjectSettingsV5 | null; reload: (refresh?: boolean) => Promise<void> } {
   const latest = useRef(args);
   latest.current = args;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -74,6 +74,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // set by a user pick: the next draft may name what that pick overrode; a reload or a prune never does
+  // set by a Refresh that loaded: the next draft names the unsaved choices it no longer applies
+  const refreshed = useRef(false);
   const pickedNow = useRef(false);
   // staged choices in pick order; Save writes them together
   const [picks, setPicksState] = useState<Pick[]>([]);
@@ -121,7 +123,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     }), 4);
   }, []);
 
-  const reload = useCallback(async () => {
+  /** `refresh` is the user's Refresh: a success clears the banner and an unsaved choice it drops gets named. A reload after a failed Save keeps that Save's message. */
+  const reload = useCallback(async (refresh = false) => {
     const { owox, store, onModel } = latest.current;
     const id = ++runId.current;
     inflight.current = new Set();
@@ -138,6 +141,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const l: Loaded = { settings, graph, legacyCore, derived, hash };
       setCached(cachedNow.current);
       setPending(new Set());
+      if (refresh) { setMessage(null); refreshed.current = true; }
       hold(l);
       onModel(derived, graph);
       setLoading(false);
@@ -251,6 +255,11 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   useEffect(() => {
     if (!draft || saving || picks !== picksNow.current) return;
     const keep = picksNow.current.filter((p) => draft.valid.some((v) => v.pick === p));
+    if (refreshed.current) {
+      refreshed.current = false;
+      const names = [...new Set([...draft.overridden, ...picksNow.current.filter((p) => !keep.includes(p)).map((p) => titles.current.get(p.rowId) ?? p.rowId)])];
+      if (names.length) setNotice(`Refresh removed ${names.length === 1 ? 'an unsaved choice that no longer applies' : 'unsaved choices that no longer apply'}: ${names.join(', ')}.`);
+    }
     if (keep.length !== picksNow.current.length) setPicks(keep);
   }, [draft, picks, saving]);
   // a pick that undid an earlier one names it, until the next pick, Discard, Save or reload
@@ -345,7 +354,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     savedOpen, optionRows, saveCount,
     martIcons: Object.fromEntries((loaded?.graph.inputs.marts ?? []).map((m) => [m.id, m.icon ?? null])),
     onRetry: () => void reload().catch(() => undefined),
-    onRefresh: () => void reload().catch(() => undefined),
+    onRefresh: () => void reload(true).catch(() => undefined),
     onOpen: args.open && ((path) => latest.current.open?.(path)),
   };
   return { props, settings: loaded?.settings ?? null, reload };

@@ -27,7 +27,7 @@ export interface SetupTabProps {
   /** Data Mart id to its icon (a recommended key, `lucide:<name>` or null), for the group headers. */
   martIcons?: Record<string, string | null>;
   onRetry: () => void;
-  /** Re-reads the descriptions and Data Marts and recomputes the suggestions; writes nothing and keeps the staged picks. */
+  /** Re-reads the descriptions and Data Marts and recomputes the suggestions. Writes no settings and leaves unsaved choices alone, except dropping ones that no longer apply. */
   onRefresh: () => void;
   onOpen?: (path: string) => void;
   /** Where the progress bar goes (a slot in the page's sticky top). `undefined` keeps it inline; `null` means the slot isn't there, so no bar. */
@@ -60,7 +60,7 @@ function Block({ info, rows, folded, attention, busy, spinning, onRefresh, child
   return (
     <CollapsibleCard variant="band" icon={info.icon} iconSeverity={tint} iconLabel={label} label={info.title} collapsed={folded} attention={attention}
       title={<span className="gy-setup-title"><span className="gy-setup-name">{info.title}</span><FieldHelp label={info.title} description={`${info.question} ${info.why}`} />
-        <button type="button" className="gy-tool" aria-label="Refresh suggestions from the current descriptions" title="Refresh suggestions from the current descriptions" disabled={busy} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRefresh(); }}><RefreshCw size={14} className={spinning ? 'gy-spin' : undefined} aria-hidden="true" /></button></span>}>
+        <button type="button" className="gy-tool" aria-label={`Refresh ${info.title} suggestions from the current descriptions`} title={`Refresh ${info.title} suggestions from the current descriptions`} aria-busy={spinning} disabled={busy} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRefresh(); }}><RefreshCw size={14} className={spinning ? 'gy-spin' : undefined} aria-hidden="true" /></button></span>}>
       {children}
     </CollapsibleCard>
   );

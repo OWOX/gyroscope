@@ -732,3 +732,51 @@ test('a refresh re-reads descriptions: the core recommendation follows, a staged
   expect(result.current.settings).toEqual(before);
   expect(puts).toEqual([]);
 });
+
+describe('refresh', () => {
+  const ref = (path: string, field: string) => `{{ref path="${path}" field="${field}"}}`;
+  const mart = (id: string, title: string) => ({ id, title, status: 'PUBLISHED' as const, description: null, contexts: [], modifiedAt: '' });
+  const scene = async () => {
+    const store = memoryCollections();
+    const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
+    const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
+    await saveSetup(store, EMPTY_SETUP, { ...EMPTY_SETUP, goal }, 'Ann', new Date());
+    const data = {
+      projectDescription: 'We sell shoes', contexts: [],
+      marts: [mart('orders', 'Orders'), mart('customers', 'Customers')],
+      details: {
+        orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' } }] as never },
+        customers: { id: 'customers', title: 'Customers', fields: [{ name: 'customer_id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'DATE', isPrimaryKey: false }, { name: 'ltv', type: 'NUMERIC', isPrimaryKey: false }] },
+      },
+      blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'] } },
+      rows: () => [],
+    };
+    const source = fakeOwox(data as never);
+    const { result } = renderHook(() => useSetup(adminArgs(store, vi.fn() as never, { generateWith: null, owox: source })));
+    await act(() => result.current.reload());
+    return { data, source, result };
+  };
+
+  test('a failed refresh, then a successful one, leaves no message', async () => {
+    const { source, result } = await scene();
+    const get = source.project.getSettings;
+    source.project.getSettings = async () => { throw new Error('offline'); };
+    await act(async () => result.current.props.onRefresh());
+    await waitFor(() => expect(result.current.props.message).toMatch(/^Couldn't load setup/));
+    source.project.getSettings = get;
+    await act(async () => result.current.props.onRefresh());
+    await waitFor(() => expect(result.current.props.message).toBeNull());
+  });
+
+  test('a refresh that drops a staged choice that no longer applies says so', async () => {
+    const { data, result } = await scene();
+    const pair = result.current.props.rows.find((r) => r.block === 'ratios')!;
+    await act(async () => result.current.props.onPick(pair.id, 'ratio:add'));
+    expect(result.current.props.dirty).toBe(1);
+    const fields = data.details.orders.fields as unknown as { name: string }[];
+    data.details.orders.fields = fields.filter((f) => f.name !== 'cust_ltv') as never;
+    await act(async () => result.current.props.onRefresh());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(result.current.props.notice).toBe(`Refresh removed an unsaved choice that no longer applies: ${pair.title}.`);
+  });
+});

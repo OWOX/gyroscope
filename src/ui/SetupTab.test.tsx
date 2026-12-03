@@ -1152,7 +1152,7 @@ describe('0.5.5 fix round', () => {
 });
 
 describe('refresh button', () => {
-  const REFRESH = 'Refresh suggestions from the current descriptions';
+  const REFRESH = 'Refresh Goal & Core Classes suggestions from the current descriptions';
   test('calls onRefresh without folding the card', () => {
     const p = props([row({})], { savedOpen: new Set(['goal.metric']) });
     const { container } = render(<SetupTab {...p} />);
