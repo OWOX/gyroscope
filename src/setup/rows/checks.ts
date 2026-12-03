@@ -31,6 +31,7 @@ export function checkRows(ctx: Ctx): Row[] {
   const gPk = couldnt(goal.martId) ?? (goalNode ? (hasPrimaryKey(goalNode.detail) ? { state: 'done' as RowState } : { state: 'open' as RowState, detail: `${goalNode.title} has no primary key` }) : { state: 'open' as RowState, detail: `${martTitle(ctx, goal.martId)} isn't available` });
   rows.push(make(ctx, 'check.goal.pk', 'check.goal.pk', 'checks', {}, { ...(viaContext ? { state: 'done' as RowState } : gPk), current: viaContext ? using : gPk.state === 'done' ? OK : null, options: [openOption('open', pkLabel(key), dataMartPage(ctx, goal.martId))] }));
 
+  const joined = goalNode ? joinReachable(goal.martId, goalNode.blendable) : new Set<string>();
   for (const id of s.coreClasses) {
     const node = ctx.byId.get(id);
     if (!node) continue;
@@ -40,7 +41,7 @@ export function checkRows(ctx: Ctx): Row[] {
       state: singleKey(node.detail) ? 'done' : 'open', current: singleKey(node.detail) ? OK : null, group: node.title, groupId: id, detail: singleKey(node.detail) ? undefined : `${node.title} has no single-column primary key`,
       options: [openOption('open', pkLabel(k), dataMartPage(ctx, id))],
     }));
-    const linked = ctx.edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId)) || (!!goalNode && joinReachable(goal.martId, goalNode.blendable).has(id));
+    const linked = ctx.edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId)) || joined.has(id);
     rows.push(make(ctx, 'check.core.toGoal', `check.core.toGoal:${id}`, 'checks', vars, {
       state: linked ? 'done' : 'open', current: linked ? OK : null, group: node.title, groupId: id, detail: linked ? undefined : `${node.title} isn't connected to ${martTitle(ctx, goal.martId)}`,
       options: [openOption('open', `Join ${node.title} to ${martTitle(ctx, goal.martId)} in OWOX, or add a calculated field that references ${node.title}.${k ?? 'its key'}`, dataMartPage(ctx, goal.martId))],

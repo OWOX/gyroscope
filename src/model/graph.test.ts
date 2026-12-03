@@ -34,7 +34,7 @@ test('a Data Mart with a primary key and no date field has a primary key, so it 
 const bl = (sources: ReturnType<typeof src>[]) => ({ availableSources: sources, mainUniqueCountKeyFields: [] });
 
 test('join edges link each source to its parent, deduplicated; an inaccessible source hides its subtree', () => {
-  const b = bl([src('c', 'customer'), src('c.o', 'org'), src('c.o.k', 'contact'), src('p', 'page'), src('p.o', 'org'), src('x', 'hidden', false), src('x.y', 'under'), src('self', 'root')]);
+  const b = bl([src('c', 'customer'), src('c.o', 'org'), src('c.o.k', 'contact'), src('p', 'page'), src('p.o', 'org'), src('c.o2', 'org'), src('x', 'hidden', false), src('x.y', 'under'), src('self', 'root')]);
   expect(joinEdges('root', b)).toEqual([
     { from: 'root', to: 'customer' }, { from: 'customer', to: 'org' }, { from: 'org', to: 'contact' }, { from: 'root', to: 'page' }, { from: 'page', to: 'org' },
   ]);
@@ -52,4 +52,8 @@ test('join depths terminate on a cycle', () => {
   const r = joinDepths('a', [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'a' }, { from: 'c', to: 'b' }], () => true);
   expect([...r.depths]).toEqual([['a', 0], ['b', 1], ['c', 2]]);
   expect(r.links).toEqual([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
+});
+
+test('join reachable skips an orphan subtree whose parent path is missing', () => {
+  expect([...joinReachable('root', bl([src('a', 'a'), src('x.y', 'orphan')]))]).toEqual(['a']);
 });

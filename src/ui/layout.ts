@@ -40,7 +40,7 @@ export function layoutFor(model: Model, selected: ReadonlySet<string>): Layout {
     const prev = found.get(key);
     const join = from !== mainId && to !== mainId;
     const fields = dashed ? [] : fieldsOf.get(`${from}\u0000${to}`) ?? [];
-    if (!prev || (prev.dashed && !dashed)) found.set(key, { from, to, dashed, join, fields });
+    if (!prev || (prev.dashed && !dashed) || (!dashed && !prev.dashed && prev.fields.length === 0 && fields.length > 0)) found.set(key, { from, to, dashed, join, fields });
   };
 
   for (const u of visible) {
@@ -79,12 +79,31 @@ export function ontologyLayout(model: Model, selected: ReadonlySet<string>): Ont
     .filter((c) => c.core && c.id !== goalId && (selected.size === 0 || c.contexts.some((x) => selected.has(x.id))))
     .sort(byRank);
   const drawn = new Set([...(goal ? [goal.id] : []), ...core.map((c) => c.id)]);
-  const found = new Map<string, Connector>();
+  const next = new Map<string, string[]>();
+  const fieldsOf = new Map<string, string[]>();
   for (const e of model.edges) {
-    if (e.from === e.to || !drawn.has(e.from) || !drawn.has(e.to)) continue;
-    // A pair linked both ways is one line: the first direction found keeps it.
-    const key = e.from < e.to ? `${e.from}\u0000${e.to}` : `${e.to}\u0000${e.from}`;
-    if (!found.has(key)) found.set(key, { from: e.from, to: e.to, dashed: false, join: e.from !== goalId && e.to !== goalId, fields: e.fields ?? [] });
+    next.set(e.from, [...(next.get(e.from) ?? []), e.to]);
+    fieldsOf.set(`${e.from}\u0000${e.to}`, e.fields ?? []);
+  }
+  const found = new Map<string, Connector>();
+  for (const u of drawn) {
+    // walk through classes this view doesn't show, so a core class joins its nearest shown ancestor
+    const seen = new Set<string>([u]);
+    const walk = (id: string, dashed: boolean) => {
+      for (const to of next.get(id) ?? []) {
+        if (drawn.has(to)) {
+          if (to === u) continue;
+          // A pair linked both ways is one line: the first direction found keeps it.
+          const key = u < to ? `${u}\u0000${to}` : `${to}\u0000${u}`;
+          const prev = found.get(key);
+          if (!prev || (prev.dashed && !dashed)) found.set(key, { from: u, to, dashed, join: u !== goalId && to !== goalId, fields: dashed ? [] : fieldsOf.get(`${u}\u0000${to}`) ?? [] });
+        } else if (!seen.has(to)) {
+          seen.add(to);
+          walk(to, true);
+        }
+      }
+    };
+    walk(u, false);
   }
   const connectors = [...found.values()].sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
   return { goal, core, connectors };

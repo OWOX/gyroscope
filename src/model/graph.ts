@@ -90,7 +90,7 @@ export function joinEdges(rootId: string, b: Blendable): Edge[] {
 
 /** Every Data Mart reachable from `rootId` through joins, any depth, the root excluded. */
 export function joinReachable(rootId: string, b: Blendable): Set<string> {
-  const ids = new Set(joinEdges(rootId, b).map((e) => e.to));
+  const ids = new Set(joinDepths(rootId, joinEdges(rootId, b), () => true).depths.keys());
   ids.delete(rootId);
   return ids;
 }

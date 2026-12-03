@@ -103,16 +103,19 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
   const classable = new Set(g.nodes.filter((n) => hasPrimaryKey(n.detail)).map((n) => n.id));
   const depths = classDepths(goal.martId, edges, classable);
   const core = new Set(s.coreClasses.filter((id) => classable.has(id)));
-  // an OWOX join links too: a Data Mart reached through joins is drawn when it is a core class or sits in a context that counts
+  // an OWOX join links too: a Data Mart reached through joins is drawn when it is a core class or sits in a context that counts;
+  // one walk over formula edges and join edges together, so a card drawn by formula anchors its joins and the shortest depth wins
   const goalNode = byId.get(goal.martId);
   const joinLinks: Edge[] = [];
   if (goalNode) {
+    const byFormula = new Set(depths.keys());
     const drawn = (id: string) => {
       const n = byId.get(id);
-      return !!n && classable.has(id) && (core.has(id) || n.contexts.some((x) => countsContext(s, x.id, g.inputs.contexts)));
+      return !!n && classable.has(id) && (byFormula.has(id) || core.has(id) || n.contexts.some((x) => countsContext(s, x.id, g.inputs.contexts)));
     };
-    const j = joinDepths(goal.martId, joinEdges(goal.martId, goalNode.blendable), drawn);
-    for (const [id, d] of j.depths) depths.set(id, Math.min(depths.get(id) ?? Infinity, d));
+    const formula = edges.filter((e) => byFormula.has(e.from) && classable.has(e.to));
+    const j = joinDepths(goal.martId, [...formula, ...joinEdges(goal.martId, goalNode.blendable)], drawn);
+    for (const [id, d] of j.depths) depths.set(id, d);
     joinLinks.push(...j.links);
   }
   const touchesGoal = (id: string) => edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId));

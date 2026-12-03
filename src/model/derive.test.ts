@@ -185,7 +185,21 @@ describe('join links', () => {
   test('a non-core Data Mart in a counted context is drawn; one in an uncounted context is not', () => {
     const m = run({ ...filled, coreClasses: [], needleContexts: ['c1'] });
     expect(m.classes.map((c) => c.id)).toEqual(['orders', 'con']);
-    expect(run({ ...filled, coreClasses: [] , needleContexts: []}).classes.map((c) => c.id)).toEqual(['orders']);
+    expect(run({ ...filled, coreClasses: [], needleContexts: []}).classes.map((c) => c.id)).toEqual(['orders']);
+  });
+
+  test('a drawn intermediate anchors the next join link', () => {
+    const m = run({ ...filled, coreClasses: ['con', 'pg'], needleContexts: [] });
+    expect(m.classes.map((c) => [c.id, c.depth])).toEqual([['orders', 0], ['con', 1], ['pg', 2]]);
+    expect(m.edges).toEqual([{ from: 'orders', to: 'con', fields: [] }, { from: 'con', to: 'pg', fields: [] }]);
+  });
+
+  test('a card drawn by formula anchors joins and keeps its shorter depth', () => {
+    const o2 = node('orders', [...(orders.detail.fields as object[])], [{ aliasPath: 'users', dataMartId: 'users' }, { aliasPath: 'users.z', dataMartId: 'z' }], 'order_id');
+    const r = deriveModel({ ...filled, coreClasses: ['users', 'z'] }, graph([o2, users, node('z', pk)]));
+    if (!r.ok) throw new Error();
+    expect(r.model.classes.map((c) => [c.id, c.depth])).toEqual([['orders', 0], ['users', 1], ['z', 2]]);
+    expect(r.model.edges).toEqual([{ from: 'orders', to: 'users', fields: ['user_ref'] }, { from: 'users', to: 'z', fields: [] }]);
   });
 
   test('a formula edge keeps its fields over a join link', () => {
