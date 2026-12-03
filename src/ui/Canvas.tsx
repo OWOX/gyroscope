@@ -313,12 +313,12 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
           <ul className="gy-orbit" data-count={onto.core.length}>
             {onto.goal && (
               <li className="gy-orbit-cell" style={{ gridColumn: 2, gridRow: 2 }}>
-                <OntologyCard cls={onto.goal} mart={marts?.get(onto.goal.id)} goal />
+                <OntologyCard cls={onto.goal} mart={marts?.get(onto.goal.id)} goal selected={!!picks?.has(onto.goal.id)} onSelect={onSelect && (() => onSelect(onto.goal!.id))} />
               </li>
             )}
             {onto.core.slice(0, SPOTS.length).map((c, i) => (
               <li key={c.id} className="gy-orbit-cell" style={{ gridColumn: SPOTS[i]![0], gridRow: SPOTS[i]![1] }}>
-                <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} />
+                <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} selected={!!picks?.has(c.id)} onSelect={onSelect && (() => onSelect(c.id))} />
               </li>
             ))}
             {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
