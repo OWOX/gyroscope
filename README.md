@@ -21,6 +21,10 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### 0.7.2
+
+1. An OWOX join now links a Data Mart to the critical number, in the metrics view, the ontology view and the Setup check. A Data Mart reached through joins gets a card when it is a core class or belongs to a context that counts. Other Data Marts on the join path are walked through and not drawn.
+
 ### 0.7.1
 
 1. The metrics view shows, below the core classes, every Data Mart in a context that has a direct OWOX relationship with a core class, even when no calculated field references it. The relationship draws no line.

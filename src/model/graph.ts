@@ -69,6 +69,63 @@ export function classDepths(mainId: string, edges: Edge[], classable: ReadonlySe
   return depth;
 }
 
+/** Parent → child edges of the join tree under `rootId`: one per source, deduplicated, no self-loops; an inaccessible source and everything under it is skipped. */
+export function joinEdges(rootId: string, b: Blendable): Edge[] {
+  const bad = new Set(b.availableSources.filter((s) => !s.isAccessibleForReporting).map((s) => s.aliasPath));
+  const byPath = new Map(b.availableSources.map((s) => [s.aliasPath, s]));
+  const seen = new Set<string>();
+  const out: Edge[] = [];
+  for (const s of b.availableSources) {
+    const segs = s.aliasPath.split('.');
+    if (segs.some((_, i) => bad.has(segs.slice(0, i + 1).join('.')))) continue;
+    const from = segs.length === 1 ? rootId : byPath.get(segs.slice(0, -1).join('.'))?.dataMartId;
+    if (from === undefined || from === s.dataMartId) continue;
+    const key = `${from}\u0000${s.dataMartId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ from, to: s.dataMartId });
+  }
+  return out;
+}
+
+/** Every Data Mart reachable from `rootId` through joins, any depth, the root excluded. */
+export function joinReachable(rootId: string, b: Blendable): Set<string> {
+  const ids = new Set(joinDepths(rootId, joinEdges(rootId, b), () => true).depths.keys());
+  ids.delete(rootId);
+  return ids;
+}
+
+/** Shortest depths over join edges (0-1 BFS): a drawn Data Mart costs a step and hangs off its nearest drawn ancestor (the root counts as drawn), an undrawn one is walked through free. */
+export function joinDepths(rootId: string, edges: Edge[], drawn: (id: string) => boolean): { depths: Map<string, number>; links: Edge[] } {
+  const isDrawn = (id: string) => id === rootId || drawn(id);
+  const best = new Map([[rootId, 0]]);
+  const settled = new Map<string, { d: number; anchor: string }>();
+  const deque: { id: string; d: number; anchor: string }[] = [{ id: rootId, d: 0, anchor: rootId }];
+  while (deque.length) {
+    const cur = deque.shift()!;
+    if (settled.has(cur.id)) continue;
+    settled.set(cur.id, { d: cur.d, anchor: cur.anchor });
+    const here = isDrawn(cur.id) ? cur.id : cur.anchor;
+    for (const e of edges) {
+      if (e.from !== cur.id || settled.has(e.to)) continue;
+      const step = isDrawn(e.to) ? 1 : 0;
+      const d = cur.d + step;
+      if (d >= (best.get(e.to) ?? Infinity)) continue;
+      best.set(e.to, d);
+      const entry = { id: e.to, d, anchor: here };
+      if (step === 0) deque.unshift(entry); else deque.push(entry);
+    }
+  }
+  const depths = new Map<string, number>();
+  const links: Edge[] = [];
+  for (const [id, v] of settled) {
+    if (!isDrawn(id)) continue;
+    depths.set(id, v.d);
+    if (id !== rootId) links.push({ from: v.anchor, to: id });
+  }
+  return { depths, links };
+}
+
 /**
  * Data Marts that can be classes, sit in a context that counts, and have a direct, reportable OWOX relationship (either way) with a core class already in `depths`.
  * Each gets a depth: the nearest related core class's + 1. The relationship itself draws no line; one of their calculated fields still can. Marts already in `depths` are left out.

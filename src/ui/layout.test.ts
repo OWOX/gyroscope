@@ -103,3 +103,32 @@ test('flow layout: goal, then core by inbound, then the rest by depth', () => {
   expect([l.main?.id, l.core.map((x) => x.id), l.drivers.map((x) => x.id)]).toEqual(['g', ['b', 'a'], ['x']]);
   expect(l.connectors.map((x) => `${x.from}>${x.to}`)).toEqual(['a>x', 'g>a', 'g>b']);
 });
+
+test('ontology: a core class joins its nearest shown ancestor through a class the view does not draw', () => {
+  const core = (id: string, depth: number): ClassNode => ({ ...c(id, depth), core: true });
+  const m3 = {
+    goal: { classId: 'm' },
+    classes: [c('m', 0), c('org', 1), core('con', 2)],
+    edges: [{ from: 'm', to: 'org', fields: [] }, { from: 'org', to: 'con', fields: [] }],
+  } as unknown as Model;
+  expect(ontologyLayout(m3, new Set()).connectors).toEqual([{ from: 'm', to: 'con', dashed: true, join: false, fields: [] }]);
+});
+
+test('flow: a two-way pair keeps the connector that has fields', () => {
+  const m4 = {
+    goal: { classId: 'm' },
+    classes: [c('m', 0), c('a', 1)],
+    edges: [{ from: 'a', to: 'm', fields: [] }, { from: 'm', to: 'a', fields: ['f'] }],
+  } as unknown as Model;
+  expect(layoutFor(m4, new Set()).connectors).toEqual([{ from: 'm', to: 'a', dashed: false, join: false, fields: ['f'] }]);
+});
+
+test('ontology: a two-way pair keeps the connector that has fields', () => {
+  const core = { ...c('a', 1), core: true };
+  const m5 = {
+    goal: { classId: 'm' },
+    classes: [c('m', 0), core],
+    edges: [{ from: 'a', to: 'm', fields: [] }, { from: 'm', to: 'a', fields: ['f'] }],
+  } as unknown as Model;
+  expect(ontologyLayout(m5, new Set()).connectors).toEqual([{ from: 'm', to: 'a', dashed: false, join: false, fields: ['f'] }]);
+});

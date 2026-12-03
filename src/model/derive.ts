@@ -1,7 +1,7 @@
-import type { Blocked, ClassNode, Measure, MetricChoice, MetricDef, Model, PlanDef, ProjectSettingsV5 } from '../types';
+import type { Blocked, ClassNode, Edge, Measure, MetricChoice, MetricDef, Model, PlanDef, ProjectSettingsV5 } from '../types';
 import { allFieldPaths, DATE_TYPES, flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { hashString } from '../lib/hash';
-import { buildEdges, classDepths, hasPrimaryKey, relatedToCore } from './graph';
+import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, relatedToCore } from './graph';
 import { inboundCounts } from './core';
 import type { MartNode } from './graph';
 import type { Graph } from './graph-load';
@@ -103,6 +103,21 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
   const classable = new Set(g.nodes.filter((n) => hasPrimaryKey(n.detail)).map((n) => n.id));
   const depths = classDepths(goal.martId, edges, classable);
   const core = new Set(s.coreClasses.filter((id) => classable.has(id)));
+  // an OWOX join links too: a Data Mart reached through joins is drawn when it is a core class or sits in a context that counts;
+  // one walk over formula edges and join edges together, so a card drawn by formula anchors its joins and the shortest depth wins
+  const goalNode = byId.get(goal.martId);
+  const joinLinks: Edge[] = [];
+  if (goalNode) {
+    const byFormula = new Set(depths.keys());
+    const drawn = (id: string) => {
+      const n = byId.get(id);
+      return !!n && classable.has(id) && (byFormula.has(id) || core.has(id) || n.contexts.some((x) => countsContext(s, x.id, g.inputs.contexts)));
+    };
+    const formula = edges.filter((e) => byFormula.has(e.from) && classable.has(e.to));
+    const j = joinDepths(goal.martId, [...formula, ...joinEdges(goal.martId, goalNode.blendable)], drawn);
+    for (const [id, d] of j.depths) depths.set(id, d);
+    joinLinks.push(...j.links);
+  }
   const touchesGoal = (id: string) => edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId));
   for (const id of core) if (!depths.has(id) && touchesGoal(id)) depths.set(id, 1);
   for (const [id, depth] of relatedToCore(g.nodes, core, depths, visible, (ctx) => countsContext(s, ctx, g.inputs.contexts))) depths.set(id, depth);
@@ -173,7 +188,10 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
       editedAt: null, editedBy: null,
       goal: { classId: goal.martId, metricId: goalDef.id, goalMartId: goal.martId, viaFallback: false },
       classes,
-      edges: edges.filter((e) => depths.has(e.from) && depths.has(e.to)).map((e) => ({ from: e.from, to: e.to, fields: e.fields })),
+      edges: [
+        ...edges.map((e) => ({ from: e.from, to: e.to, fields: e.fields })),
+        ...joinLinks.filter((l) => !edges.some((e) => e.from === l.from && e.to === l.to)).map((l) => ({ ...l, fields: [] as string[] })),
+      ].filter((e) => depths.has(e.from) && depths.has(e.to)),
       metrics: [...metrics.values()].filter((m) => kept.has(m.id)).sort((a, b) => a.id.localeCompare(b.id)),
     },
   };
