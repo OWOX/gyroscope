@@ -345,6 +345,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     savedOpen, optionRows, saveCount,
     martIcons: Object.fromEntries((loaded?.graph.inputs.marts ?? []).map((m) => [m.id, m.icon ?? null])),
     onRetry: () => void reload().catch(() => undefined),
+    onRefresh: () => void reload().catch(() => undefined),
     onOpen: args.open && ((path) => latest.current.open?.(path)),
   };
   return { props, settings: loaded?.settings ?? null, reload };

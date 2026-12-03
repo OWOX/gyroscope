@@ -8,7 +8,7 @@ import type { Option, Row } from '../setup/types';
 const set = (id: string, label: string, recommended = false): Option => ({ id, label, recommended, action: { kind: 'set', next: (s) => s } });
 const row = (over: Partial<Row>): Row => ({ id: 'goal.metric', block: 'goal', title: 'Business Critical Number', question: 'What is the main business goal?', why: 'Every card is judged by how it moves this number.', severity: 'error', state: 'open', current: null, aiPending: false, dismissable: false,
   options: [set('a', 'Orders · revenue', true), set('b', 'Orders · profit')], ...over });
-const props = (rows: Row[], over: Partial<SetupTabProps> = {}): SetupTabProps => ({ rows, loading: false, readOnly: false, message: null, picked: {}, onPick: vi.fn(), dirty: 0, saving: false, onSave: vi.fn(), onDiscard: vi.fn(), savedOpen: new Set(rows.filter((r) => r.state !== 'done').map((r) => r.id)), onRetry: vi.fn(), onOpen: vi.fn(), ...over });
+const props = (rows: Row[], over: Partial<SetupTabProps> = {}): SetupTabProps => ({ rows, loading: false, readOnly: false, message: null, picked: {}, onPick: vi.fn(), dirty: 0, saving: false, onSave: vi.fn(), onDiscard: vi.fn(), savedOpen: new Set(rows.filter((r) => r.state !== 'done').map((r) => r.id)), onRetry: vi.fn(), onRefresh: vi.fn(), onOpen: vi.fn(), ...over });
 const four = [set('a', 'Orders · revenue'), set('b', 'Orders · profit'), set('c', 'Orders · items', true), set('d', 'Orders · tax')];
 
 test('an unset row is a radio group: Not set checked, the recommended option first and tagged, the rest behind Show more', () => {
@@ -1148,5 +1148,29 @@ describe('0.5.5 fix round', () => {
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
     fireEvent.blur(help, { relatedTarget: screen.getByRole('radio', { name: /profit/ }) });
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+});
+
+describe('refresh button', () => {
+  const REFRESH = 'Refresh suggestions from the current descriptions';
+  test('calls onRefresh without folding the card', () => {
+    const p = props([row({})], { savedOpen: new Set(['goal.metric']) });
+    const { container } = render(<SetupTab {...p} />);
+    const card = container.querySelector('.dm-collapsible')!;
+    expect(card).toHaveAttribute('data-folded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: REFRESH }));
+    expect(p.onRefresh).toHaveBeenCalledTimes(1);
+    expect(card).toHaveAttribute('data-folded', 'false');
+  });
+
+  test('is disabled while loading or saving, spins while loading, and stays for a read-only viewer', () => {
+    const { rerender, container } = render(<SetupTab {...props([row({})], { loading: true })} />);
+    expect(screen.getByRole('button', { name: REFRESH })).toBeDisabled();
+    expect(container.querySelector('.gy-tool .gy-spin')).not.toBeNull();
+    rerender(<SetupTab {...props([row({})], { saving: true })} />);
+    expect(screen.getByRole('button', { name: REFRESH })).toBeDisabled();
+    expect(container.querySelector('.gy-tool .gy-spin')).toBeNull();
+    rerender(<SetupTab {...props([row({})], { readOnly: true })} />);
+    expect(screen.getByRole('button', { name: REFRESH })).toBeEnabled();
   });
 });

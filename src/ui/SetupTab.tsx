@@ -1,4 +1,4 @@
-import { ChevronDown, SquareArrowOutUpRight } from 'lucide-react';
+import { ChevronDown, RefreshCw, SquareArrowOutUpRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BLOCKS } from '../setup/catalog';
@@ -26,7 +26,10 @@ export interface SetupTabProps {
   saveCount?: number;
   /** Data Mart id to its icon (a recommended key, `lucide:<name>` or null), for the group headers. */
   martIcons?: Record<string, string | null>;
-  onRetry: () => void; onOpen?: (path: string) => void;
+  onRetry: () => void;
+  /** Re-reads the descriptions and Data Marts and recomputes the suggestions; writes nothing and keeps the staged picks. */
+  onRefresh: () => void;
+  onOpen?: (path: string) => void;
   /** Where the progress bar goes (a slot in the page's sticky top). `undefined` keeps it inline; `null` means the slot isn't there, so no bar. */
   progressSlot?: HTMLElement | null;
 }
@@ -47,7 +50,7 @@ const isGrid = (id: string) => id === 'teams' || id === 'metrics';
 const ORDER: Severity[] = ['error', 'warning', 'notice'];
 const WORD: Record<Severity, [string, string]> = { error: ['blocker', 'blockers'], warning: ['recommended', 'recommended'], notice: ['notice', 'notices'] };
 
-function Block({ info, rows, folded, attention, children }: { info: BlockInfo; rows: Row[]; folded: boolean; attention: boolean; children: React.ReactNode }) {
+function Block({ info, rows, folded, attention, busy, spinning, onRefresh, children }: { info: BlockInfo; rows: Row[]; folded: boolean; attention: boolean; busy: boolean; spinning: boolean; onRefresh: () => void; children: React.ReactNode }) {
   const open = rows.filter(isOpen);
   const worst = ORDER.find((s) => open.some((r) => r.severity === s));
   const n = worst ? open.filter((r) => r.severity === worst).length : 0;
@@ -56,13 +59,14 @@ function Block({ info, rows, folded, attention, children }: { info: BlockInfo; r
   const label = worst ? `${n} ${WORD[worst][n === 1 ? 0 : 1]} left` : 'All set';
   return (
     <CollapsibleCard variant="band" icon={info.icon} iconSeverity={tint} iconLabel={label} label={info.title} collapsed={folded} attention={attention}
-      title={<span className="gy-setup-title"><span className="gy-setup-name">{info.title}</span><FieldHelp label={info.title} description={`${info.question} ${info.why}`} /></span>}>
+      title={<span className="gy-setup-title"><span className="gy-setup-name">{info.title}</span><FieldHelp label={info.title} description={`${info.question} ${info.why}`} />
+        <button type="button" className="gy-tool" aria-label="Refresh suggestions from the current descriptions" title="Refresh suggestions from the current descriptions" disabled={busy} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRefresh(); }}><RefreshCw size={14} className={spinning ? 'gy-spin' : undefined} aria-hidden="true" /></button></span>}>
       {children}
     </CollapsibleCard>
   );
 }
 
-export function SetupTab({ rows, loading, readOnly, message, picked, onPick, saving, savedOpen, optionRows, notice, saveCount, martIcons, onRetry, onOpen, progressSlot }: SetupTabProps) {
+export function SetupTab({ rows, loading, readOnly, message, picked, onPick, saving, savedOpen, optionRows, notice, saveCount, martIcons, onRetry, onRefresh, onOpen, progressSlot }: SetupTabProps) {
   // a staged append or team write is done as far as the bar goes: it changes no setting, so the rows can't show it
   const eff = rows.map((r) => {
     const k = r.options.find((o) => o.id === picked[r.id])?.action.kind;
@@ -137,7 +141,7 @@ export function SetupTab({ rows, loading, readOnly, message, picked, onPick, sav
           );
         });
         return (
-          <Block key={b.id} info={b} rows={mine} folded={!initial} attention={target?.block === b.id}>
+          <Block key={b.id} info={b} rows={mine} folded={!initial} attention={target?.block === b.id} busy={loading || saving} spinning={loading} onRefresh={onRefresh}>
             {loose.map((r) => renderRow(r))}
             {isGrid(b.id) ? <div className="gy-setup-groups">{cells}</div> : cells}
           </Block>
