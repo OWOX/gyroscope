@@ -26,7 +26,7 @@ Gyroscope presents the whole project ontology: the business classes and how they
 10. Section 1 is the critical number from the project description. Its class is the goal class in the center.
 11. Section 2 is the core classes. When none are set, Checkup suggests 3 to 7, depending on the project's industry.
 12. Next come contexts, each context's critical number, and the rest of the existing checks.
-13. The AI runs only to build a model from scratch and to suggest values for settings that aren't filled. The ontology and flow views never call it.
+13. The AI runs only to build a model from scratch and to suggest values for settings that aren't filled. The ontology and metrics views never call it.
 14. Only project admins edit the model. Members adjust their own view: filters, date ranges and their own settings.
 
 ## 1. Why members see different cards today
@@ -76,11 +76,11 @@ The AI runs only in two places, both started by an admin:
 1. Building the model from scratch: the first build, and Rebuild, which builds a candidate from scratch and proposes the differences.
 2. Suggesting a value for a setting that isn't filled, in Checkup, when the admin opens that question.
 
-Opening the plugin, the ontology view, the flow view, a refresh and the migration to 0.4 never call the AI.
+Opening the plugin, the ontology view, the metrics view, a refresh and the migration to 0.4 never call the AI.
 
 ### Access on the canvas
 
-| Member can read the class's Data Mart | Ontology view | Flow view |
+| Member can read the class's Data Mart | Ontology view | Metrics view |
 |---|---|---|
 | Yes | Class name | Class name and metrics |
 | No | Class name, same card as everyone else | Class name, a lock icon and "No access to this Data Mart". No query runs |
@@ -137,7 +137,7 @@ A `version: 2` doc is upgraded on load. The upgrade computes `core` and `inbound
 
 ### 3.3 Other classes
 
-Every other class with a primary key that connects to the goal or a core class stays in the model. These classes appear only in the flow view.
+Every other class with a primary key that connects to the goal or a core class stays in the model. These classes appear only in the metrics view.
 
 ## 4. Ontology view (no date range)
 
@@ -163,12 +163,12 @@ Every other class with a primary key that connects to the goal or a core class s
 ## 5. Date range
 
 1. The picker starts empty and reads "Select date range". No preset is chosen.
-2. Choosing a range switches to the flow view. The picker gets a Clear action that empties the range and returns to the ontology view.
+2. Choosing a range switches to the metrics view. The picker gets a Clear action that empties the range and returns to the ontology view.
 3. Comparison is available only with a range. Its default stays in Settings.
 4. Settings, Default date range, gets the option "None (ontology view)" and it becomes the default. A member who prefers a preset can still choose one in their own preferences. A stored preference from 0.3 is ignored once, on the move to 0.4, so every member starts on the ontology view.
 5. The chosen range is not remembered between opens unless the member set a default preset.
 
-## 6. Flow view (date range chosen)
+## 6. Metrics view (date range chosen)
 
 1. The goal class stays on top and its key metric is the critical number, as today.
 2. The core classes form the next row, with their key metrics. A core class with no date field shows its Unique Count: the number of rows with a distinct ID as of the end of the range, without a % diff, sparkline or forecast. Its label reads "<count> <Class>", for example "1,234 Customers".
@@ -271,7 +271,7 @@ The ontology view takes as many core classes as `coreClasses` lists, from 3 to 7
 | Calculated fields reference other Data Marts | Warning | Names the ID columns shared by the goal and core classes, as candidate references |
 | Each Data Mart with a fact link connects to the goal | Warning | As above, per Data Mart |
 | Each Data Mart with a fact link has a primary key | Warning | Fix link; recommends a unique column |
-| Each Data Mart with a fact link has a date field | Recommendation | Without one, it shows in the ontology view and gets no numbers in the flow view |
+| Each Data Mart with a fact link has a date field | Recommendation | Without one, it shows in the ontology view and gets no numbers in the metrics view |
 
 **5. Metrics.** The metrics of each class, which ones show, which one is key, and their plan and forecast sources. This is the former Ontology Model tab, with the same rows, draft, Save and Cancel, and Rebuild as a proposal.
 
@@ -304,7 +304,7 @@ The ontology view takes as many core classes as `coreClasses` lists, from 3 to 7
 |---|---|
 | Core classes from the description | First build takes the AI's picks from the description; a later build adds new ones and keeps those the description dropped; a pick without a single-column primary key is dropped |
 | Core class picking | Table-driven: `coreClasses` from settings wins; without it, ranking by inbound references, ties, no date field allowed, the goal mart excluded, fewer than 3, more than 7 |
-| Shared model | Two fake members with different access read one doc and get the same classes and edges; the one without access gets lock cards in the flow view |
+| Shared model | Two fake members with different access read one doc and get the same classes and edges; the one without access gets lock cards in the metrics view |
 | Concurrent edit | A save over a newer doc stops with the "<name> changed the model" message |
 | Upgrade | The 0.3 project `model` doc becomes a `version: 3` shared doc with `core` set; a member's own 0.3 doc is ignored |
 | Rebuild with less access | A builder without access to a class keeps that class, its edges and metrics |

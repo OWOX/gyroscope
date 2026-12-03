@@ -8,14 +8,16 @@ import { shownModel } from '../model/shown';
 import { Card, type MartInfo } from './Card';
 import { LoadingBar, type LoadingProgress } from './LoadingBar';
 import { OntologyCard } from './OntologyCard';
+import { FlowCanvas, RuleChips, type FlowCanvasProps, type FlowCardPick } from '../flow/FlowCanvas';
+import { removeRule } from '../flow/prefs';
 import { contextsOf, layoutFor, ontologyLayout, type Connector } from './layout';
 
 /** Where each core card sits on the 3x3 grid (column, row; the goal is 2,2): top, right, bottom, left, then the corners. */
 const SPOTS: ReadonlyArray<readonly [number, number]> = [[2, 1], [3, 2], [2, 3], [1, 2], [3, 1], [3, 3], [1, 3], [1, 1]];
 
 interface Props {
-  /** 'ontology' draws names only (goal and core classes); 'flow' draws the numbers. */
-  mode: 'ontology' | 'flow';
+  /** 'ontology' draws names only (goal and core classes); 'metrics' draws the numbers. */
+  mode: 'ontology' | 'metrics';
   model: Model;
   cache: CacheDoc | null;
   comparisonOn: boolean;
@@ -42,6 +44,11 @@ interface Props {
   /** The core classes Setup saved, by Data Mart id; the ones the model left out are named under the orbit. */
   coreIds?: readonly string[];
   onRetry: () => void;
+  /** Class ids picked for a flow (metrics view); may include ones a chip hides. */
+  selected?: ReadonlySet<string>;
+  onSelect?: (id: string) => void;
+  /** The flow (metrics view): its rule chips replace the context chips and its step icons (each showing its card) replace the bands. */
+  flow?: Omit<FlowCanvasProps, 'card' | 'marts'> | null;
 }
 
 const NO_IDS: readonly string[] = [];
@@ -171,8 +178,8 @@ export function curve(a: Box, b: Box): string {
   return `M${x1} ${y1} C${right ? x1 + pull : x1 - pull} ${y1} ${right ? x2 - pull : x2 + pull} ${y2} ${x2} ${y2}`;
 }
 
-export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, coreIds = NO_IDS, onRetry }: Props) {
-  const [picked, setSelected] = useState<ReadonlySet<string>>(new Set());
+export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, coreIds = NO_IDS, onRetry, selected: picks, onSelect, flow }: Props) {
+  const [picked, setChips] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<Line[]>([]);
   const [hover, setHover] = useState<string | null>(null);
   // One switch for the whole canvas: pressing any diff chip flips every card between % and absolute.
@@ -185,20 +192,20 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     () => contextsOf(mode === 'ontology' ? { ...model, classes: model.classes.filter((c) => c.core) } : model),
     [model, mode],
   );
-  const selected = useMemo(() => {
+  const chips = useMemo(() => {
     const valid = new Set(contexts.map((x) => x.id));
     return new Set([...picked].filter((id) => valid.has(id)));
   }, [picked, contexts]);
-  const flow = useMemo(() => layoutFor(model, selected), [model, selected]);
-  const onto = useMemo(() => ontologyLayout(model, selected), [model, selected]);
-  const layout = mode === 'ontology' ? onto : flow;
+  const metrics = useMemo(() => layoutFor(model, chips), [model, chips]);
+  const onto = useMemo(() => ontologyLayout(model, chips), [model, chips]);
+  const layout = mode === 'ontology' ? onto : metrics;
   const metricsById = useMemo(() => new Map(model.metrics.map((m) => [m.id, m])), [model]);
   const missingNote = useMemo(() => (mode === 'ontology' ? missingCoreNote(coreIds, full, marts) : null), [mode, coreIds, full, marts]);
 
   const toggle = (id: string) => {
-    const next = new Set(selected);
+    const next = new Set(chips);
     if (!next.delete(id)) next.add(id);
-    setSelected(next);
+    setChips(next);
   };
 
   useLayoutEffect(() => {
@@ -234,7 +241,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     return () => ro.disconnect();
   }, [layout, onto, model, cache, mode]);
 
-  const card = (cls: ClassNode) => (
+  const card = (cls: ClassNode, menu?: ReactNode, selectable = mode === 'metrics', pick?: FlowCardPick) => (
     <div key={cls.id} className="gy-slot" onPointerEnter={() => setHover(cls.id)} onPointerLeave={() => setHover(null)}>
       <Card
         cls={cls}
@@ -255,6 +262,9 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         onOpen={onOpen}
         weekStart={weekStart}
         onRetry={onRetry}
+        menu={menu}
+        {...(pick ?? {})}
+        {...(selectable ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
       />
     </div>
   );
@@ -263,16 +273,22 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     <div>
       <div className="gy-toolbar">
         <div className="gy-chips">
-          <button type="button" className="gy-chip" aria-pressed={selected.size === 0} onClick={() => setSelected(new Set())}>All</button>
-          {contexts.map((x) => (
-            <button key={x.id} type="button" className="gy-chip" aria-pressed={selected.has(x.id)} onClick={() => toggle(x.id)}>{x.name}</button>
-          ))}
+          {flow ? (
+            <RuleChips rules={flow.prefs.rules} steps={flow.steps} model={flow.model} details={flow.details} onRemove={(i) => flow.onPrefs(removeRule(flow.prefs, i))} />
+          ) : (
+            <>
+              <button type="button" className="gy-chip" aria-pressed={chips.size === 0} onClick={() => setChips(new Set())}>All</button>
+              {contexts.map((x) => (
+                <button key={x.id} type="button" className="gy-chip" aria-pressed={chips.has(x.id)} onClick={() => toggle(x.id)}>{x.name}</button>
+              ))}
+            </>
+          )}
         </div>
         {tools && <div className="gy-toolbar-end">{tools}</div>}
       </div>
       <div className="gy-canvas" ref={ref} data-hover={hover ?? undefined}>
-        {mode === 'flow' && refreshing && <LoadingBar progress={progress} />}
-        <svg className="gy-wires" aria-hidden="true">
+        {mode === 'metrics' && refreshing && <LoadingBar progress={progress} />}
+        {!flow && <svg className="gy-wires" aria-hidden="true">
           <defs>
             {/* One marker per line colour: a marker does not inherit the stroke of the path it ends. */}
             {TONES.map((tone) => (
@@ -292,7 +308,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
               data-from={l.from} data-to={l.to} data-dashed={String(l.dashed)}
             />
           ))}
-        </svg>
+        </svg>}
         {mode === 'ontology' ? (
           <ul className="gy-orbit" data-count={onto.core.length}>
             {onto.goal && (
@@ -308,6 +324,8 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
             {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
             {missingNote && <li className={`gy-muted gy-empty ${onto.core.length === 0 ? 'gy-orbit-empty' : 'gy-orbit-note'}`}>{missingNote}</li>}
           </ul>
+        ) : flow ? (
+          <FlowCanvas {...flow} marts={marts} card={(cls, menu, pick) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, false, pick)} />
         ) : (
         <div className="gy-bands">
           <section className="gy-band">
@@ -315,15 +333,15 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
               <span className="gy-band-icon"><Target size={16} /></span>
               <h2 className="gy-band-title">Goal</h2>
             </header>
-            <div className="gy-band-main">{flow.main && card(flow.main)}</div>
+            <div className="gy-band-main">{metrics.main && card(metrics.main)}</div>
           </section>
-          {flow.core.length > 0 && (
+          {metrics.core.length > 0 && (
             <section className="gy-band">
               <header className="gy-band-head">
                 <span className="gy-band-icon"><Boxes size={16} /></span>
                 <h2 className="gy-band-title">Core</h2>
               </header>
-              <div className="gy-band-grid">{flow.core.map(card)}</div>
+              <div className="gy-band-grid">{metrics.core.map((c) => card(c))}</div>
             </section>
           )}
           <section className="gy-band">
@@ -331,8 +349,8 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
               <span className="gy-band-icon"><Network size={16} /></span>
               <h2 className="gy-band-title">Drivers</h2>
             </header>
-            {flow.drivers.length > 0
-              ? <div className="gy-band-grid">{flow.drivers.map(card)}</div>
+            {metrics.drivers.length > 0
+              ? <div className="gy-band-grid">{metrics.drivers.map((c) => card(c))}</div>
               : <p className="gy-muted gy-empty">No class feeds the goal in this filter.</p>}
           </section>
         </div>

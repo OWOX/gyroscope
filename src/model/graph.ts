@@ -125,3 +125,28 @@ export function joinDepths(rootId: string, edges: Edge[], drawn: (id: string) =>
   }
   return { depths, links };
 }
+
+/**
+ * Data Marts that can be classes, sit in a context that counts, and have a direct, reportable OWOX relationship (either way) with a core class already in `depths`.
+ * Each gets a depth: the nearest related core class's + 1. The relationship itself draws no line; one of their calculated fields still can. Marts already in `depths` are left out.
+ */
+export function relatedToCore(
+  nodes: MartNode[], core: ReadonlySet<string>, depths: ReadonlyMap<string, number>,
+  visible: ReadonlySet<string>, counts: (contextId: string) => boolean,
+): Map<string, number> {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const found = new Map<string, number>();
+  for (const n of nodes) {
+    if (depths.has(n.id) || !visible.has(n.id) || !hasPrimaryKey(n.detail) || !n.contexts.some((x) => counts(x.id))) continue;
+    let best = Infinity;
+    for (const c of core) {
+      const d = depths.get(c);
+      if (d === undefined) continue;
+      const direct = (src: Blendable['availableSources'], id: string) => src.some((x) => x.dataMartId === id && x.isAccessibleForReporting && !x.aliasPath.includes('.'));
+      const related = direct(n.blendable.availableSources, c) || direct(byId.get(c)?.blendable.availableSources ?? [], n.id);
+      if (related && d + 1 < best) best = d + 1;
+    }
+    if (best !== Infinity) found.set(n.id, best);
+  }
+  return found;
+}

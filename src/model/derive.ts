@@ -1,7 +1,7 @@
 import type { Blocked, ClassNode, Edge, Measure, MetricChoice, MetricDef, Model, PlanDef, ProjectSettingsV5 } from '../types';
 import { allFieldPaths, DATE_TYPES, flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { hashString } from '../lib/hash';
-import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges } from './graph';
+import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, relatedToCore } from './graph';
 import { inboundCounts } from './core';
 import type { MartNode } from './graph';
 import type { Graph } from './graph-load';
@@ -120,6 +120,7 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
   }
   const touchesGoal = (id: string) => edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId));
   for (const id of core) if (!depths.has(id) && touchesGoal(id)) depths.set(id, 1);
+  for (const [id, depth] of relatedToCore(g.nodes, core, depths, visible, (ctx) => countsContext(s, ctx, g.inputs.contexts))) depths.set(id, depth);
 
   const fmt = (id: string) => s.formats[id] ?? { format: 'number' as const, currency: null };
   const usable = (c: MetricChoice) => { const n = byId.get(c.martId); return !!n && has(n.detail, c.measure.field) && has(n.detail, c.dateField); };

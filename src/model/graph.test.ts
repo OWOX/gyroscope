@@ -1,4 +1,5 @@
-import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, joinReachable, type MartNode } from './graph';
+import { describe, expect, test } from 'vitest';
+import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, joinReachable, relatedToCore, type MartNode } from './graph';
 
 const field = (name: string, formula?: string, pk = false) => ({ name, type: 'FLOAT', isPrimaryKey: pk, ...(formula ? { calculated: { formula } } : {}) });
 const src = (aliasPath: string, dataMartId: string, ok = true) => ({ aliasPath, dataMartId, title: dataMartId, isAccessibleForReporting: ok });
@@ -64,4 +65,52 @@ test('join depths take the shortest depth: a free hop through undrawn Data Marts
   expect([...r.depths].sort()).toEqual([['c', 1], ['o', 0], ['u', 1]]);
   expect(r.links).toContainEqual({ from: 'o', to: 'c' });
   expect(r.links).not.toContainEqual({ from: 'u', to: 'c' });
+});
+
+describe('relatedToCore', () => {
+  const mk = (id: string, o: { ctx?: boolean; pk?: boolean; src?: string[] } = {}): MartNode => ({
+    ...node(id, [field('id', undefined, o.pk ?? true)], (o.src ?? []).map((t) => src(t, t))),
+    contexts: o.ctx === false ? [] : [{ id: 'c1', name: 'C1' }],
+  });
+  const counts = (c: string) => c === 'c1';
+  const all = (ns: MartNode[]) => new Set(ns.map((n) => n.id));
+  const run = (ns: MartNode[], depths: [string, number][] = [['goal', 0], ['core', 1]], visible = all(ns)) =>
+    [...relatedToCore(ns, new Set(['core', 'core2']), new Map(depths), visible, counts)];
+
+  test('related through the core mart\'s availableSources', () => {
+    expect(run([mk('core', { src: ['x'] }), mk('x')])).toEqual([['x', 2]]);
+  });
+  test('related through its own availableSources', () => {
+    expect(run([mk('core'), mk('x', { src: ['core'] })])).toEqual([['x', 2]]);
+  });
+  test('a nested join path or a source not accessible for reporting does not count', () => {
+    const nested = mk('core');
+    nested.blendable.availableSources = [{ ...src('sessions.x', 'x') }];
+    expect(run([nested, mk('x')])).toEqual([]);
+    const closed = mk('core');
+    closed.blendable.availableSources = [src('x', 'x', false)];
+    expect(run([closed, mk('x')])).toEqual([]);
+    const own = mk('x');
+    own.blendable.availableSources = [src('a.core', 'core')];
+    expect(run([mk('core'), own])).toEqual([]);
+    const own2 = mk('x');
+    own2.blendable.availableSources = [src('core', 'core', false)];
+    expect(run([mk('core'), own2])).toEqual([]);
+  });
+  test('not in a counted context, no primary key, or not visible: out', () => {
+    expect(run([mk('core', { src: ['x'] }), mk('x', { ctx: false })])).toEqual([]);
+    expect(run([mk('core', { src: ['x'] }), mk('x', { pk: false })])).toEqual([]);
+    const ns = [mk('core', { src: ['x'] }), mk('x')];
+    expect(run(ns, undefined, new Set(['core']))).toEqual([]);
+  });
+  test('related only to a non-core class: out', () => {
+    expect(run([mk('core'), mk('other', { src: ['y'] }), mk('y')], [['goal', 0], ['core', 1], ['y', 1]])).toEqual([]);
+  });
+  test('already in depths keeps its depth', () => {
+    expect(run([mk('core', { src: ['x'] }), mk('x')], [['goal', 0], ['core', 1], ['x', 1]])).toEqual([]);
+  });
+  test('depth is the smallest related core depth + 1', () => {
+    const ns = [mk('core', { src: ['x'] }), mk('core2', { src: ['x'] }), mk('x')];
+    expect(run(ns, [['goal', 0], ['core', 3], ['core2', 1]])).toEqual([['x', 2]]);
+  });
 });
