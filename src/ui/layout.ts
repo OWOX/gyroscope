@@ -96,7 +96,8 @@ export function ontologyLayout(model: Model, selected: ReadonlySet<string>): Ont
           // A pair linked both ways is one line: the first direction found keeps it.
           const key = u < to ? `${u}\u0000${to}` : `${to}\u0000${u}`;
           const prev = found.get(key);
-          if (!prev || (prev.dashed && !dashed)) found.set(key, { from: u, to, dashed, join: u !== goalId && to !== goalId, fields: dashed ? [] : fieldsOf.get(`${u}\u0000${to}`) ?? [] });
+          const fields = dashed ? [] : fieldsOf.get(`${u}\u0000${to}`) ?? [];
+          if (!prev || (prev.dashed && !dashed) || (!dashed && !prev.dashed && prev.fields.length === 0 && fields.length > 0)) found.set(key, { from: u, to, dashed, join: u !== goalId && to !== goalId, fields });
         } else if (!seen.has(to)) {
           seen.add(to);
           walk(to, true);

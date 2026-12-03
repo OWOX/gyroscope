@@ -196,7 +196,7 @@ describe('join links', () => {
 
   test('a card drawn by formula anchors joins and keeps its shorter depth', () => {
     const o2 = node('orders', [...(orders.detail.fields as object[])], [{ aliasPath: 'users', dataMartId: 'users' }, { aliasPath: 'users.z', dataMartId: 'z' }], 'order_id');
-    const r = deriveModel({ ...filled, coreClasses: ['users', 'z'] }, graph([o2, users, node('z', pk)]));
+    const r = deriveModel({ ...filled, coreClasses: ['z'] }, graph([o2, users, node('z', pk)]));
     if (!r.ok) throw new Error();
     expect(r.model.classes.map((c) => [c.id, c.depth])).toEqual([['orders', 0], ['users', 1], ['z', 2]]);
     expect(r.model.edges).toEqual([{ from: 'orders', to: 'users', fields: ['user_ref'] }, { from: 'users', to: 'z', fields: [] }]);

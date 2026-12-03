@@ -95,23 +95,33 @@ export function joinReachable(rootId: string, b: Blendable): Set<string> {
   return ids;
 }
 
-/** BFS depths over join edges, each Data Mart once; a drawn one hangs off its nearest drawn ancestor (the root counts as drawn), an undrawn one is walked through. */
+/** Shortest depths over join edges (0-1 BFS): a drawn Data Mart costs a step and hangs off its nearest drawn ancestor (the root counts as drawn), an undrawn one is walked through free. */
 export function joinDepths(rootId: string, edges: Edge[], drawn: (id: string) => boolean): { depths: Map<string, number>; links: Edge[] } {
-  const depths = new Map([[rootId, 0]]);
-  const links: Edge[] = [];
-  const visited = new Set([rootId]);
-  const queue: { id: string; anchor: string }[] = [{ id: rootId, anchor: rootId }];
-  while (queue.length) {
-    const { id, anchor } = queue.shift()!;
+  const isDrawn = (id: string) => id === rootId || drawn(id);
+  const best = new Map([[rootId, 0]]);
+  const settled = new Map<string, { d: number; anchor: string }>();
+  const deque: { id: string; d: number; anchor: string }[] = [{ id: rootId, d: 0, anchor: rootId }];
+  while (deque.length) {
+    const cur = deque.shift()!;
+    if (settled.has(cur.id)) continue;
+    settled.set(cur.id, { d: cur.d, anchor: cur.anchor });
+    const here = isDrawn(cur.id) ? cur.id : cur.anchor;
     for (const e of edges) {
-      if (e.from !== id || visited.has(e.to)) continue;
-      visited.add(e.to);
-      if (drawn(e.to)) {
-        depths.set(e.to, depths.get(anchor)! + 1);
-        links.push({ from: anchor, to: e.to });
-        queue.push({ id: e.to, anchor: e.to });
-      } else queue.push({ id: e.to, anchor });
+      if (e.from !== cur.id || settled.has(e.to)) continue;
+      const step = isDrawn(e.to) ? 1 : 0;
+      const d = cur.d + step;
+      if (d >= (best.get(e.to) ?? Infinity)) continue;
+      best.set(e.to, d);
+      const entry = { id: e.to, d, anchor: here };
+      if (step === 0) deque.unshift(entry); else deque.push(entry);
     }
+  }
+  const depths = new Map<string, number>();
+  const links: Edge[] = [];
+  for (const [id, v] of settled) {
+    if (!isDrawn(id)) continue;
+    depths.set(id, v.d);
+    if (id !== rootId) links.push({ from: v.anchor, to: id });
   }
   return { depths, links };
 }

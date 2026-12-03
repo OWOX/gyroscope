@@ -122,3 +122,13 @@ test('flow: a two-way pair keeps the connector that has fields', () => {
   } as unknown as Model;
   expect(layoutFor(m4, new Set()).connectors).toEqual([{ from: 'm', to: 'a', dashed: false, join: false, fields: ['f'] }]);
 });
+
+test('ontology: a two-way pair keeps the connector that has fields', () => {
+  const core = { ...c('a', 1), core: true };
+  const m5 = {
+    goal: { classId: 'm' },
+    classes: [c('m', 0), core],
+    edges: [{ from: 'a', to: 'm', fields: [] }, { from: 'm', to: 'a', fields: ['f'] }],
+  } as unknown as Model;
+  expect(ontologyLayout(m5, new Set()).connectors).toEqual([{ from: 'm', to: 'a', dashed: false, join: false, fields: ['f'] }]);
+});

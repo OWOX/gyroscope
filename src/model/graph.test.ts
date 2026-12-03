@@ -57,3 +57,11 @@ test('join depths terminate on a cycle', () => {
 test('join reachable skips an orphan subtree whose parent path is missing', () => {
   expect([...joinReachable('root', bl([src('a', 'a'), src('x.y', 'orphan')]))]).toEqual(['a']);
 });
+
+test('join depths take the shortest depth: a free hop through undrawn Data Marts beats a longer formula path', () => {
+  const edges = [{ from: 'o', to: 'u' }, { from: 'u', to: 'c' }, { from: 'o', to: 'cust' }, { from: 'cust', to: 'org' }, { from: 'org', to: 'c' }];
+  const r = joinDepths('o', edges, (id) => id === 'u' || id === 'c');
+  expect([...r.depths].sort()).toEqual([['c', 1], ['o', 0], ['u', 1]]);
+  expect(r.links).toContainEqual({ from: 'o', to: 'c' });
+  expect(r.links).not.toContainEqual({ from: 'u', to: 'c' });
+});
