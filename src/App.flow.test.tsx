@@ -156,6 +156,38 @@ describe('Flow on the canvas', () => {
     expect(await loadFlowPrefs(store)).toMatchObject({ on: true, selected: [OID, SID] });
   });
 
+  it('picking an ontology card with no range sets the last 28 days, opens metrics and selects the card', async () => {
+    const { deps } = await setup({ range: false });
+    render(<App ctx={ctx()} deps={deps} />);
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
+    fireEvent.click(card(SID));
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Date range' })).toHaveTextContent(/28/);
+    await waitFor(() => expect(card(SID)).toHaveAttribute('aria-pressed', 'true'));
+    expect(card(SID)).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('keeps the focus on the card after an Enter pick opens the metrics view', async () => {
+    const { deps } = await setup({ range: false });
+    render(<App ctx={ctx()} deps={deps} />);
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
+    card(SID).focus();
+    fireEvent.keyDown(card(SID), { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(card(SID)));
+    expect(card(SID)).toHaveAttribute('role', 'button');
+  });
+
+  it('picking an already selected ontology card keeps it selected', async () => {
+    const { deps } = await setup({ range: false, prefs: { ...EMPTY_FLOW, selected: [SID] } });
+    render(<App ctx={ctx()} deps={deps} />);
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
+    expect(card(SID)).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(card(SID));
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
+    await waitFor(() => expect(card(SID)).toHaveAttribute('aria-pressed', 'true'));
+  });
+
   it('saves the flow for the member and restores it on the next open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { deps, store } = await setup();
