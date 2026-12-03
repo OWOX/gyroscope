@@ -177,7 +177,7 @@ describe('join links', () => {
   const run = (s: ProjectSettingsV5) => { const r = deriveModel(s, graph([root, cust, org, con, pg])); if (!r.ok) throw new Error(r.blocked.code); return r.model; };
 
   test('a core class reachable only by join is drawn, with a link from the goal and no fields', () => {
-    const m = run({ ...filled, coreClasses: ['con'] });
+    const m = run({ ...filled, coreClasses: ['con'], needleContexts: [] });
     expect(m.classes.map((c) => [c.id, c.depth, c.core])).toEqual([['orders', 0, false], ['con', 1, true]]);
     expect(m.edges).toEqual([{ from: 'orders', to: 'con', fields: [] }]);
   });
