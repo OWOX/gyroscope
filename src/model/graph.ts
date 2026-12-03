@@ -68,3 +68,50 @@ export function classDepths(mainId: string, edges: Edge[], classable: ReadonlySe
   }
   return depth;
 }
+
+/** Parent → child edges of the join tree under `rootId`: one per source, deduplicated, no self-loops; an inaccessible source and everything under it is skipped. */
+export function joinEdges(rootId: string, b: Blendable): Edge[] {
+  const bad = new Set(b.availableSources.filter((s) => !s.isAccessibleForReporting).map((s) => s.aliasPath));
+  const byPath = new Map(b.availableSources.map((s) => [s.aliasPath, s]));
+  const seen = new Set<string>();
+  const out: Edge[] = [];
+  for (const s of b.availableSources) {
+    const segs = s.aliasPath.split('.');
+    if (segs.some((_, i) => bad.has(segs.slice(0, i + 1).join('.')))) continue;
+    const from = segs.length === 1 ? rootId : byPath.get(segs.slice(0, -1).join('.'))?.dataMartId;
+    if (from === undefined || from === s.dataMartId) continue;
+    const key = `${from}\u0000${s.dataMartId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ from, to: s.dataMartId });
+  }
+  return out;
+}
+
+/** Every Data Mart reachable from `rootId` through joins, any depth, the root excluded. */
+export function joinReachable(rootId: string, b: Blendable): Set<string> {
+  const ids = new Set(joinEdges(rootId, b).map((e) => e.to));
+  ids.delete(rootId);
+  return ids;
+}
+
+/** BFS depths over join edges, each Data Mart once; a drawn one hangs off its nearest drawn ancestor (the root counts as drawn), an undrawn one is walked through. */
+export function joinDepths(rootId: string, edges: Edge[], drawn: (id: string) => boolean): { depths: Map<string, number>; links: Edge[] } {
+  const depths = new Map([[rootId, 0]]);
+  const links: Edge[] = [];
+  const visited = new Set([rootId]);
+  const queue: { id: string; anchor: string }[] = [{ id: rootId, anchor: rootId }];
+  while (queue.length) {
+    const { id, anchor } = queue.shift()!;
+    for (const e of edges) {
+      if (e.from !== id || visited.has(e.to)) continue;
+      visited.add(e.to);
+      if (drawn(e.to)) {
+        depths.set(e.to, depths.get(anchor)! + 1);
+        links.push({ from: anchor, to: e.to });
+        queue.push({ id: e.to, anchor: e.to });
+      } else queue.push({ id: e.to, anchor });
+    }
+  }
+  return { depths, links };
+}

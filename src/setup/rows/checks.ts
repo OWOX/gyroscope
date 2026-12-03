@@ -1,5 +1,5 @@
 import { countsContext } from '../../model/derive';
-import { hasPrimaryKey } from '../../model/graph';
+import { hasPrimaryKey, joinReachable } from '../../model/graph';
 import { singleKey } from '../../model/core';
 import { pickPrimaryKey } from '../recommend/fixes';
 import type { Row, RowState } from '../types';
@@ -40,10 +40,10 @@ export function checkRows(ctx: Ctx): Row[] {
       state: singleKey(node.detail) ? 'done' : 'open', current: singleKey(node.detail) ? OK : null, group: node.title, groupId: id, detail: singleKey(node.detail) ? undefined : `${node.title} has no single-column primary key`,
       options: [openOption('open', pkLabel(k), dataMartPage(ctx, id))],
     }));
-    const linked = ctx.edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId));
+    const linked = ctx.edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId)) || (!!goalNode && joinReachable(goal.martId, goalNode.blendable).has(id));
     rows.push(make(ctx, 'check.core.toGoal', `check.core.toGoal:${id}`, 'checks', vars, {
       state: linked ? 'done' : 'open', current: linked ? OK : null, group: node.title, groupId: id, detail: linked ? undefined : `${node.title} isn't connected to ${martTitle(ctx, goal.martId)}`,
-      options: [openOption('open', `Add a calculated field to ${martTitle(ctx, goal.martId)} that references ${node.title}.${k ?? 'its key'}`, dataMartPage(ctx, goal.martId))],
+      options: [openOption('open', `Join ${node.title} to ${martTitle(ctx, goal.martId)} in OWOX, or add a calculated field that references ${node.title}.${k ?? 'its key'}`, dataMartPage(ctx, goal.martId))],
     }));
   }
 

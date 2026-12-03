@@ -249,7 +249,14 @@ describe('rows over a connected project', () => {
     const lone = node('stores', [f('store_id', 'STRING', { isPrimaryKey: true })], 'store_id');
     const r = byId(buildRows(input({ ...filled, coreClasses: ['stores'] }, [orders, lone])), 'check.core.toGoal:stores');
     expect(r.state).toBe('open');
-    expect(r.options[0]!.label).toBe('Add a calculated field to Orders that references Stores.store_id');
+    expect(r.options[0]!.label).toBe('Join Stores to Orders in OWOX, or add a calculated field that references Stores.store_id');
+  });
+
+  test('a core class joined to the goal through another Data Mart passes the connected check', () => {
+    const goalNode = { ...orders, blendable: { ...orders.blendable, availableSources: [{ aliasPath: 'm', dataMartId: 'mid', title: 'Mid', isAccessibleForReporting: true }, { aliasPath: 'm.s', dataMartId: 'stores', title: 'Stores', isAccessibleForReporting: true }] } };
+    const mid = node('mid', [f('id', 'STRING', { isPrimaryKey: true })], 'id');
+    const stores = node('stores', [f('store_id', 'STRING', { isPrimaryKey: true })], 'store_id');
+    expect(byId(buildRows(input({ ...filled, coreClasses: ['stores'] }, [goalNode, mid, stores])), 'check.core.toGoal:stores').state).toBe('done');
   });
 
   test('an unpublished Data Mart the settings use fails the access check', () => {

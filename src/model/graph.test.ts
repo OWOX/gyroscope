@@ -1,4 +1,4 @@
-import { buildEdges, classDepths, hasPrimaryKey, type MartNode } from './graph';
+import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, joinReachable, type MartNode } from './graph';
 
 const field = (name: string, formula?: string, pk = false) => ({ name, type: 'FLOAT', isPrimaryKey: pk, ...(formula ? { calculated: { formula } } : {}) });
 const src = (aliasPath: string, dataMartId: string, ok = true) => ({ aliasPath, dataMartId, title: dataMartId, isAccessibleForReporting: ok });
@@ -29,4 +29,27 @@ test('hasPrimaryKey looks at nested fields too', () => {
 
 test('a Data Mart with a primary key and no date field has a primary key, so it can be a class', () => {
   expect(hasPrimaryKey({ id: 'x', title: 'X', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }] })).toBe(true);
+});
+
+const bl = (sources: ReturnType<typeof src>[]) => ({ availableSources: sources, mainUniqueCountKeyFields: [] });
+
+test('join edges link each source to its parent, deduplicated; an inaccessible source hides its subtree', () => {
+  const b = bl([src('c', 'customer'), src('c.o', 'org'), src('c.o.k', 'contact'), src('p', 'page'), src('p.o', 'org'), src('x', 'hidden', false), src('x.y', 'under'), src('self', 'root')]);
+  expect(joinEdges('root', b)).toEqual([
+    { from: 'root', to: 'customer' }, { from: 'customer', to: 'org' }, { from: 'org', to: 'contact' }, { from: 'root', to: 'page' }, { from: 'page', to: 'org' },
+  ]);
+  expect([...joinReachable('root', b)].sort()).toEqual(['contact', 'customer', 'org', 'page']);
+});
+
+test('join depths pass through undrawn Data Marts and hang a drawn one off its nearest drawn ancestor', () => {
+  const edges = [{ from: 'rev', to: 'cust' }, { from: 'cust', to: 'org' }, { from: 'org', to: 'contact' }, { from: 'contact', to: 'user' }];
+  const r = joinDepths('rev', edges, (id) => id === 'contact' || id === 'user');
+  expect([...r.depths]).toEqual([['rev', 0], ['contact', 1], ['user', 2]]);
+  expect(r.links).toEqual([{ from: 'rev', to: 'contact' }, { from: 'contact', to: 'user' }]);
+});
+
+test('join depths terminate on a cycle', () => {
+  const r = joinDepths('a', [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }, { from: 'c', to: 'a' }, { from: 'c', to: 'b' }], () => true);
+  expect([...r.depths]).toEqual([['a', 0], ['b', 1], ['c', 2]]);
+  expect(r.links).toEqual([{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }]);
 });

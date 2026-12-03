@@ -166,3 +166,31 @@ describe('a viewer without the project goal Data Mart', () => {
     expect(deriveModel(withContexts(['near']), g)).toMatchObject({ ok: false, blocked: { code: 'GOAL_NO_ACCESS', detail: expect.stringContaining('boom') } });
   });
 });
+
+describe('join links', () => {
+  const pk = [field('id', 'STRING', { isPrimaryKey: true })];
+  const withCtx = (n: MartNode, ids: string[]): MartNode => ({ ...n, contexts: ids.map((id) => ({ id, name: id })) });
+  const root = node('orders', [...(orders.detail.fields as object[]).filter((f) => (f as { name: string }).name !== 'user_ref')], [
+    { aliasPath: 'cust', dataMartId: 'cust' }, { aliasPath: 'cust.org', dataMartId: 'org' }, { aliasPath: 'cust.org.con', dataMartId: 'con' }, { aliasPath: 'cust.org.con.pg', dataMartId: 'pg' },
+  ], 'order_id');
+  const cust = node('cust', pk), org = node('org', pk), con = withCtx(node('con', pk), ['c1']), pg = withCtx(node('pg', pk), ['c2']);
+  const run = (s: ProjectSettingsV5) => { const r = deriveModel(s, graph([root, cust, org, con, pg])); if (!r.ok) throw new Error(r.blocked.code); return r.model; };
+
+  test('a core class reachable only by join is drawn, with a link from the goal and no fields', () => {
+    const m = run({ ...filled, coreClasses: ['con'] });
+    expect(m.classes.map((c) => [c.id, c.depth, c.core])).toEqual([['orders', 0, false], ['con', 1, true]]);
+    expect(m.edges).toEqual([{ from: 'orders', to: 'con', fields: [] }]);
+  });
+
+  test('a non-core Data Mart in a counted context is drawn; one in an uncounted context is not', () => {
+    const m = run({ ...filled, coreClasses: [], needleContexts: ['c1'] });
+    expect(m.classes.map((c) => c.id)).toEqual(['orders', 'con']);
+    expect(run({ ...filled, coreClasses: [] , needleContexts: []}).classes.map((c) => c.id)).toEqual(['orders']);
+  });
+
+  test('a formula edge keeps its fields over a join link', () => {
+    const m = deriveModel({ ...filled, coreClasses: ['users'] }, graph([node('orders', orders.detail.fields as object[], [{ aliasPath: 'users', dataMartId: 'users' }], 'order_id'), users]));
+    if (!m.ok) throw new Error();
+    expect(m.model.edges).toEqual([{ from: 'orders', to: 'users', fields: ['user_ref'] }]);
+  });
+});

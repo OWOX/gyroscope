@@ -176,7 +176,7 @@ test('saved core classes the model left out are named instead of "no core classe
   const marts = new Map([['p', { title: 'Contact', description: null, icon: null }], ['q', { title: 'Visitor', description: null, icon: null }]]);
   render(<Canvas mode="ontology" model={none} cache={null} comparisonOn refreshing={false} coreIds={['p', 'q']} marts={marts} onRetry={() => {}} />);
   expect(screen.queryByText(/No core classes yet/)).toBeNull();
-  expect(screen.getByText(/^Contact and Visitor can't be drawn yet: each needs a primary key and a link to /)).toBeInTheDocument();
+  expect(screen.getByText(/^Contact and Visitor can't be drawn yet: each needs a primary key and a join or a calculated field that connects it to /)).toBeInTheDocument();
 });
 
 test('drawn core classes are not named as missing; one left out is', () => {

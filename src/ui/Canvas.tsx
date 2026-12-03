@@ -62,7 +62,7 @@ export function missingCoreNote(coreIds: readonly string[], model: Model, marts?
   const goal = model.classes.find((c) => c.id === model.goal.classId)?.title ?? 'the goal Data Mart';
   const names = listOf(missing.map((id) => marts?.get(id)?.title ?? id));
   const needs = missing.length === 1 ? 'it needs' : 'each needs';
-  return `${names} can't be drawn yet: ${needs} a primary key and a link to ${goal}. The checks in Settings, Setup show what to fix.`;
+  return `${names} can't be drawn yet: ${needs} a primary key and a join or a calculated field that connects it to ${goal}. The checks in Settings, Setup show what to fix.`;
 }
 
 /** A line's colour: a status of the calculated metric it stands for, or 'none' when no metric on the canvas is one of its fields. */
