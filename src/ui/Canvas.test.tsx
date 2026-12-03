@@ -329,6 +329,14 @@ test('ontology cards are pickable: click and Enter/Space report the id, a select
   expect(onSelect.mock.calls.filter((c) => c[0] === 'b')).toHaveLength(2);
 });
 
+test('a key pressed on something inside an ontology card does not pick it', () => {
+  const onSelect = vi.fn();
+  const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} />);
+  const g = container.querySelector<HTMLElement>('.gy-ocard[data-goal="true"]')!;
+  fireEvent.keyDown(g.firstElementChild!, { key: 'Enter' });
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
 test('the goal card in the ontology view is pickable too', () => {
   const onSelect = vi.fn();
   const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} />);

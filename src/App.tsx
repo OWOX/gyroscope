@@ -128,6 +128,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const [flowPrefs, setFlowPrefs] = useState<FlowPrefs>(EMPTY_FLOW);
   // bumps on Refresh while Flow is on: every flow read runs again
   const [flowVersion, setFlowVersion] = useState(0);
+  const focusAfterPick = useRef<string | null>(null);
   const flowSave = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onModel = useCallback((d: Derived, graph: Graph) => {
@@ -355,9 +356,17 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (r === null) { refreshId.current++; setRefreshing(false); setLoading(false); setProgress(null); }
     setRange(r); setCompare(next); remember(next);
   };
+  // the ontology card that was picked is gone once metrics show; its metrics card takes the focus
+  useEffect(() => {
+    const id = focusAfterPick.current;
+    if (!id || !range) return;
+    focusAfterPick.current = null;
+    document.querySelector<HTMLElement>(`[data-class-id="${id}"][role="button"]`)?.focus();
+  }, [range]);
   /** A pick on the ontology view opens the metrics view on the last 28 days and selects the card; it never toggles it off. */
   const pickCard = (id: string) => {
     if (range) return changeFlow(toggleSelected(flowPrefs, id));
+    focusAfterPick.current = id;
     changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare);
     if (!flowPrefs.selected.includes(id)) changeFlow(toggleSelected(flowPrefs, id));
   };

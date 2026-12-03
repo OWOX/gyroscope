@@ -9,7 +9,7 @@ export function OntologyCard({ cls, mart, goal, selected, onSelect }: { cls: Cla
     role: 'button', tabIndex: 0, 'aria-pressed': !!selected, 'data-selected': !!selected,
     onClick: onSelect,
     onKeyDown: (e: ReactKey<HTMLElement>) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
       onSelect();
     },
