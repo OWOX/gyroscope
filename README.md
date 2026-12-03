@@ -21,6 +21,11 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### 0.7.3
+
+1. Cards on the first screen can be picked by click or keyboard. With no date range set, picking a card opens the metrics view for the last 28 days with that card selected for Flow.
+2. Settings → Setup: each section has a refresh icon next to its title. It re-reads the project and context descriptions and the Data Marts, and updates the suggestions. Saved settings stay as they are; an unsaved choice that no longer applies is dropped and named.
+
 ### 0.7.2
 
 1. An OWOX join now links a Data Mart to the critical number, in the metrics view, the ontology view and the Setup check. A Data Mart reached through joins gets a card when it is a core class or belongs to a context that counts. Other Data Marts on the join path are walked through and not drawn.

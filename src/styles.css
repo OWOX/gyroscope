@@ -186,7 +186,8 @@ h2 { margin: 0; }
 .gy-card:hover .gy-card-tools, .gy-card:focus-within .gy-card-tools { opacity: 1; pointer-events: auto; }
 @media (hover: none), (any-hover: none) { .gy-card-tools { opacity: 1; pointer-events: auto; } }
 .gy-tool { display: inline-flex; border: 0; padding: 0; background: none; color: var(--muted-foreground); opacity: 0.55; cursor: pointer; border-radius: 0.25rem; }
-.gy-tool:hover, .gy-tool:focus-visible { opacity: 1; color: var(--foreground); }
+.gy-tool:disabled { cursor: default; opacity: 0.3; }
+.gy-tool:hover:not(:disabled), .gy-tool:focus-visible { opacity: 1; color: var(--foreground); }
 .gy-tool:focus-visible, .gy-hint:focus-visible, .gy-badge:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
 /* The (i): quiet until pointed at, and its bubble says what the mart and its metrics are. */
 .gy-hint { position: relative; align-self: flex-start; display: inline-flex; flex-shrink: 0; color: var(--muted-foreground); opacity: 0.55; cursor: help; outline: none; }
