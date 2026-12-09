@@ -21,6 +21,11 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### 0.7.4
+
+1. Gyroscope follows the OWOX theme. When a member switches it in the user menu, or the OS switches with the System theme, the page changes at once and keeps its state. Needs `@owox/plugin-sdk` 0.47.0.
+2. Dark-mode dividers, hovers and icon tiles come from shared color tokens instead of per-component overrides. Colors are unchanged.
+
 ### 0.7.3
 
 1. Cards on the first screen can be picked by click or keyboard. With no date range set, picking a card opens the metrics view for the last 28 days with that card selected for Flow.
