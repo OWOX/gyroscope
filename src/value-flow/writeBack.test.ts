@@ -1,10 +1,10 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { deriveModel } from '../model/derive';
 import { EMPTY_SETUP } from '../store/settings';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ProjectSettingsV5 } from '../types';
 import { proposeFlow } from './propose';
-import { applyFlow, targetOf } from './writeBack';
+import { applyFlow, flowChanges, targetOf } from './writeBack';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const ref = (name: string, path: string, f: string) => fxField(name, 'STRING', { calculated: { formula: `{{ref path="${path}" field="${f}"}}` } });
@@ -87,4 +87,29 @@ test('a class with 4 shown metrics survives an unedited save unchanged', () => {
   const four = { ...s, classes: { ...s.classes, users: { keyMetricId: null, shown: extra } } };
   const { flow } = proposeFlow(four, graph);
   expect(applyFlow(four, { flow, target: targetOf(flow, four.goal) }).classes.users!.shown).toEqual(extra);
+});
+
+describe('flowChanges', () => {
+  const { flow } = proposeFlow(s, graph);
+  const d = (f: typeof flow, target: string | null = null) => ({ flow: f, target });
+  test('no saved flow counts everything in the draft', () => {
+    expect(flowChanges(null, d(flow))).toBe(flow.stages.length + flow.classes.length + flow.links.length);
+  });
+  test('identical flow is 0, key order is ignored', () => {
+    const copy = JSON.parse(JSON.stringify(flow));
+    expect(flowChanges(flow, d(copy))).toBe(0);
+  });
+  test('counts added, removed and changed classes, links and stages', () => {
+    const [first, ...rest] = flow.classes;
+    expect(flowChanges(flow, d({ ...flow, classes: rest }))).toBe(1);
+    expect(flowChanges(flow, d({ ...flow, classes: [{ ...first!, name: 'X' }, ...rest] }))).toBe(1);
+    expect(flowChanges(flow, d({ ...flow, classes: [...flow.classes, { ...first!, id: 'new' }] }))).toBe(1);
+    expect(flowChanges(flow, d({ ...flow, stages: flow.stages.slice(1) }))).toBe(1);
+    expect(flowChanges(flow, d({ ...flow, stages: [{ ...flow.stages[0]!, name: 'Z' }, ...flow.stages.slice(1)] }))).toBe(1);
+  });
+  test('a changed target counts as 1', () => {
+    expect(flowChanges(flow, d(flow, 'a'), 'b')).toBe(1);
+    expect(flowChanges(flow, d(flow, 'a'), 'a')).toBe(0);
+    expect(flowChanges(flow, d(flow, 'a'))).toBe(0);
+  });
 });

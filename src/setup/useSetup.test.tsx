@@ -780,3 +780,102 @@ describe('refresh', () => {
     expect(result.current.props.notice).toBe(`Refresh removed an unsaved choice that no longer applies: ${pair.title}.`);
   });
 });
+
+describe('value flow', () => {
+  const seed = async (store: ReturnType<typeof memoryCollections>) => {
+    const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
+    const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'Revenue', plan: null };
+    await saveSetup(store, EMPTY_SETUP, { ...EMPTY_SETUP, goal }, 'Ann', new Date());
+  };
+  const start = async (store: ReturnType<typeof memoryCollections>, over: Record<string, unknown> = {}) => {
+    const hook = renderHook(() => useSetup(adminArgs(store, vi.fn() as never, { generateWith: null, ...over })));
+    await act(() => hook.result.current.reload());
+    return hook;
+  };
+  const rename = (r: { current: ReturnType<typeof useSetup> }) => {
+    const d = r.current.valueFlow!.draft;
+    return { ...d, flow: { ...d.flow, stages: d.flow.stages.map((s, i) => (i === 0 ? { ...s, name: 'Spend' } : s)) } };
+  };
+  const counting = (inner: ReturnType<typeof memoryCollections>) => {
+    const puts: string[] = [];
+    const store = { collections: <T,>(name: string) => { const c = inner.collections<T>(name); return { get: c.get.bind(c), put: (id: string, doc: T, o?: { parentId?: string }) => { puts.push(name); return c.put(id, doc, o); } }; } };
+    return { store: store as ReturnType<typeof memoryCollections>, puts };
+  };
+
+  test('a project without flow shows a proposal; dirty counts it only after open()', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    expect(result.current.valueFlow!.saved).toBeNull();
+    expect(result.current.valueFlow!.draft.flow.classes.length).toBeGreaterThan(0);
+    expect(result.current.props.dirty).toBe(0);
+    await act(async () => result.current.valueFlow!.open());
+    expect(result.current.props.dirty).toBeGreaterThan(0);
+  });
+
+  test('a flow edit counts in dirty and Discard drops it', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(result.current.valueFlow!.saved).not.toBeNull();
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    expect(result.current.props.dirty).toBe(1);
+    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).toBe('Spend');
+    await act(async () => result.current.props.onDiscard());
+    expect(result.current.props.dirty).toBe(0);
+    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).not.toBe('Spend');
+  });
+
+  test('Save writes flow and its write-back with Setup picks in one put', async () => {
+    const { store, puts } = counting(memoryCollections()); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    const row = result.current.props.rows.find((r) => r.dismissable)!;
+    await act(async () => result.current.props.onPick(row.id, 'dismiss'));
+    expect(result.current.props.dirty).toBeGreaterThan(1);
+    puts.length = 0;
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(puts.filter((n) => n === 'settings')).toHaveLength(1);
+    const { settings } = await loadSetup(store);
+    expect(settings.flow?.classes.length).toBeGreaterThan(0);
+    expect(settings.dismissed).toContain(row.id);
+  });
+
+  test('a flow-only edit saves with no Setup picks', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect((await loadSetup(store)).settings.flow?.stages[0]!.name).toBe('Spend');
+  });
+
+  test('a Setup goal pick moves the flow target', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    const d = result.current.valueFlow!.draft;
+    const cls = d.flow.classes.find((c) => c.entityMartId === 'orders')!;
+    const refunds = { ...cls.metrics[0]!, id: 'orders:refunds:SUM', name: 'Refunds', fact: { ...cls.metrics[0]!.fact, measure: { field: 'refunds', fn: 'SUM' as const }, alias: 'Refunds' } };
+    await act(async () => result.current.valueFlow!.edit({ ...d, flow: { ...d.flow, classes: d.flow.classes.map((c) => (c === cls ? { ...c, metrics: [...c.metrics, refunds] } : c)) } }));
+    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
+    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:refunds'));
+    expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
+  });
+
+  test("a member's edit is ignored", async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store, { isAdmin: false });
+    expect(result.current.valueFlow!.readOnly).toBe(true);
+    expect(result.current.valueFlow!.notice).toBe("An admin hasn't saved the value flow yet.");
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    expect(result.current.props.dirty).toBe(0);
+    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).not.toBe('Spend');
+  });
+});

@@ -2,6 +2,7 @@ import type { ProjectSettingsV5 } from '../types';
 import { CORE_MAX, stepClassIds, targetRef } from './rules';
 import type { FlowSettings } from './types';
 
+
 export interface FlowDraft { flow: FlowSettings; target: string | null }
 
 /** The flow metric whose fact is the goal (same Data Mart and measure), or null. */
@@ -38,4 +39,26 @@ export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5
   const tm = targetClass?.metrics.find((m) => m.id === d.target);
   if (targetClass && tm && tm.fact.martId === targetClass.entityMartId && tm.fact.dateField) goal = { ...tm.fact, alias: tm.name, plan: tm.plan };
   return { ...s, flow, classes, plans, formats, coreClasses, goal };
+}
+
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : 1))) : x));
+
+const diffById = <T extends { id: string }>(a: T[], b: T[]): number => {
+  const before = new Map(a.map((x) => [x.id, canon(x)]));
+  const after = new Map(b.map((x) => [x.id, canon(x)]));
+  let n = 0;
+  for (const [id, c] of after) if (before.get(id) !== c) n++;
+  for (const id of before.keys()) if (!after.has(id)) n++;
+  return n;
+};
+
+/**
+ * How many stages, classes and links the draft adds, removes or changes against the saved flow; every item counts when nothing is saved.
+ * A target differing from `savedTarget` counts 1; leave `savedTarget` out to skip that check.
+ */
+export function flowChanges(saved: FlowSettings | null, draft: FlowDraft | null, savedTarget?: string | null): number {
+  if (!draft) return 0;
+  const base: FlowSettings = saved ?? { stages: [], classes: [], links: [] };
+  const n = diffById(base.stages, draft.flow.stages) + diffById(base.classes, draft.flow.classes) + diffById(base.links, draft.flow.links);
+  return n + (savedTarget !== undefined && saved && draft.target !== savedTarget ? 1 : 0);
 }
