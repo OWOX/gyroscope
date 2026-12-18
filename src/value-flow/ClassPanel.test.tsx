@@ -1,0 +1,145 @@
+import { fireEvent, render, screen, within } from '../test-host';
+import { vi } from 'vitest';
+import { fxField, fxGraph, fxMart } from '../test/fixtures';
+import type { ValueFlowState } from '../setup/useSetup';
+import { ClassPanel } from './ClassPanel';
+import type { FlowClass, FlowMetric, FlowSettings } from './types';
+import type { FlowDraft } from './writeBack';
+
+const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
+const users = fxMart('users', [pk('user_id'), fxField('ltv', 'NUMERIC'), fxField('created_at', 'DATE')], [{ aliasPath: 'orders', dataMartId: 'orders' }], 'user_id');
+const orders = fxMart('orders', [pk('order_id'), fxField('amount', 'NUMERIC'), fxField('date', 'DATE')], [], 'order_id');
+const deals = fxMart('deals', [pk('deal_id'), fxField('date', 'DATE')], [], 'deal_id');
+const leads = fxMart('leads', [pk('lead_id'), fxField('date', 'DATE')], [], 'lead_id');
+const graph = fxGraph([users, orders, deals, leads]);
+
+const fact = (martId: string, field: string, dateField = 'date') => ({ martId, measure: { field, fn: 'COUNT_DISTINCT' as const }, dateField, kind: 'flow' as const, alias: field });
+const metric = (martId: string, field: string, name: string, over: Partial<FlowMetric> = {}): FlowMetric => ({ id: `${martId}:${field}:COUNT_DISTINCT`, name, fact: fact(martId, field), plan: null, forecast: null, format: 'number', currency: null, onCard: false, ...over });
+const cls = (id: string, name: string, mart: string, stageId: string, order: number, metrics: FlowMetric[]): FlowClass => ({ id, name, entityMartId: mart, stageId, order, metrics });
+const UID = 'users:user_id:COUNT_DISTINCT';
+const OID = 'orders:order_id:COUNT_DISTINCT';
+
+const flow = (): FlowSettings => ({
+  stages: [{ id: 's1', name: 'Reach' }, { id: 's2', name: 'Users' }, { id: 's3', name: 'Profit' }],
+  classes: [
+    cls('a', 'Visitors', 'users', 's1', 0, [metric('users', 'user_id', 'Users', { fact: fact('users', 'user_id', 'created_at') })]),
+    cls('b', 'Buyers', 'orders', 's2', 0, [metric('orders', 'order_id', 'Orders')]),
+    cls('c', 'Deals', 'deals', 's2', 1, [metric('deals', 'deal_id', 'Deals created')]),
+  ],
+  links: [{ id: 'l1', from: { classId: 'a', metricId: UID }, to: { classId: 'b', metricId: OID }, name: 'Visit → buyer' }],
+});
+
+const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSettings = flow(), target: string | null = null) => {
+  const edit = vi.fn<(d: FlowDraft) => void>();
+  const onClose = vi.fn();
+  const state: ValueFlowState = { draft: { flow: f, target }, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, open: vi.fn(), notice: null, ...over };
+  render(<ClassPanel state={state} classId={classId} onClose={onClose} />);
+  return { edit, onClose };
+};
+const last = (edit: ReturnType<typeof setup>['edit']) => edit.mock.calls.at(-1)![0];
+const opts = (el: HTMLElement) => within(el).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+
+test('renaming the class edits the draft', () => {
+  const { edit } = setup('a');
+  fireEvent.change(screen.getByLabelText('Class name'), { target: { value: 'Site visitors' } });
+  expect(last(edit).flow.classes.find((c) => c.id === 'a')!.name).toBe('Site visitors');
+});
+
+test('fact Data Mart options are the entity mart and its joined marts only', () => {
+  setup('a');
+  expect(opts(screen.getByLabelText('Fact Data Mart of Users'))).toEqual(['users', 'orders']);
+});
+
+test('the star is disabled for a joined-mart metric and sets target otherwise', () => {
+  const f = flow();
+  f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
+  const { edit } = setup('a', {}, f);
+  expect(screen.getByRole('button', { name: 'Target metric: Joined' })).toBeDisabled();
+  expect(screen.getByText('Shows on the main canvas once the flow view ships')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
+  expect(last(edit).target).toBe(UID);
+});
+
+test('clicking the star of the current target clears it', () => {
+  const { edit } = setup('a', {}, flow(), UID);
+  fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
+  expect(last(edit).target).toBeNull();
+});
+
+test('a fourth On the card is disabled', () => {
+  const f = flow();
+  f.classes[0]!.metrics = ['one', 'two', 'three', 'four'].map((n, i) => metric('users', `f${i}`, n, { onCard: i < 3 }));
+  setup('a', {}, f);
+  expect(screen.getByLabelText('On the card: four')).toBeDisabled();
+  expect(screen.getByLabelText('On the card: one')).toBeEnabled();
+});
+
+test('Add link offers only allowed targets and stores the metric pair', () => {
+  const { edit } = setup('b');
+  fireEvent.click(screen.getByRole('button', { name: '+ Add link' }));
+  // Visitors is to the left, so only Deals is allowed
+  expect(screen.getByLabelText('Link to class')).toHaveValue('c');
+  expect(opts(screen.getByLabelText('Link to class'))).toEqual(['c']);
+  fireEvent.click(screen.getByRole('button', { name: 'Add link' }));
+  const l = last(edit).flow.links.find((x) => x.from.classId === 'b')!;
+  expect(l.from).toEqual({ classId: 'b', metricId: OID });
+  expect(l.to).toEqual({ classId: 'c', metricId: 'deals:deal_id:COUNT_DISTINCT' });
+});
+
+test('Remove class removes its links after confirming', () => {
+  const { edit, onClose } = setup('b', {}, flow(), OID);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+  expect(edit).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+  const d = last(edit);
+  expect(d.flow.classes.map((c) => c.id)).toEqual(['a', 'c']);
+  expect(d.flow.links).toEqual([]);
+  expect(d.target).toBeNull();
+  expect(onClose).toHaveBeenCalled();
+});
+
+test('changing the fact field recomputes the id and updates links and the target', () => {
+  const { edit } = setup('a', {}, flow(), UID);
+  fireEvent.change(screen.getByLabelText('Fact field of Users'), { target: { value: 'ltv' } });
+  const d = last(edit);
+  const id = 'users:ltv:SUM';
+  expect(d.flow.classes[0]!.metrics[0]!.id).toBe(id);
+  expect(d.flow.links[0]!.from.metricId).toBe(id);
+  expect(d.target).toBe(id);
+});
+
+test('a stage change that would turn a link backward says why and changes nothing', () => {
+  const { edit } = setup('a');
+  fireEvent.change(screen.getByLabelText('Stage'), { target: { value: 's3' } });
+  expect(edit).not.toHaveBeenCalled();
+  expect(screen.getByRole('status')).toHaveTextContent('This move would turn a link backward');
+});
+
+test('Move down swaps with the next class in the column', () => {
+  const { edit } = setup('b');
+  fireEvent.click(screen.getByRole('button', { name: 'Move down' }));
+  const cs = last(edit).flow.classes;
+  expect(cs.find((c) => c.id === 'b')!.order).toBe(1);
+  expect(cs.find((c) => c.id === 'c')!.order).toBe(0);
+});
+
+test('changing the entity Data Mart asks first when metrics would be dropped', () => {
+  const f = flow();
+  f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
+  const { edit } = setup('a', {}, f);
+  fireEvent.change(screen.getByLabelText('Entity Data Mart'), { target: { value: 'leads' } });
+  expect(edit).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Change and remove' }));
+  const a = last(edit).flow.classes.find((c) => c.id === 'a')!;
+  expect(a.entityMartId).toBe('leads');
+  expect(a.metrics).toEqual([]);
+});
+
+test('read-only shows values as text', () => {
+  setup('a', { readOnly: true });
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove class' })).toBeNull();
+  expect(screen.getByText('Visit → buyer', { exact: false })).toBeInTheDocument();
+  expect(screen.getAllByText('Visitors').length).toBeGreaterThan(0);
+});

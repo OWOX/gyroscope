@@ -928,3 +928,21 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-ahs { fill: var(--primary); }
 .gy-vf-pill { fill: var(--card); stroke: var(--border); }
 .gy-vf-lbl { font-size: 11px; font-weight: 500; fill: var(--muted-foreground); }
+
+.gy-vf-cp { display: grid; gap: 0.625rem; align-content: start; }
+.gy-vf-cph { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.gy-vf-cph h3 { margin: 0; font-size: 1rem; }
+.gy-vf-cp h4 { margin: 0.75rem 0 0; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
+.gy-vf-f { display: grid; gap: 0.25rem; min-width: 0; }
+.gy-vf-fl { font-size: 0.75rem; color: var(--muted-foreground); }
+.gy-vf-ft { font-size: 0.875rem; overflow-wrap: anywhere; }
+.gy-vf-f .gy-select, .gy-vf-f .gy-input { width: 100%; min-width: 0; }
+.gy-vf-metric { margin: 0; padding: 0.625rem; border: 1px solid var(--border); border-radius: 0.625rem; background: var(--card); display: grid; gap: 0.5rem; min-width: 0; }
+.gy-vf-mh { display: flex; align-items: center; gap: 0.375rem; }
+.gy-vf-mname { flex: 1; font-weight: 600; }
+.gy-vf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.gy-vf-mrow { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.gy-vf-check { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; margin-right: auto; }
+.gy-vf-link { display: grid; gap: 0.375rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; }
+.gy-vf-danger { color: var(--destructive, var(--orange)); justify-self: start; }
+.gy-vf-cp .gy-btn:focus-visible, .gy-vf-cp input:focus-visible, .gy-vf-cp select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
