@@ -773,7 +773,7 @@ describe('value flow', () => {
     const dated = () => fakeOwox({
       projectDescription: 'We sell shoes', contexts: [],
       marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
-      details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }] } },
+      details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }, { name: 'refunds', type: 'NUMERIC', isPrimaryKey: false }] } },
       blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
       rows: () => [],
     });
@@ -832,6 +832,23 @@ describe('value flow', () => {
       await act(async () => result.current.valueFlow!.edit(rename(result)));
       await saveFlow(result);
       expect((await loadSetup(store)).settings.goal?.plan?.measure.field).toBe('revenue_plan');
+    });
+
+    test('a star edit, then a goal plan pick, then Save: the plan lands on the starred metric and the goal stays on it', async () => {
+      const store = memoryCollections(); await seed(store);
+      const { result } = await start(store, { owox: dated() });
+      await act(async () => result.current.valueFlow!.open());
+      await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
+      await act(async () => result.current.props.onPick('goal.plan', 'field:orders:revenue_plan'));
+      expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
+      expect(target(result).plan?.measure.field).toBe('revenue_plan');
+      await saveFlow(result);
+      const { settings } = await loadSetup(store);
+      expect(settings.goal?.measure.field).toBe('refunds');
+      expect(settings.goal?.plan?.measure.field).toBe('revenue_plan');
+      const all = settings.flow!.classes.flatMap((c) => c.metrics);
+      expect(all.find((m) => m.id === 'orders:refunds:SUM')!.plan).toEqual(settings.goal!.plan);
+      expect(all.find((m) => m.id === 'orders:revenue:SUM')!.plan).toBeNull();
     });
 
     test('an aggregation pick keeps the star on the updated metric', async () => {

@@ -334,12 +334,14 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     if (!l || !latest.current.isAdmin || savingNow.current) return;
     const cur = picksNow.current;
     let next = cur.filter((p) => p.rowId !== rowId);
+    let setAction: Extract<Action, { kind: 'set' }> | null = null;
     if (optionId !== null) {
       // the same row the radios were drawn from: where an earlier pick of this row ran, else the draft
       const row = optionsNow.current[rowId] ?? rowsNow.current.find((r) => r.id === rowId);
       const opt = row?.options.find((o) => o.id === optionId);
       const action = actionOf(row, optionId);
       if (!action || action.kind === 'open' || action.kind === 'tab') return;
+      if (action.kind === 'set') setAction = action;
       // "Keep" is the row's default, not a change
       // an option that changes nothing against the saved settings is not a change either
       // (with a staged flow the row may show the flow's goal, so a pick back to the saved one is a change)
@@ -354,8 +356,10 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     pickedNow.current = true;
     // the last edit wins: a pick that changes the goal retargets the staged flow now; a later ★ edit sets the target again
     const fd = flowDraftNow.current;
-    const before = replay(l, cur).settings.goal;
-    const after = replay(l, next).settings.goal;
+    const goalOver = (s: ProjectSettingsV5) => (fd ? applyFlow(s, fd) : s);
+    const before = goalOver(replay(l, cur).settings).goal;
+    // the rows the admin picked from show the staged flow applied, so the pick runs on those settings
+    const after = rowId === 'goal.metric' ? replay(l, next).settings.goal : fd && setAction ? setAction.next(goalOver(replay(l, cur).settings)).goal : goalOver(replay(l, next).settings).goal;
     if (rowId === 'goal.metric') {
       if (fd) setFlowDraft({ ...fd, target: targetOf(fd.flow, after) });
     } else if (stable(before) !== stable(after)) {

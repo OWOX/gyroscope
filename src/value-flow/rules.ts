@@ -67,7 +67,7 @@ export function targetRef(flow: FlowSettings, goal: ProjectSettingsV5['goal']): 
   if (!goal) return null;
   const id = metricId(goal.martId, goal.measure);
   const holders = flow.classes.filter((c) => c.metrics.some((m) => m.id === id));
-  const cls = holders.find((c) => c.entityMartId === goal.martId) ?? holders[0];
+  const cls = holders.find((c) => c.entityMartId === goal.martId);
   return cls ? { cls, id } : null;
 }
 
