@@ -45,7 +45,9 @@ export function readFlow(raw: unknown): FlowSettings | null {
   if (!r) return null;
   const stages = list(r.stages).flatMap((s): FlowStage[] => { const x = obj(s); return x && str(x.id) && str(x.name) ? [{ id: x.id, name: x.name }] : []; });
   if (stages.length < 2) return null;
-  const classes = list(r.classes).map(classOf).filter((c): c is FlowClass => !!c);
+  const seen = new Set<string>();
+  // one class per entity Data Mart: a later class on the same one is dropped
+  const classes = list(r.classes).map(classOf).filter((c): c is FlowClass => !!c && !seen.has(c.entityMartId) && !!seen.add(c.entityMartId));
   const ids = new Set(classes.map((c) => c.id));
   const links = list(r.links).flatMap((l): FlowLink[] => {
     const x = obj(l); const from = endOf(x?.from); const to = endOf(x?.to);

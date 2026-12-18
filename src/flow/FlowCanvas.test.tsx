@@ -106,6 +106,16 @@ describe('FlowCanvas', () => {
       expect(icon('Orders')).toHaveAttribute('aria-pressed', 'false');
     });
 
+    it('does not open the card, or hide the metric button, when focus lands on the button', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      metricBtn().focus();
+      fireEvent.focus(metricBtn());
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual(['O']);
+      expect(metricBtn().closest('[data-hidden]')).toBeNull();
+    });
+
     it('lets a click on the metric under the shown card pin and unpin it', () => {
       render(view({ prefs: countStep, card: sparkCard }));
       fireEvent.pointerEnter(icon('Orders'));

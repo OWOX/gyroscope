@@ -135,6 +135,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     document.addEventListener('pointerdown', away);
     return () => document.removeEventListener('pointerdown', away);
   }, [kept, menu]);
+  // the step whose metric button has focus: its label stays visible, so the focus ring does too
+  const [metricFocus, setMetricFocus] = useState<string | null>(null);
   const icons = useRef(new Map<string, HTMLButtonElement>());
   const pop = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ id: string; left: number; top: number; flip: boolean } | null>(null);
@@ -276,13 +278,13 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
               <div
                 className="gy-flow-label" data-step={step.title} data-side={facesLeft(i) ? 'left' : 'right'} title={`${step.title}\n${step.metricLabel}`}
                 style={{ maxWidth: labelMax(i), ...(facesLeft(i) ? { right: Math.max(0, (width ?? 0) - iconLeft(i)) + 0.625 * r } : { left: iconLeft(i) + ICON_BOX + 0.625 * r }) }}
-                data-hidden={open ? true : undefined}
+                data-hidden={open && metricFocus !== id ? true : undefined}
                 onPointerEnter={() => enter(id)} onPointerLeave={leave}
               >
                 <span className="gy-card-title" aria-hidden="true">{step.title}</span>
                 <button
                   type="button" className="gy-card-metric gy-flow-metric" aria-label={`${step.title}: ${step.metricLabel}, show card`} aria-pressed={kept === id}
-                  onFocus={() => enter(id, true)} onBlur={leave} onClick={() => toggleKept(id)}
+                  onFocus={() => setMetricFocus(id)} onBlur={() => setMetricFocus((f) => (f === id ? null : f))} onClick={() => toggleKept(id)}
                 >{step.metricLabel}</button>
               </div>
               {open && (

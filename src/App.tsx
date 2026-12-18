@@ -358,7 +358,16 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     setRange(r); setCompare(next); remember(next);
   };
   /** A pick on the ontology view opens the metrics view on the last 28 days. */
-  const pickCard = () => changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare);
+  const focusAfterPick = useRef<string | null>(null);
+  const pickCard = (id: string) => { focusAfterPick.current = id; changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare); };
+  // the picked ontology card is gone once metrics show: focus goes to that class's card, or to the Flow button
+  useEffect(() => {
+    const id = focusAfterPick.current;
+    if (!id || !range) return;
+    const el = document.querySelector<HTMLElement>(`[data-class-id="${id}"]`);
+    if (el) { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); } else document.querySelector<HTMLElement>('button[aria-label="Flow"], .gy-flow-btn')?.focus();
+    focusAfterPick.current = null;
+  }, [range, model]);
   const saveSettingsAndLeave = async (s: ViewSettings, discardSetup = false) => {
     try {
       await saveViewSettings(store, { defaultPreset: s.defaultPreset, comparisonDefault: s.comparisonDefault, weekStart: s.weekStart });

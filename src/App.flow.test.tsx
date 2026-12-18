@@ -163,6 +163,17 @@ describe('Flow on the canvas', () => {
     expect(await loadFlowPrefs(store)).toMatchObject({ selected: [] });
   });
 
+  it('keeps the focus on the class after an Enter pick opens the metrics view', async () => {
+    const { deps } = await setup({ range: false });
+    render(<App ctx={ctx()} deps={deps} />);
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
+    card(SID).focus();
+    fireEvent.keyDown(card(SID), { key: 'Enter' });
+    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(card(SID));
+  });
+
   it('saves the flow switch for the member and restores it on the next open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { deps, store } = await setup();
