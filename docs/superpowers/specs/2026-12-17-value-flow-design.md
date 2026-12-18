@@ -1,6 +1,6 @@
 # Value flow: design
 
-Date: 2026, Dec 17. Status: draft, waiting for approval.
+Date: 2026, Dec 17. Status: approved 2026, Dec 17.
 
 ## Problem
 
@@ -132,13 +132,20 @@ What the draft shows, as the agreed baseline:
 8. Read-only for members: no handles, no add buttons, the panel's fields are text.
 9. Drawing is hand-made SVG, as in the current canvas. No new dependency.
 
+## The Sankey (Flow) follows the value flow (agreed 2026, Dec 17)
+
+1. The Sankey's steps are the Value flow's classes, fixed by the admin. A member can't add, remove or reorder them. Card selection for Flow goes away: a click on a card in the metrics view no longer selects it, and picking a card on the ontology view opens the metrics view without a selection.
+2. Step order: by column, left to right, then by position inside the column, top to bottom. Only classes that are on the model (their entity Data Mart is a class of the derived model) are steps. Builder's call: the step limit rises from 6 to 8, the most classes the main canvas holds (the goal and 7 core).
+3. A member still adjusts each step's metric (from the class's card metrics, as today), its Stack by field, collapsed nodes and filters. These stay saved per member. The saved `selected` list is ignored.
+4. The Flow button is disabled when the project has no saved value flow ("An admin hasn't set up the value flow yet"), when fewer than 2 classes are steps, or when two neighbouring steps don't join, with today's tooltip naming the pair.
+5. The step's metric name above its line is a button. A click opens that class's card, pinned, showing the step's metric with its number and sparkline, exactly as a click on the step icon does today. A second click, Escape or a click outside closes it. Changing the metric stays in the step's menu.
+
 ## Out of scope for this round
 
 1. The executive view of the flow on the main canvas, and the funnel from bot-scanned pages to customers on it.
 2. Live numbers or conversions on the Settings tab.
 3. Lagged conversions (a contact this month, a deal next quarter).
 4. AI recommendations for classes, metrics or links.
-5. Using the flow's links as the default step order of the Sankey (Flow).
 
 ## Approaches considered
 
