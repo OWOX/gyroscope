@@ -73,7 +73,7 @@ export function newClass(flow: FlowSettings, graph: Graph, martId: string, stage
   const node = graph.nodes.find((n) => n.id === martId);
   if (!node) return null;
   const key = node.blendable.mainUniqueCountKeyFields[0] ?? primaryKeyPaths(node.detail.fields)[0];
-  const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key], blendedFields: [] });
+  const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key] });
   const order = Math.max(-1, ...flow.classes.filter((c) => c.stageId === stageId).map((c) => c.order)) + 1;
   const metrics: FlowMetric[] = uc ? [{ id: uc.id, name: uc.alias, fact: { martId, measure: uc.measure, dateField: uc.dateField, kind: 'flow', alias: uc.alias }, plan: null, forecast: null, format: 'number', currency: null, onCard: true }] : [];
   return { id: newId('c_'), name: node.title, entityMartId: martId, stageId, order, metrics };

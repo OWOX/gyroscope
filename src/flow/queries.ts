@@ -69,7 +69,7 @@ export function linkRead(a: FlowStep, b: FlowStep, join: Join, w: DateWindow, ru
     ...sides.flatMap((x) => (x.s.dateField ? dateFilter(x.col(x.s.dateField), w) : [])),
     ...rules.flatMap((r) => {
       const x = sides.find((y) => y.s.classId === r.classId);
-      return x ? [ruleFilter(r, x.joined && r.slice ? r.field : x.col(r.field), x.joined && r.slice)] : [];
+      return x ? [ruleFilter(r, x.col(r.field), x.joined && r.slice)] : [];
     }),
   ];
   return {

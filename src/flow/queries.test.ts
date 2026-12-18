@@ -49,7 +49,7 @@ describe('flow reads', () => {
       filter: [
         { column: 'sessions__date', operator: 'gte', value: '2026-10-01' }, { column: 'sessions__date', operator: 'lt', value: '2026-11-01' },
         ...range,
-        { column: 'source', operator: 'neq', value: 'bing', placement: 'pre-join' },
+        { column: 'sessions__source', operator: 'neq', value: 'bing', placement: 'pre-join' },
       ],
     });
     expect([r.from, r.to, r.sourceStack, r.targetStack]).toEqual(['sessions__unique_count', 'revenue | SUM', 'sessions__source', 'status']);
@@ -96,11 +96,11 @@ describe('flow reads', () => {
       const r = linkRead({ ...contact, stack: { path: 'address.city', label: 'City', boolean: false }, dateField: null }, user, join, w, [], nested)!;
       expect(r.sourceStack).toBe('contact_entity__address_city_a1b2c3');
     });
-    it('a slice rule keeps the joined Data Mart\'s raw field name', () => {
+    it('a slice rule on the joined step uses the blended name and pre-join placement', () => {
       const slice = { classId: 'C', field: 'acquisitionTouchpoint', operator: 'eq' as const, value: 'ads', slice: true };
       const plain = { ...slice, slice: false };
       const f1 = linkRead(contact, user, join, w, [slice], maps)!.options.filter as Record<string, unknown>[];
-      expect(f1).toContainEqual({ column: 'acquisitionTouchpoint', operator: 'eq', value: 'ads', placement: 'pre-join' });
+      expect(f1).toContainEqual({ column: 'contact_entity__acquisitionTouchpoint', operator: 'eq', value: 'ads', placement: 'pre-join' });
       const f2 = linkRead(contact, user, join, w, [plain], maps)!.options.filter as Record<string, unknown>[];
       expect(f2).toContainEqual({ column: 'contact_entity__acquisitionTouchpoint', operator: 'eq', value: 'ads' });
     });
