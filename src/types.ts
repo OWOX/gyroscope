@@ -1,3 +1,4 @@
+import type { FlowSettings } from './value-flow/types';
 export type Day = string; // 'YYYY-MM-DD', UTC
 
 export type Preset =
@@ -169,6 +170,7 @@ export interface ProjectSettingsV5 {
   ratios: RatioSetting[];
   thresholdPct: number;
   dismissed: string[];
+  flow?: FlowSettings | null;
   updatedAt: string | null; updatedBy: string | null;
 }
 /** The member's own: preferences collection, doc `defaults`. null preset: no range, the ontology view. */
