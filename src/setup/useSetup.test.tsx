@@ -10,7 +10,7 @@ const owox = () => fakeOwox({
   projectDescription: 'We sell shoes', contexts: [],
   marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
   details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'refunds', type: 'NUMERIC', isPrimaryKey: false }] } },
-  blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
+  blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] } },
   rows: () => [],
 });
 
@@ -91,7 +91,7 @@ const twoMarts = () => fakeOwox({
     orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }, { name: 'items', type: 'INTEGER', isPrimaryKey: false }] },
     ads: { id: 'ads', title: 'Ads', fields: [{ name: 'ad_id', type: 'STRING', isPrimaryKey: true }, { name: 'created', type: 'DATE', isPrimaryKey: false }, { name: 'cost', type: 'NUMERIC', isPrimaryKey: false }, { name: 'budget_target', type: 'NUMERIC', isPrimaryKey: false }] },
   },
-  blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] }, ads: { availableSources: [], mainUniqueCountKeyFields: ['ad_id'] } },
+  blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, ads: { availableSources: [], mainUniqueCountKeyFields: ['ad_id'], blendedFields: [] } },
   rows: () => [],
 });
 
@@ -311,7 +311,7 @@ test('a re-pick resolves against the row its first pick ran on, so Add switches 
       orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' } }] as never },
       customers: { id: 'customers', title: 'Customers', fields: [{ name: 'customer_id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'DATE', isPrimaryKey: false }, { name: 'ltv', type: 'NUMERIC', isPrimaryKey: false }] },
     },
-    blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'] } },
+    blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'], blendedFields: [] } },
     rows: () => [],
   });
   const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
@@ -354,7 +354,7 @@ const overrideCase = async () => {
       orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'items', type: 'NUMERIC', isPrimaryKey: false }] },
       ads: { id: 'ads', title: 'Ads', fields: [{ name: 'ad_id', type: 'STRING', isPrimaryKey: true }, { name: 'created', type: 'DATE', isPrimaryKey: false }, { name: 'cost', type: 'NUMERIC', isPrimaryKey: false }] },
     },
-    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] }, ads: { availableSources: [], mainUniqueCountKeyFields: ['ad_id'] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, ads: { availableSources: [], mainUniqueCountKeyFields: ['ad_id'], blendedFields: [] } },
     rows: () => [],
   });
   const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: null, kind: 'flow' as const, alias: 'revenue', plan: null };
@@ -441,7 +441,7 @@ const classCase = async (over: Record<string, unknown> = {}) => {
     projectDescription: 'We sell shoes', contexts: [],
     marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
     details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'items', type: 'NUMERIC', isPrimaryKey: false }, { name: 'discount', type: 'NUMERIC', isPrimaryKey: false }] } },
-    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] } },
     rows: () => [],
   });
   const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
@@ -547,7 +547,7 @@ test('a skipped ratio staged to Add saves the ratio and loses its dismissal', as
       orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' } }] as never },
       customers: { id: 'customers', title: 'Customers', fields: [{ name: 'customer_id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'DATE', isPrimaryKey: false }, { name: 'ltv', type: 'NUMERIC', isPrimaryKey: false }] },
     },
-    blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'] } },
+    blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'], blendedFields: [] } },
     rows: () => [],
   });
   const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
@@ -575,7 +575,7 @@ test('Contexts That Move the Needle: a checkbox pick saves the checked ids, all 
     projectDescription: null, contexts: [{ id: 'c:1.a', name: 'Sales' }, { id: 'c-2', name: 'Marketing' }] as never,
     marts: [{ id: 'orders', title: 'Orders', ...mart }],
     details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }] } },
-    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] } },
     rows: () => [],
   });
   const store = memoryCollections();
@@ -613,7 +613,7 @@ describe('refresh', () => {
         orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' } }] as never },
         customers: { id: 'customers', title: 'Customers', fields: [{ name: 'customer_id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'DATE', isPrimaryKey: false }, { name: 'ltv', type: 'NUMERIC', isPrimaryKey: false }] },
       },
-      blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'] } },
+      blendables: { orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'], blendedFields: [] } },
       rows: () => [],
     };
     const source = fakeOwox(data as never);
@@ -731,7 +731,7 @@ describe('value flow', () => {
     projectDescription: 'We sell shoes', contexts: [],
     marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
     details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }, { name: 'refunds', type: 'NUMERIC', isPrimaryKey: false }] } },
-    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] } },
     rows: () => [],
   });
   const rowOf = (r: { current: ReturnType<typeof useSetup> }, id: string) => r.current.props.rows.find((x) => x.id === id)!;

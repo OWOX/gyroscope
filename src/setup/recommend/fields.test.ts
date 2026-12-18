@@ -3,7 +3,7 @@ import { criticalCandidates, dateCandidates, formatFor, kindFor, numericFields, 
 import type { MartNode } from '../../model/graph';
 
 const f = (name: string, type: string, over: object = {}) => ({ name, type, isPrimaryKey: false, ...over });
-const node = (id: string, fields: object[]): MartNode => ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: [] } });
+const node = (id: string, fields: object[]): MartNode => ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] } });
 const orders = node('orders', [f('order_id', 'STRING', { isPrimaryKey: true }), f('created_at', 'TIMESTAMP'), f('order_date', 'DATE'), f('revenue', 'NUMERIC'), f('qty', 'INT64'), f('revenue_plan', 'NUMERIC')]);
 const sessions = node('sessions', [f('date', 'DATE'), f('sessions', 'INT64'), f('bounce_rate', 'FLOAT64')]);
 

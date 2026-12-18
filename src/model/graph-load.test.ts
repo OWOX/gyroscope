@@ -7,7 +7,7 @@ test('a Data Mart whose schema fails is in failed, the rest load, and progress e
   const owox = fakeOwox({
     projectDescription: null, contexts: [], marts: [mart('a'), mart('b')],
     details: { a: { id: 'a', title: 'A', fields: [] } },
-    blendables: { a: { availableSources: [], mainUniqueCountKeyFields: [] }, b: { availableSources: [], mainUniqueCountKeyFields: [] } },
+    blendables: { a: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] }, b: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] } },
   });
   const progress: [number, number][] = [];
   const g = await loadGraph(owox, (d, t) => progress.push([d, t]));

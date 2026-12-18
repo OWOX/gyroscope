@@ -17,7 +17,7 @@ const deps = (): AppDeps => ({
     projectDescription: 'We sell shoes', contexts: [],
     marts: [{ id: GID, title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: 't' }],
     details: { [GID]: { id: GID, title: 'Orders', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'FLOAT', isPrimaryKey: false }] } },
-    blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] } },
+    blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] } },
   }),
   store: slow(memoryCollections()), userId: 'u1', now: () => new Date('2026-11-14T10:00:00Z'),
 });

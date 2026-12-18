@@ -8,7 +8,7 @@ const field = (name: string, type: string, over: object = {}) => ({ name, type, 
 const node = (id: string, fields: object[], sources: { aliasPath: string; dataMartId: string }[] = [], key?: string): MartNode => ({
   id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [],
   detail: { id, title: id, fields: fields as never },
-  blendable: { availableSources: sources.map((s) => ({ ...s, title: s.dataMartId, isAccessibleForReporting: true })), mainUniqueCountKeyFields: key ? [key] : [] },
+  blendable: { availableSources: sources.map((s) => ({ ...s, title: s.dataMartId, isAccessibleForReporting: true })), mainUniqueCountKeyFields: key ? [key] : [], blendedFields: [] },
 });
 const orders = node('orders', [
   field('order_id', 'STRING', { isPrimaryKey: true }), field('date', 'DATE'), field('revenue', 'NUMERIC'), field('user_id', 'STRING'),

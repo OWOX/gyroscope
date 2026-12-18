@@ -26,8 +26,8 @@ const data: FakeOwoxData = {
     ] },
   },
   blendables: {
-    a: { availableSources: [], mainUniqueCountKeyFields: ['id'] },
-    b: { availableSources: [], mainUniqueCountKeyFields: [] },
+    a: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
+    b: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] },
   },
   rows: () => [{ 'revenue | SUM': 5, 'target | SUM': 8, date: '2026-11-05' }],
 };

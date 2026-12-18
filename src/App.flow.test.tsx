@@ -48,17 +48,17 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
       [OID]: { availableSources: [
         { aliasPath: 'sessions', dataMartId: SID, title: 'Sessions', isAccessibleForReporting: true },
         { aliasPath: 'customers', dataMartId: CID, title: 'Customers', isAccessibleForReporting: true },
-      ], mainUniqueCountKeyFields: ['id'] },
-      [SID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] },
-      [CID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] },
+      ], mainUniqueCountKeyFields: ['id'], blendedFields: [{ name: 'sessions__source', aliasPath: 'sessions', originalFieldName: 'source' }, { name: 'sessions__date', aliasPath: 'sessions', originalFieldName: 'date' }] },
+      [SID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
+      [CID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
     },
     rows: (id, options) => {
       reads.push({ id, options });
       const column = (options.column as string[] | undefined) ?? [];
       const unique = (options.uniqueCount as string[] | undefined) ?? [];
-      if (id === OID && (column.some((c) => c.includes('.')) || unique.includes('sessions'))) {
+      if (id === OID && (column.some((c) => c.includes('__')) || unique.includes('sessions'))) {
         if (opts.failLink?.on) throw new Error('boom');
-        return [{ 'sessions.source': 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }];
+        return [{ 'sessions__source': 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }];
       }
       if (id === SID && column.includes('source')) return [{ source: 'google', 'Unique Count': 60 }, { source: 'bing', 'Unique Count': 40 }];
       if (id === OID && column.includes('status')) return [{ status: 'paid', 'revenue | SUM': 90 }];
@@ -132,8 +132,8 @@ describe('Flow on the canvas', () => {
     expect(await screen.findByText('Sessions · Source is google')).toBeInTheDocument();
     const rule = { column: 'source', operator: 'eq', value: 'google' };
     await waitFor(() => expect(reads.some((r) => r.id === SID && filterOf(r).some((f) => f.column === rule.column && f.operator === rule.operator && f.value === rule.value))).toBe(true));
-    const link = reads.find((r) => r.id === OID && filterOf(r).some((f) => f.column === 'sessions.source'));
-    expect(filterOf(link!)).toContainEqual({ column: 'sessions.source', operator: 'eq', value: 'google' });
+    const link = reads.find((r) => r.id === OID && filterOf(r).some((f) => f.column === 'sessions__source'));
+    expect(filterOf(link!)).toContainEqual({ column: 'sessions__source', operator: 'eq', value: 'google' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove Sessions · Source is google' }));
     expect(screen.queryByText('Sessions · Source is google')).toBeNull();
   });

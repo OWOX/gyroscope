@@ -9,7 +9,9 @@ export interface SchemaField {
 export interface MartSummary { id: string; title: string; status: string; description: string | null; icon?: string | null; contexts: { id: string; name: string }[]; modifiedAt: string; availableForReporting?: boolean }
 export interface MartDetail { id: string; title: string; fields: SchemaField[] }
 export interface AvailableSource { aliasPath: string; dataMartId: string; title: string; isAccessibleForReporting: boolean }
-export interface Blendable { availableSources: AvailableSource[]; mainUniqueCountKeyFields: string[] }
+/** A joined field as the data API names it: `name` is the only column name it accepts for it. */
+export interface BlendedField { name: string; aliasPath: string; originalFieldName: string }
+export interface Blendable { availableSources: AvailableSource[]; mainUniqueCountKeyFields: string[]; blendedFields: BlendedField[] }
 export interface ContextInfo { id: string; name: string; description: string | null }
 /** contextsOk is false when /api/contexts was refused, so descriptions are incomplete. */
 export interface Inputs { projectDescription: string | null; contexts: ContextInfo[]; marts: MartSummary[]; contextsOk: boolean }
@@ -65,10 +67,11 @@ export async function fetchMartDetail(owox: OwoxLike, id: string): Promise<MartD
 }
 
 export async function fetchBlendable(owox: OwoxLike, id: string): Promise<Blendable> {
-  const b = await owox.getJson<{ availableSources?: AvailableSource[]; mainUniqueCountKeyFields?: string[] }>(martPath(id, '/blendable-schema'));
+  const b = await owox.getJson<{ availableSources?: AvailableSource[]; mainUniqueCountKeyFields?: string[]; blendedFields?: (BlendedField & { isHidden?: boolean })[] }>(martPath(id, '/blendable-schema'));
   return {
     availableSources: (b.availableSources ?? []).map(({ aliasPath, dataMartId, title, isAccessibleForReporting }) => ({ aliasPath, dataMartId, title, isAccessibleForReporting })),
     mainUniqueCountKeyFields: b.mainUniqueCountKeyFields ?? [],
+    blendedFields: (b.blendedFields ?? []).filter((f) => !f.isHidden).map(({ name, aliasPath, originalFieldName }) => ({ name, aliasPath, originalFieldName })),
   };
 }
 

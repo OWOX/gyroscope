@@ -4,7 +4,7 @@ import type { MartNode } from '../../model/graph';
 import type { Model } from '../../types';
 
 const node = (id: string, fields: object[] = [{ name: `${id}_id`, type: 'STRING', isPrimaryKey: true }], sources: string[] = []): MartNode =>
-  ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: sources.map((s) => ({ aliasPath: s, dataMartId: s, title: s, isAccessibleForReporting: true })), mainUniqueCountKeyFields: [] } });
+  ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: sources.map((s) => ({ aliasPath: s, dataMartId: s, title: s, isAccessibleForReporting: true })), mainUniqueCountKeyFields: [], blendedFields: [] } });
 const ref = (path: string, field: string) => `{{ref path="${path}" field="${field}"}}`;
 
 describe('structure recommenders', () => {

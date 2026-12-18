@@ -73,10 +73,14 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   const stepIds = steps.map((s) => s.classId);
   const activeRules = prefs.rules.filter((r) => stepIds.includes(r.classId));
   const joins: Join[] = steps.slice(1).map((s, i) => joinOf(steps[i]!.martId, s.martId, blendables)!);
-  const built: FlowPlan = {
-    nodes: steps.map((s) => nodeRead(s, range, activeRules)),
-    links: steps.slice(1).map((s, i) => linkRead(steps[i]!, s, joins[i]!, range, activeRules)),
-  };
+  const built: FlowPlan = (() => {
+    const nodes = steps.map((s) => nodeRead(s, range, activeRules));
+    try {
+      return { nodes, links: steps.slice(1).map((s, i) => linkRead(steps[i]!, s, joins[i]!, range, activeRules, blendables)) };
+    } catch (e) {
+      return { nodes, links: [], error: e instanceof Error ? e.message : String(e) };
+    }
+  })();
   // the same reads keep their identity, so useFlowData's fold does not run again on every render
   const planKey = JSON.stringify(built);
   // eslint-disable-next-line react-hooks/exhaustive-deps

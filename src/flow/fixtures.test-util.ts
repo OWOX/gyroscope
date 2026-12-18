@@ -44,7 +44,7 @@ export const details = new Map<string, MartDetail>([
 ]);
 
 export const blendables = new Map<string, Blendable>([
-  ['O', { availableSources: [{ aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'] }],
+  ['O', { availableSources: [{ aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'], blendedFields: ['source', 'date', 'id'].map((n) => ({ name: `sessions__${n}`, aliasPath: 'sessions', originalFieldName: n })) }],
 ]);
 
 /** The same model with four more driver classes: seven in all. */

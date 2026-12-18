@@ -7,7 +7,7 @@ import type { MartNode } from '../model/graph';
 import type { ProjectSettingsV5 } from '../types';
 
 const f = (name: string, type: string, over: object = {}) => ({ name, type, isPrimaryKey: false, ...over });
-const node = (id: string, fields: object[], key?: string): MartNode => ({ id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: key ? [key] : [] } });
+const node = (id: string, fields: object[], key?: string): MartNode => ({ id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: key ? [key] : [], blendedFields: [] } });
 const orders = node('orders', [f('order_id', 'STRING', { isPrimaryKey: true }), f('date', 'DATE'), f('revenue', 'NUMERIC'), f('revenue_plan', 'NUMERIC')], 'order_id');
 const graph = (nodes: MartNode[]): Graph => ({ inputs: { projectDescription: null, contexts: [], contextsOk: true, marts: nodes.map((n) => ({ id: n.id, title: n.title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' })) }, nodes, failed: new Map() });
 const input = (settings: ProjectSettingsV5, nodes = [orders], over: Partial<RowsInput> = {}): RowsInput => {
@@ -73,7 +73,7 @@ test('a dismissed notice is done', () => {
 // a second Data Mart the first one references, so core, class, ratio and check rows have something to show
 const ref = (path: string, field: string) => `{{ref path="${path}" field="${field}"}}`;
 const customers = node('customers', [f('customer_id', 'STRING', { isPrimaryKey: true }), f('created_at', 'DATE'), f('ltv', 'NUMERIC'), f('conv_rate', 'NUMERIC')], 'customer_id');
-const linked = (): MartNode => ({ ...orders, blendable: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, detail: { ...orders.detail, fields: [...orders.detail.fields, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' as const } }] as never } });
+const linked = (): MartNode => ({ ...orders, blendable: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, detail: { ...orders.detail, fields: [...orders.detail.fields, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' as const } }] as never } });
 const filled: ProjectSettingsV5 = { ...EMPTY_SETUP, goal, updatedAt: 't' };
 const rec = (r: { options: { id: string; recommended: boolean }[] }) => r.options.find((o) => o.recommended)!.id;
 const byId = (rows: ReturnType<typeof buildRows>, id: string) => rows.find((r) => r.id === id)!;

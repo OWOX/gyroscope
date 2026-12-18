@@ -29,7 +29,7 @@ const stub = (rows: (id: string, options: Record<string, unknown>) => Row[], rea
 
 const answers = (id: string, options: Record<string, unknown>): Row[] => {
   const unique = (options.uniqueCount as string[] | undefined) ?? [];
-  if (id === 'O' && unique.includes('sessions')) return [{ 'sessions.source': 'google', sessions__unique_count: 50, 'revenue | SUM': 70 }];
+  if (id === 'O' && unique.includes('sessions')) return [{ 'sessions__source': 'google', sessions__unique_count: 50, 'revenue | SUM': 70 }];
   if (id === 'S') return (options.column ? [{ source: 'google', 'Unique Count': 60 }, { source: 'bing', 'Unique Count': 40 }] : [{ 'Unique Count': 100 }]);
   return [{ 'revenue | SUM': 90 }];
 };
@@ -56,6 +56,14 @@ const realCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
 
 describe('FlowCanvas', () => {
   afterEach(() => { vi.useRealTimers(); });
+
+  it('shows the readable error and sends no read when a joined field has no blended name', async () => {
+    const sent = vi.fn(answers);
+    const bare = new Map(blendables).set('O', { ...blendables.get('O')!, blendedFields: [] });
+    render(view({ owox: stub((id, o) => sent(id, o)), blendables: bare }));
+    expect(await screen.findByText(/Couldn't load the flow: Sessions: source isn't available through the join from Orders\. Include it in the join settings in OWOX\./)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
 
   it('shows one icon per step, named by its card, in step order, and no card until one is hovered', async () => {
     render(view());
@@ -260,7 +268,7 @@ describe('FlowCanvas', () => {
         const more = new Map(blendables).set('O', { availableSources: [
           { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
           { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
-        ], mainUniqueCountKeyFields: ['id'] });
+        ], mainUniqueCountKeyFields: ['id'], blendedFields: blendables.get('O')!.blendedFields });
         render(view({ steps, blendables: more }));
         await screen.findByRole('group', { name: 'Flow' });
         const left = (el: HTMLElement) => parseFloat(el.style.left);

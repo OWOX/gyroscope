@@ -83,7 +83,7 @@ describe('flowBlocker', () => {
     expect(flowBlocker({ ...base, flow: flowOf(['O']) })).toBe('The value flow needs 2 or more classes on the canvas');
     expect(flowBlocker({ ...base, flow: flowOf(['O', 'S', 'C', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6']), model: modelWith9 })).toBe('A flow takes up to 8 classes');
     expect(flowBlocker({ ...base, visibleIds: new Set(['O']) })).toBe("You don't have access to Sessions");
-    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
+    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [], blendedFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
     expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
   });
   it('without a flow names the admin', () => {
