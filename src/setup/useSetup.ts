@@ -203,7 +203,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       // the row as it stood when this pick ran: its options are what the pick chose from
       const row = rowsOf(settings, key, derived).find((r) => r.id === pick.rowId);
       const action = actionOf(row, pick.optionId);
-      if (!action || action.kind === 'open') { stale.push(pick); continue; }
+      if (!action || action.kind === 'open' || action.kind === 'tab') { stale.push(pick); continue; }
       valid.push({ pick, kind: action.kind, row: row! });
       if (action.kind === 'set') {
         settings = action.next(settings); derived = deriveModel(settings, l.graph); key = stable(settings);
@@ -329,7 +329,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const row = optionsNow.current[rowId] ?? rowsNow.current.find((r) => r.id === rowId);
       const opt = row?.options.find((o) => o.id === optionId);
       const action = actionOf(row, optionId);
-      if (!action || action.kind === 'open') return;
+      if (!action || action.kind === 'open' || action.kind === 'tab') return;
       // "Keep" is the row's default, not a change
       // an option that changes nothing against the saved settings is not a change either
       // (with a staged flow the row may show the flow's goal, so a pick back to the saved one is a change)
@@ -390,7 +390,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const finalRows = rowsFor(l, settings, deriveModel(settings, l.graph), {}, new Set());
       for (const v of valid.filter((x) => x.kind !== 'set')) {
         const action = actionOf(finalRows.find((r) => r.id === v.pick.rowId), v.pick.optionId);
-        if (!action || action.kind === 'set' || action.kind === 'open') { written.add(v.pick); continue; }
+        if (!action || action.kind === 'set' || action.kind === 'open' || action.kind === 'tab') { written.add(v.pick); continue; }
         const r = await runAction(action, { ...deps, settings });
         if (!r.ok) { ok = false; setMessage('conflict' in r ? 'Setup changed while saving. Reloaded.' : r.snippet ? `${r.error}\n${r.snippet}` : r.error); return; }
         written.add(v.pick);

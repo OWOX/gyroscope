@@ -95,22 +95,6 @@ const twoMarts = () => fakeOwox({
   rows: () => [],
 });
 
-test('rows whose options change after a choice get an AI pick', async () => {
-  const store = memoryCollections();
-  const generateWith = vi.fn(async () => ({ pick: 0 }));
-  const { result } = renderHook(() => useSetup(adminArgs(store, generateWith, { owox: twoMarts() })));
-  await act(() => result.current.reload());
-  await waitFor(() => expect(result.current.props.rows.every((r) => !r.aiPending)).toBe(true));
-  const metric = result.current.props.rows.find((r) => r.id === 'goal.metric')!;
-  await act(async () => result.current.props.onPick('goal.metric', metric.options.find((o) => o.recommended)!.id));
-  const shown = () => result.current.props.rows.find((r) => /^class:.*\.shown$/.test(r.id) && r.options.some((o) => o.id.startsWith('shown:') && o.id !== 'shown:none'));
-  await waitFor(() => expect(shown()).toBeDefined());
-  const before = Object.keys(await items(store)).filter((k) => k.startsWith('metric:'));
-  await act(async () => result.current.props.onPick(shown()!.id, shown()!.options.find((o) => o.id !== 'shown:none')!.id));
-  // the metric plan rows appear with the shown numbers and are asked, though the facts hash did not change
-  await waitFor(async () => expect(Object.keys(await items(store)).filter((k) => k.startsWith('metric:')).length).toBeGreaterThan(before.length));
-});
-
 test('a cached doc missing one row is asked for that row only', async () => {
   const store = memoryCollections();
   const generateWith = vi.fn(async () => ({ pick: 0 }));
@@ -343,27 +327,6 @@ test('a re-pick resolves against the row its first pick ran on, so Add switches 
   expect(result.current.props.dirty).toBe(1);
 });
 
-test('a pick that went stale is pruned for good: it does not come back with its row', async () => {
-  const store = memoryCollections();
-  const { result } = renderHook(() => useSetup(adminArgs(store, vi.fn() as never, { generateWith: null, owox: twoMarts() })));
-  await act(() => result.current.reload());
-  await act(async () => result.current.props.onPick('goal.metric', 'field:orders:revenue'));
-  const shownRow = () => result.current.props.rows.find((r) => /^class:orders\.shown$/.test(r.id))!;
-  const fields = shownRow().options.filter((o) => /^shown:[^,]+$/.test(o.id) && o.id !== 'shown:none').map((o) => o.id);
-  expect(fields.length).toBeGreaterThan(0);
-  await act(async () => result.current.props.onPick('class:orders.shown', fields[0]!));
-  const format = () => result.current.props.rows.find((r) => /^metric:.*\.format$/.test(r.id));
-  expect(format()).toBeDefined();
-  await act(async () => result.current.props.onPick(format()!.id, format()!.options[0]!.id));
-  expect(Object.keys(result.current.props.picked).some((k) => k.endsWith('.format'))).toBe(true);
-  await act(async () => result.current.props.onPick('class:orders.shown', 'shown:none'));
-  await waitFor(() => expect(Object.keys(result.current.props.picked).some((k) => k.endsWith('.format'))).toBe(false));
-  await act(async () => result.current.props.onPick('class:orders.shown', fields[0]!));
-  expect(format()).toBeDefined();
-  expect(Object.keys(result.current.props.picked).some((k) => k.endsWith('.format'))).toBe(false);
-  expect(result.current.props.dirty).toBe(2);
-});
-
 test('a partial failure keeps the append staged and drops the written settings pick', async () => {
   const store = memoryCollections();
   const source = owox();
@@ -488,28 +451,6 @@ const classCase = async (over: Record<string, unknown> = {}) => {
   return { store, result };
 };
 
-test('a key metric a later goal pick takes off the class is dropped and named, not saved broken', async () => {
-  const { store, result } = await classCase();
-  await act(async () => result.current.props.onPick('class:orders.key', 'metric:orders:revenue:SUM'));
-  await act(async () => result.current.props.onPick('goal.metric', 'field:orders:items'));
-  await waitFor(() => expect(result.current.props.picked).toEqual({ 'goal.metric': 'field:orders:items' }));
-  expect(result.current.props.dirty).toBe(1);
-  expect(result.current.props.notice).toBe('A later choice replaced your choice for Orders Headline Number.');
-  await act(async () => result.current.props.onSave());
-  await waitFor(() => expect(result.current.props.dirty).toBe(0));
-  expect((await loadSetup(store)).settings.classes.orders?.keyMetricId ?? null).toBeNull();
-});
-
-test('a key metric a later shown pick takes off the class is dropped and named', async () => {
-  const items = { martId: 'orders', measure: { field: 'items', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'items' };
-  const { result } = await classCase({ classes: { orders: { keyMetricId: null, shown: [items] } } });
-  await act(async () => result.current.props.onPick('class:orders.key', 'metric:orders:items:SUM'));
-  await act(async () => result.current.props.onPick('class:orders.shown', 'shown:discount'));
-  await waitFor(() => expect(result.current.props.picked).toEqual({ 'class:orders.shown': 'shown:discount' }));
-  expect(result.current.props.dirty).toBe(1);
-  expect(result.current.props.notice).toBe('A later choice replaced your choice for Orders Headline Number.');
-});
-
 test('picking the goal field already in the draft keeps its aggregation', async () => {
   const { result } = renderHook(() => useSetup(adminArgs(memoryCollections(), vi.fn() as never, { generateWith: null })));
   await act(() => result.current.reload());
@@ -627,39 +568,6 @@ test('a skipped ratio staged to Add saves the ratio and loses its dismissal', as
   expect(s.ratios.map((r) => r.id)).toEqual([id]);
 });
 
-test('the numbers on the card: a checkbox set stages one pick, Save writes it, restoring the saved set removes it', async () => {
-  const items = { martId: 'orders', measure: { field: 'items', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'items' };
-  const { store, result } = await classCase({ classes: { orders: { keyMetricId: null, shown: [items] } } });
-  const row = () => result.current.props.rows.find((r) => r.id === 'class:orders.shown')!;
-  expect(row().multi!.checked).toEqual(['items']);
-  await act(async () => result.current.props.onPick('class:orders.shown', `set:${JSON.stringify(['items', 'discount'])}`));
-  expect(result.current.props.picked).toEqual({ 'class:orders.shown': `set:${JSON.stringify(['items', 'discount'])}` });
-  expect(row().multi!.checked).toEqual(['items', 'discount']);
-  expect(result.current.props.dirty).toBe(1);
-  // a second change replaces the first pick, not adds one
-  await act(async () => result.current.props.onPick('class:orders.shown', `set:${JSON.stringify(['discount'])}`));
-  expect(result.current.props.dirty).toBe(1);
-  await act(async () => result.current.props.onPick('class:orders.shown', `set:${JSON.stringify(['items'])}`));
-  expect(result.current.props.picked).toEqual({});
-  expect(result.current.props.dirty).toBe(0);
-  await act(async () => result.current.props.onPick('class:orders.shown', `set:${JSON.stringify(['discount', 'items'])}`));
-  await act(async () => result.current.props.onSave());
-  await waitFor(() => expect(result.current.props.dirty).toBe(0));
-  expect((await loadSetup(store)).settings.classes.orders!.shown.map((c) => c.measure.field)).toEqual(['discount', 'items']);
-});
-
-test('unchecking every number writes an empty list and ends a dismissal', async () => {
-  const items = { martId: 'orders', measure: { field: 'items', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'items' };
-  const { store, result } = await classCase({ classes: { orders: { keyMetricId: null, shown: [items] } }, dismissed: ['class:orders.shown'] });
-  await act(async () => result.current.props.onPick('class:orders.shown', 'set:[]'));
-  expect(result.current.props.dirty).toBe(1);
-  await act(async () => result.current.props.onSave());
-  await waitFor(() => expect(result.current.props.dirty).toBe(0));
-  const s = (await loadSetup(store)).settings;
-  expect(s.classes.orders!.shown).toEqual([]);
-  expect(s.dismissed).not.toContain('class:orders.shown');
-});
-
 test('Contexts That Move the Needle: a checkbox pick saves the checked ids, all checked saves null, and hidden contexts lose their rows', async () => {
   const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
   const mart = { status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' };
@@ -688,49 +596,6 @@ test('Contexts That Move the Needle: a checkbox pick saves the checked ids, all 
   await act(async () => result.current.props.onSave());
   await waitFor(() => expect(result.current.props.dirty).toBe(0));
   expect((await loadSetup(store)).settings.needleContexts).toBeNull();
-});
-
-test('a refresh re-reads descriptions: the core recommendation follows, a staged pick stays, and no setting is written', async () => {
-  const inner = memoryCollections();
-  const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
-  const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
-  await saveSetup(inner, EMPTY_SETUP, { ...EMPTY_SETUP, goal }, 'Ann', new Date());
-  const puts: string[] = [];
-  const store = { collections: <T,>(name: string) => { const c = inner.collections<T>(name); return { get: c.get, put: (id: string, doc: T, o?: { parentId?: string }) => { puts.push(`${name}/${id}`); return c.put(id, doc, o); } }; } };
-  const ref = (path: string, field: string) => `{{ref path="${path}" field="${field}"}}`;
-  const mart = (id: string, title: string) => ({ id, title, status: 'PUBLISHED' as const, description: null, contexts: [], modifiedAt: '' });
-  const source = fakeOwox({
-    projectDescription: 'We sell shoes', contexts: [],
-    marts: [mart('orders', 'Orders'), mart('customers', 'Customers'), mart('stores', 'Stores')],
-    details: {
-      orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' } }] as never },
-      customers: { id: 'customers', title: 'Customers', fields: [{ name: 'customer_id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'DATE', isPrimaryKey: false }, { name: 'ltv', type: 'NUMERIC', isPrimaryKey: false }] },
-      stores: { id: 'stores', title: 'Stores', fields: [{ name: 'store_id', type: 'STRING', isPrimaryKey: true }, { name: 'opened', type: 'DATE', isPrimaryKey: false }] },
-    },
-    blendables: {
-      orders: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }, { aliasPath: 'stores', dataMartId: 'stores', title: 'Stores', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] },
-      customers: { availableSources: [], mainUniqueCountKeyFields: ['customer_id'] }, stores: { availableSources: [], mainUniqueCountKeyFields: ['store_id'] },
-    },
-    rows: () => [],
-  });
-  let description = 'Core: [Stores](/ui/p1/data-marts/stores/data-setup)';
-  source.project.getSettings = async () => ({ description });
-  const { result } = renderHook(() => useSetup(adminArgs(store as never, vi.fn() as never, { generateWith: null, owox: source })));
-  await act(() => result.current.reload());
-  const recs = () => result.current.props.rows.find((r) => r.id === 'core.classes')!.multi!.items.filter((i) => i.recommended).map((i) => i.path);
-  expect(recs()).toEqual(['stores']);
-  const pair = result.current.props.rows.find((r) => r.block === 'ratios')!;
-  await act(async () => result.current.props.onPick(pair.id, 'ratio:add'));
-  const before = result.current.settings;
-  puts.length = 0;
-  description = 'Core: [Customers](/ui/p1/data-marts/customers/data-setup)';
-  await act(async () => result.current.props.onRefresh());
-  await waitFor(() => expect(result.current.props.loading).toBe(false));
-  expect(recs()).toEqual(['customers']);
-  expect(result.current.props.picked[pair.id]).toBe('ratio:add');
-  expect(result.current.props.dirty).toBe(1);
-  expect(result.current.settings).toEqual(before);
-  expect(puts).toEqual([]);
 });
 
 describe('refresh', () => {
@@ -935,4 +800,14 @@ describe('value flow', () => {
     expect(result.current.props.dirty).toBe(0);
     expect(result.current.valueFlow!.draft.flow.stages[0]!.name).not.toBe('Spend');
   });
+});
+
+test('the Open Value flow option switches a tab and is never staged', async () => {
+  const { result } = renderHook(() => useSetup({ owox: owox(), store: memoryCollections(), generateWith: null, isAdmin: true, by: 'Ann', projectId: 'p1', now: () => new Date(), open: vi.fn(), onModel: vi.fn() }));
+  await act(() => result.current.reload());
+  const summary = result.current.props.rows.find((r) => r.id === 'valueflow.summary')!;
+  expect(summary.options[0]!.action).toEqual({ kind: 'tab', tab: 'value-flow' });
+  await act(async () => result.current.props.onPick('valueflow.summary', 'valueflow.open'));
+  expect(result.current.props.picked).toEqual({});
+  expect(result.current.props.dirty).toBe(0);
 });

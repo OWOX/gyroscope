@@ -30,6 +30,8 @@ export interface SetupTabProps {
   /** Re-reads the descriptions and Data Marts and recomputes the suggestions. Writes no settings and leaves unsaved choices alone, except dropping ones that no longer apply. */
   onRefresh: () => void;
   onOpen?: (path: string) => void;
+  /** Switches Settings to another tab: the Classes and metrics row's "Open Value flow". */
+  onTab?: (tab: 'value-flow') => void;
   /** Where the progress bar goes (a slot in the page's sticky top). `undefined` keeps it inline; `null` means the slot isn't there, so no bar. */
   progressSlot?: HTMLElement | null;
 }
@@ -66,7 +68,7 @@ function Block({ info, rows, folded, attention, busy, spinning, onRefresh, child
   );
 }
 
-export function SetupTab({ rows, loading, readOnly, message, picked, onPick, saving, savedOpen, optionRows, notice, saveCount, martIcons, onRetry, onRefresh, onOpen, progressSlot }: SetupTabProps) {
+export function SetupTab({ rows, loading, readOnly, message, picked, onPick, saving, savedOpen, optionRows, notice, saveCount, martIcons, onRetry, onRefresh, onOpen, onTab, progressSlot }: SetupTabProps) {
   // a staged append or team write is done as far as the bar goes: it changes no setting, so the rows can't show it
   const eff = rows.map((r) => {
     const k = r.options.find((o) => o.id === picked[r.id])?.action.kind;
@@ -89,7 +91,7 @@ export function SetupTab({ rows, loading, readOnly, message, picked, onPick, sav
   }, [target]);
   const renderRow = (r: Row, inCell = false) => (
     <SetupRow key={r.id} row={r} readOnly={readOnly} picked={picked[r.id]} unset={savedOpen.has(r.id)} optionRow={optionRows?.[r.id]} saving={saving} saveCount={saveCount} martIcons={martIcons} inCell={inCell}
-      onPick={(o) => onPick(r.id, o)} onRetry={onRetry} onOpen={onOpen} />
+      onPick={(o) => onPick(r.id, o)} onRetry={onRetry} onOpen={onOpen} onTab={onTab} />
   );
   const counts = progress(eff);
   // a save error and the notice travel with the bar: with Save in the sticky header, a message has to stay in view too. The bar is the header's bottom edge.

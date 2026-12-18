@@ -84,6 +84,7 @@ export async function runAction(a: Action, { owox, store, settings, by, now, ope
         }
         return { ok: true, settings };
       case 'open': open(a.path); return { ok: true, settings };
+      case 'tab': return { ok: true, settings };
     }
   } catch (e) {
     if (e instanceof SettingsConflict) return { ok: false, conflict: e };

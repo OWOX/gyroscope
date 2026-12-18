@@ -10,7 +10,9 @@ export type Action =
   | { kind: 'set'; next: (s: ProjectSettingsV5) => ProjectSettingsV5 }
   | { kind: 'append'; scope: Scope; text: string }
   | { kind: 'teams'; teams: { name: string; martIds: string[] }[] }
-  | { kind: 'open'; path: string };
+  | { kind: 'open'; path: string }
+  /** Switches Settings to another tab; it writes nothing and is never staged. */
+  | { kind: 'tab'; tab: 'value-flow' };
 /** `keep` marks an option that leaves the saved value as it is, so a finished row has nothing to accept. */
 export interface Option { id: string; label: string; recommended: boolean; action: Action; keep?: boolean;
   /** Choosing this option dismisses the row, so the row needs no "Not needed" radio of its own. */

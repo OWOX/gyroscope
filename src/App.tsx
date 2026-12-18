@@ -23,6 +23,7 @@ import { createMarkdownHtml } from './lib/markdown';
 import { LoadingBar } from './ui/LoadingBar';
 import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
+import { ClassPanel } from './value-flow/ClassPanel';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
 import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
 import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
@@ -58,7 +59,7 @@ export function depsFrom(ctx: PluginContext): AppDeps {
   };
 }
 
-const ROUTES: Record<SettingsTab, string> = { general: '/settings', setup: '/settings/setup', schedules: '/settings/schedules' };
+const ROUTES: Record<SettingsTab, string> = { general: '/settings', setup: '/settings/setup', 'value-flow': '/settings/value-flow', schedules: '/settings/schedules' };
 /** The settings tab a route opens; anything else opens the canvas. */
 const tabOf = (route: string | undefined): { tab: SettingsTab } | null => {
   const path = route?.replace(/\/+$/, '');
@@ -187,7 +188,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   }, [setup.props.dirty, leaving]);
   // the host warns on its own exits (sidebar, Back, closing the tab) once it offers setUnsaved
   const changes = setup.props.dirty;
-  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup.` : null;
+  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Value flow.` : null;
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (unsavedNote === told.current) return;
@@ -406,6 +407,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           tab={view.tab}
           onTabChange={(t) => setRoute(ROUTES[t])}
           setup={setup.props}
+          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} /> }}
           schedules={{ schedules: ctx.schedules, model, settings }}
           onBack={() => guard(leaveSettings)}
           error={settingsError}
