@@ -868,6 +868,63 @@ describe('value flow', () => {
     expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
   });
 
+  const withRefunds = (r: { current: ReturnType<typeof useSetup> }) => {
+    const d = r.current.valueFlow!.draft;
+    const cls = d.flow.classes.find((c) => c.entityMartId === 'orders')!;
+    const refunds = { ...cls.metrics[0]!, id: 'orders:refunds:SUM', name: 'Refunds', fact: { ...cls.metrics[0]!.fact, measure: { field: 'refunds', fn: 'SUM' as const }, alias: 'Refunds' } };
+    return { ...d, flow: { ...d.flow, classes: d.flow.classes.map((c) => (c === cls ? { ...c, metrics: [...c.metrics, refunds] } : c)) } };
+  };
+
+  test('a star edit then a goal pick: the goal pick wins', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
+    expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
+    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:revenue'));
+    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
+  });
+
+  test('a goal pick then a star edit: the star wins, Save writes it, and the retarget alone is no extra change', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:refunds'));
+    // the pick (1) retargets the staged flow only; the flow itself is unchanged
+    expect(result.current.props.dirty).toBe(1);
+    await act(async () => result.current.valueFlow!.edit({ ...result.current.valueFlow!.draft, target: 'orders:revenue:SUM' }));
+    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect((await loadSetup(store)).settings.goal?.measure.field).toBe('revenue');
+  });
+
+  test("Setup's goal row shows a star staged on Value flow", async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    const before = JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'));
+    await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
+    expect(JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'))).not.toBe(before);
+    expect(JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'))).toMatch(/[Rr]efunds/);
+  });
+
+  test('a flow-only edit makes dirty above 0, the count the leave guard reads', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    expect(result.current.props.picked).toEqual({});
+    expect(result.current.props.dirty).toBeGreaterThan(0);
+  });
+
   test("a member's edit is ignored", async () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store, { isAdmin: false });

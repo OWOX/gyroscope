@@ -233,28 +233,28 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     return replay(loaded, picks);
   }, [loaded, picks]);
 
-  /** The settings with the staged flow applied; a goal changed by a pick wins over the flow's own target. */
-  const withFlow = (l: Loaded, settings: ProjectSettingsV5, fd: FlowDraft | null): ProjectSettingsV5 => {
-    if (!fd) return settings;
-    const moved = stable(settings.goal) !== stable(l.settings.goal);
-    return applyFlow(settings, { flow: fd.flow, target: moved ? targetOf(fd.flow, settings.goal) : fd.target });
-  };
-  const flow = useMemo(() => {
+  /** The settings with the staged flow applied. The last edit decides the goal: a ★ edit sets the target; a goal pick retargets the staged flow when it is made. */
+  const withFlow = (settings: ProjectSettingsV5, fd: FlowDraft | null): ProjectSettingsV5 => (fd ? applyFlow(settings, fd) : settings);
+  // what Setup's rows and the model show: the replayed picks with the staged flow applied
+  const eff = useMemo(() => {
     if (!loaded || !draft) return null;
-    const saved = loaded.settings.flow ?? null;
-    const applied = withFlow(loaded, draft.settings, flowDraft);
-    const proposal = saved || flowDraft ? null : proposeFlow(draft.settings, loaded.graph);
-    const shown: FlowDraft = flowDraft ? { flow: flowDraft.flow, target: stable(draft.settings.goal) !== stable(loaded.settings.goal) ? targetOf(flowDraft.flow, draft.settings.goal) : flowDraft.target }
-      : saved ? { flow: saved, target: targetOf(saved, draft.settings.goal) }
-      : { flow: proposal!.flow, target: targetOf(proposal!.flow, draft.settings.goal) };
-    const derived = flowDraft ? deriveModel(applied, loaded.graph) : draft.derived;
-    const changes = flowChanges(saved, flowDraft, saved ? targetOf(saved, loaded.settings.goal) : undefined);
-    return { shown, saved, applied, skipped: proposal?.skipped ?? [], model: derived.ok ? derived.model : null, warnings: flowWarnings(shown.flow, loaded.graph, applied.goal), changes };
+    if (!flowDraft) return { settings: draft.settings, derived: draft.derived };
+    const settings = applyFlow(draft.settings, flowDraft);
+    return { settings, derived: deriveModel(settings, loaded.graph) };
   }, [loaded, draft, flowDraft]);
+  const flow = useMemo(() => {
+    if (!loaded || !draft || !eff) return null;
+    const saved = loaded.settings.flow ?? null;
+    const proposal = saved || flowDraft ? null : proposeFlow(draft.settings, loaded.graph);
+    const shown: FlowDraft = flowDraft ?? (saved ? { flow: saved, target: targetOf(saved, draft.settings.goal) } : { flow: proposal!.flow, target: targetOf(proposal!.flow, draft.settings.goal) });
+    // a retarget caused by a goal pick is not a flow change: the target is compared against the saved flow's target for the picked goal
+    const changes = flowChanges(saved, flowDraft, saved ? targetOf(saved, draft.settings.goal) : undefined);
+    return { shown, saved, applied: eff.settings, skipped: proposal?.skipped ?? [], model: eff.derived.ok ? eff.derived.model : null, warnings: flowWarnings(shown.flow, loaded.graph, eff.settings.goal), changes };
+  }, [loaded, draft, flowDraft, eff]);
   shownFlow.current = flow?.shown ?? null;
 
   const { rows, savedOpen, optionRows } = useMemo(() => {
-    if (!loaded || !draft) return { rows: [] as Row[], savedOpen: new Set<string>(), optionRows: {} as Record<string, Row> };
+    if (!loaded || !draft || !eff) return { rows: [] as Row[], savedOpen: new Set<string>(), optionRows: {} as Record<string, Row> };
     const build = (settings: ProjectSettingsV5, derived: Derived) => {
       // a stored pick counts only while it is one of the row's current options
       const ai: Record<string, string> = {};
@@ -264,8 +264,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       }
       return rowsFor(loaded, settings, derived, ai, pending);
     };
-    const live = build(draft.settings, draft.derived);
-    const saved = picks.length ? build(loaded.settings, loaded.derived) : live;
+    const live = build(eff.settings, eff.derived);
+    const saved = picks.length || flowDraft ? build(loaded.settings, loaded.derived) : live;
     // a picked row the draft no longer builds (a skipped ratio pair) stays, as done, until Save
     const rows = [...live];
     const have = new Set(rows.map((r) => r.id));
@@ -290,7 +290,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       // a picked row offers the options its pick chose from, so its radios hold still while later picks change the draft
       optionRows: Object.fromEntries([...ranOn].map(([id, r]) => [id, { ...withAi(r), aiPending: live.find((x) => x.id === id)?.aiPending ?? false }])),
     };
-  }, [loaded, draft, picks, cached, pending, args.projectId, args.generateWith]);
+  }, [loaded, draft, eff, flowDraft, picks, cached, pending, args.projectId, args.generateWith]);
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   // every row title seen, to name a pick whose row a later pick removed
@@ -332,7 +332,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       if (!action || action.kind === 'open') return;
       // "Keep" is the row's default, not a change
       // an option that changes nothing against the saved settings is not a change either
-      const noop = action.kind === 'set' && stable(action.next(l.settings)) === stable(l.settings);
+      // (with a staged flow the row may show the flow's goal, so a pick back to the saved one is a change)
+      const noop = !flowDraftNow.current && action.kind === 'set' && stable(action.next(l.settings)) === stable(l.settings);
       if (!opt?.keep && !noop) {
         const i = cur.findIndex((p) => p.rowId === rowId);
         // a re-pick keeps the row's place in the order
@@ -341,6 +342,9 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     }
     setNotice(null);
     pickedNow.current = true;
+    // the last edit wins: a pick that changes the goal retargets the staged flow now; a later ★ edit sets the target again
+    const fd = flowDraftNow.current;
+    if (fd && (rowId === 'goal.metric' || stable(replay(l, cur).settings.goal) !== stable(replay(l, next).settings.goal))) setFlowDraft({ ...fd, target: targetOf(fd.flow, replay(l, next).settings.goal) });
     setPicks(next);
   }, []);
 
@@ -352,9 +356,9 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     const replayed = replay(l, staged);
     const { valid } = replayed;
     const fd = flowDraftNow.current;
-    const next = withFlow(l, replayed.settings, fd);
+    const next = withFlow(replayed.settings, fd);
     const saved = l.settings.flow ?? null;
-    const flowN = flowChanges(saved, fd, saved ? targetOf(saved, l.settings.goal) : undefined);
+    const flowN = flowChanges(saved, fd, saved ? targetOf(saved, replayed.settings.goal) : undefined);
     // a stale pick has nothing to write; it goes with the rest
     const written = new Set<Pick>(staged.filter((p) => !valid.some((v) => v.pick === p)));
     if (valid.length === 0 && flowN === 0) { setPicks(picksNow.current.filter((p) => !written.has(p))); if (fd) setFlowDraft(null); return; }
