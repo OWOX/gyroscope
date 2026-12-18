@@ -268,7 +268,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const flowIds = useMemo(() => (model ? stepOrder(model, savedFlow) : []), [model, savedFlow]);
   const flowPending = !detailsNow || !blendablesNow;
   const blocker = model
-    ? flowBlocker({ range: !!range, flow: savedFlow, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
+    ? setup.settings === null ? 'Loading the value flow…' : flowBlocker({ range: !!range, flow: savedFlow, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
     : null;
   // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
   // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.

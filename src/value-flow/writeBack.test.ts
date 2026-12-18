@@ -4,7 +4,7 @@ import { EMPTY_SETUP } from '../store/settings';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ProjectSettingsV5 } from '../types';
 import { proposeFlow } from './propose';
-import { applyFlow, flowChanges, targetOf } from './writeBack';
+import { applyFlow, flowChanges, syncGoal, targetOf } from './writeBack';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const ref = (name: string, path: string, f: string) => fxField(name, 'STRING', { calculated: { formula: `{{ref path="${path}" field="${f}"}}` } });
@@ -87,6 +87,60 @@ test('a class with 4 shown metrics survives an unedited save unchanged', () => {
   const four = { ...s, classes: { ...s.classes, users: { keyMetricId: null, shown: extra } } };
   const { flow } = proposeFlow(four, graph);
   expect(applyFlow(four, { flow, target: targetOf(flow, four.goal) }).classes.users!.shown).toEqual(extra);
+});
+
+test('a joined copy of a metric never overwrites or deletes the entity class plan and format', () => {
+  const { flow } = proposeFlow(s, graph);
+  const usersClass = flow.classes.find((c) => c.entityMartId === 'users')!;
+  const ltvMetric = usersClass.metrics.find((m) => m.id === 'users:ltv:SUM')!;
+  // Leads (later in the flow) reads the same fact through a join, with no plan and the default format
+  const joined = { ...ltvMetric, plan: null, format: 'number' as const, currency: null };
+  const edited = { ...flow, classes: flow.classes.map((c) => (c.entityMartId === 'leads' ? { ...c, metrics: [...c.metrics, joined] } : c)) };
+  const next = applyFlow(s, { flow: edited, target: targetOf(edited, s.goal) });
+  expect(next.plans['users:ltv:SUM']).toEqual(pl(ltv));
+  expect(next.formats['users:ltv:SUM']).toEqual({ format: 'currency', currency: 'USD' });
+});
+
+test('a class holding the target only through a join is not dropped from coreClasses', () => {
+  const { flow } = proposeFlow(s, graph);
+  const profit = flow.classes[0]!;
+  const noTarget = { ...flow, classes: flow.classes.map((c) => (c === profit ? { ...c, metrics: [] } : c)) };
+  const usersC = flow.classes.find((c) => c.entityMartId === 'users')!;
+  const withJoined = { ...noTarget, classes: noTarget.classes.map((c) => (c === usersC ? { ...c, metrics: [...c.metrics, profit.metrics[0]!] } : c)) };
+  const next = applyFlow(s, { flow: withJoined, target: 'orders:revenue:SUM' });
+  expect(next.coreClasses).toContain('users');
+  expect(next.goal).toEqual(s.goal);
+});
+
+describe('syncGoal', () => {
+  const { flow } = proposeFlow(s, graph);
+  const d = { flow, target: 'orders:revenue:SUM' as string | null };
+  const goalOf = (over: object) => ({ ...goal, ...over });
+  test('copies the goal date, plan and name into the matching metric and targets it', () => {
+    const plan = { ...goal.plan, shape: 'cumulative' as const };
+    const out = syncGoal({ ...d, target: null }, goalOf({ dateField: 'other', alias: 'Net', plan }));
+    const m = out.flow.classes.find((c) => c.entityMartId === 'orders')!.metrics[0]!;
+    expect(out.target).toBe('orders:revenue:SUM');
+    expect(m).toMatchObject({ name: 'Net', plan });
+    expect(m.fact.dateField).toBe('other');
+    expect(applyFlow(s, out).goal).toEqual(goalOf({ dateField: 'other', alias: 'Net', plan }));
+  });
+  test('an aggregation change renames the target metric id in links and target', () => {
+    const o = flow.classes.find((c) => c.entityMartId === 'orders')!;
+    const u = flow.classes.find((c) => c.entityMartId === 'users')!;
+    const link = { id: 'l1', from: { classId: u.id, metricId: 'users:ltv:SUM' }, to: { classId: o.id, metricId: 'orders:revenue:SUM' }, name: 'x' };
+    const out = syncGoal({ flow: { ...flow, links: [link] }, target: 'orders:revenue:SUM' }, goalOf({ measure: { field: 'revenue', fn: 'AVG' as const } }));
+    expect(out.target).toBe('orders:revenue:AVG');
+    expect(out.flow.classes.find((c) => c.entityMartId === 'orders')!.metrics[0]!.id).toBe('orders:revenue:AVG');
+    expect(out.flow.links[0]!.to.metricId).toBe('orders:revenue:AVG');
+    expect(out.flow.links[0]!.from.metricId).toBe('users:ltv:SUM');
+  });
+  test('no match clears the target and applyFlow keeps the picked goal', () => {
+    const picked = goalOf({ measure: { field: 'nothing', fn: 'SUM' as const } });
+    const out = syncGoal(d, picked);
+    expect(out.target).toBeNull();
+    expect(applyFlow({ ...s, goal: picked }, out).goal).toEqual(picked);
+  });
 });
 
 describe('flowChanges', () => {

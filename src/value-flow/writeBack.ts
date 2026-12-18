@@ -1,6 +1,7 @@
+import { metricId } from '../model/derive';
 import type { ProjectSettingsV5 } from '../types';
 import { CORE_MAX, stepClassIds, targetRef } from './rules';
-import type { FlowSettings } from './types';
+import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 
 export interface FlowDraft { flow: FlowSettings; target: string | null }
@@ -8,11 +9,37 @@ export interface FlowDraft { flow: FlowSettings; target: string | null }
 /** The flow metric whose fact is the goal (same Data Mart and measure), or null. */
 export const targetOf = (flow: FlowSettings, goal: ProjectSettingsV5['goal']): string | null => targetRef(flow, goal)?.id ?? null;
 
+/**
+ * The draft with the flow's goal metric brought in line with the goal Setup picked: one plan, never two.
+ * A metric on its entity class with the goal's Data Mart and measure becomes the target and takes the goal's date field, plan and name.
+ * Failing that, the target metric on the same Data Mart and field with another aggregation is updated and gets its new id everywhere.
+ * With no match the target is cleared, and `applyFlow` keeps the picked goal.
+ */
+export function syncGoal(d: FlowDraft, goal: ProjectSettingsV5['goal']): FlowDraft {
+  if (!goal) return d;
+  const id = metricId(goal.martId, goal.measure);
+  const own = (c: FlowClass) => c.entityMartId === goal.martId;
+  const take = (m: FlowMetric, newId: string): FlowMetric => ({ ...m, id: newId, name: goal.alias, plan: goal.plan, fact: { ...m.fact, measure: goal.measure, dateField: goal.dateField, kind: goal.kind, alias: goal.alias } });
+  const holder = d.flow.classes.find((c) => own(c) && c.metrics.some((m) => m.id === id));
+  if (holder) {
+    const classes = d.flow.classes.map((c) => (c === holder ? { ...c, metrics: c.metrics.map((m) => (m.id === id ? take(m, id) : m)) } : c));
+    return { flow: { ...d.flow, classes }, target: id };
+  }
+  const was = d.target ? d.flow.classes.find((c) => own(c) && c.metrics.some((m) => m.id === d.target && m.fact.martId === goal.martId && m.fact.measure.field === goal.measure.field)) : undefined;
+  if (!was) return { ...d, target: null };
+  const old = d.target!;
+  const swap = (r: { classId: string; metricId: string }) => (r.classId === was.id && r.metricId === old ? { ...r, metricId: id } : r);
+  const classes = d.flow.classes.map((c) => (c === was ? { ...c, metrics: c.metrics.map((m) => (m.id === old ? take(m, id) : m)) } : c));
+  const links = d.flow.links.map((l) => ({ ...l, from: swap(l.from), to: swap(l.to) }));
+  return { flow: { ...d.flow, classes, links }, target: id };
+}
+
 /** The settings with the flow saved and the legacy keys the main canvas reads brought in line; see the spec's "Write-back to the legacy keys". */
 export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5 {
   const { flow } = d;
   const holders = d.target ? flow.classes.filter((c) => c.metrics.some((m) => m.id === d.target)) : [];
-  const targetClass = holders.find((c) => c.entityMartId === c.metrics.find((m) => m.id === d.target)!.fact.martId) ?? holders[0];
+  // a class reading the target through a join is not the target class
+  const targetClass = holders.find((c) => c.entityMartId === c.metrics.find((m) => m.id === d.target)!.fact.martId) ?? null;
   const classes = { ...s.classes };
   const plans = { ...s.plans };
   const formats = { ...s.formats };
@@ -27,7 +54,9 @@ export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5
       keyMetricId: keep ? existing : onCard[0]?.id ?? null,
       shown: onCard.filter((m) => m.fact.martId === cls.entityMartId).map((m) => m.fact),
     };
+    // a metric read through a join never writes: its copy on the entity class owns the plan and format
     for (const m of cls.metrics) {
+      if (m.fact.martId !== cls.entityMartId) continue;
       if (m.plan) plans[m.id] = m.plan; else delete plans[m.id];
       formats[m.id] = { format: m.format, currency: m.currency };
     }

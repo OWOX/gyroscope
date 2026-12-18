@@ -18,7 +18,7 @@ import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowSettings } from '../value-flow/types';
-import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
+import { applyFlow, flowChanges, syncGoal, targetOf, type FlowDraft } from '../value-flow/writeBack';
 
 export interface UseSetupArgs {
   owox: OwoxLike; store: CollectionsLike; generateWith: GenerateWith | null; isAdmin: boolean; by: string; projectId: string;
@@ -242,10 +242,20 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     const settings = applyFlow(draft.settings, flowDraft);
     return { settings, derived: deriveModel(settings, loaded.graph) };
   }, [loaded, draft, flowDraft]);
+  // ids stay put until a reload or a goal pick: an open class panel keeps its class
+  const proposalKey = draft ? stable(draft.settings.goal) : '';
+  const proposals = useRef<{ loaded: Loaded; key: string; value: ReturnType<typeof proposeFlow> } | null>(null);
+  const proposalFor = (settings: ProjectSettingsV5) => {
+    const p = proposals.current;
+    if (p && p.loaded === loaded && p.key === proposalKey) return p.value;
+    const value = proposeFlow(settings, loaded!.graph);
+    proposals.current = { loaded: loaded!, key: proposalKey, value };
+    return value;
+  };
   const flow = useMemo(() => {
     if (!loaded || !draft || !eff) return null;
     const saved = loaded.settings.flow ?? null;
-    const proposal = saved || flowDraft ? null : proposeFlow(draft.settings, loaded.graph);
+    const proposal = saved || flowDraft ? null : proposalFor(draft.settings);
     const shown: FlowDraft = flowDraft ?? (saved ? { flow: saved, target: targetOf(saved, draft.settings.goal) } : { flow: proposal!.flow, target: targetOf(proposal!.flow, draft.settings.goal) });
     // a retarget caused by a goal pick is not a flow change: the target is compared against the saved flow's target for the picked goal
     const changes = flowChanges(saved, flowDraft, saved ? targetOf(saved, draft.settings.goal) : undefined);
@@ -344,7 +354,18 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     pickedNow.current = true;
     // the last edit wins: a pick that changes the goal retargets the staged flow now; a later ★ edit sets the target again
     const fd = flowDraftNow.current;
-    if (fd && (rowId === 'goal.metric' || stable(replay(l, cur).settings.goal) !== stable(replay(l, next).settings.goal))) setFlowDraft({ ...fd, target: targetOf(fd.flow, replay(l, next).settings.goal) });
+    const before = replay(l, cur).settings.goal;
+    const after = replay(l, next).settings.goal;
+    if (rowId === 'goal.metric') {
+      if (fd) setFlowDraft({ ...fd, target: targetOf(fd.flow, after) });
+    } else if (stable(before) !== stable(after)) {
+      // a plan, date or aggregation pick reaches the flow's goal metric too: applyFlow writes the goal back from it
+      const base = fd ?? (l.settings.flow ? { flow: l.settings.flow, target: targetOf(l.settings.flow, before) } : null);
+      if (base) {
+        const synced = syncGoal(base, after);
+        if (fd || stable(synced) !== stable(base)) setFlowDraft(synced);
+      }
+    }
     setPicks(next);
   }, []);
 
