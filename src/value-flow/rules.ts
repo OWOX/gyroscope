@@ -67,6 +67,7 @@ export function flowWarnings(flow: FlowSettings, graph: Graph, goal: ProjectSett
   if (flow.stages.length > 0 && !flow.classes.some((c) => c.stageId === flow.stages[0]!.id)) out.push({ classId: null, text: "The flow doesn't start with cost" });
   for (const cls of flow.classes) {
     if (!flow.stages.some((s) => s.id === cls.stageId)) out.push({ classId: cls.id, text: `${cls.name} is in no column` });
+    if (graph.failed.has(cls.entityMartId)) { out.push({ classId: cls.id, text: `Couldn't read ${graph.inputs.marts.find((m) => m.id === cls.entityMartId)?.title ?? cls.entityMartId}` }); continue; }
     const reach = new Set(factMarts(cls.entityMartId, graph));
     for (const m of cls.metrics) {
       if (!reach.has(m.fact.martId)) { out.push({ classId: cls.id, metricId: m.id, text: `${m.name} reads from a Data Mart that isn't joined to ${cls.name}'s` }); continue; }

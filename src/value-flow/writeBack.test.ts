@@ -49,7 +49,7 @@ test("applyFlow drops a removed class's mart from coreClasses and keeps unrelate
   const first = applyFlow(s, (() => { const { flow } = proposeFlow(s, graph); return { flow, target: targetOf(flow, s.goal) }; })());
   const flow = { ...first.flow!, classes: first.flow!.classes.filter((c) => c.entityMartId !== 'leads') };
   const next = applyFlow({ ...first, classes: { ...first.classes, other: { keyMetricId: null, shown: [] } }, coreClasses: [...first.coreClasses, 'stray'] }, { flow, target: targetOf(flow, first.goal) });
-  expect(next.coreClasses).toEqual(['users', 'accounts', 'stray']);
+  expect(next.coreClasses).toEqual(['users', 'accounts']);
   expect(next.classes.leads).toEqual(first.classes.leads);
   expect(next.classes.other).toEqual({ keyMetricId: null, shown: [] });
 });
@@ -64,4 +64,27 @@ test('applyFlow sets goal from target, plan included; a joined-mart metric never
   const joined = { ...flow, classes: flow.classes.map((c) => (c.entityMartId === 'users' ? { ...c, metrics: [...c.metrics, { ...profit.metrics[0]!, id: 'x', fact: ch('leads', 'score', 'created', 'S') }] } : c)) };
   expect(applyFlow(s, { flow: joined, target: 'x' }).goal).toEqual(s.goal);
   expect(applyFlow(s, { flow, target: null }).goal).toEqual(s.goal);
+});
+
+test('a class the admin deletes from the proposal before the first save leaves coreClasses', () => {
+  const { flow } = proposeFlow(s, graph);
+  const trimmed = { ...flow, classes: flow.classes.filter((c) => c.entityMartId !== 'leads') };
+  expect(applyFlow(s, { flow: trimmed, target: targetOf(trimmed, s.goal) }).coreClasses).toEqual(['users', 'accounts']);
+});
+
+test('a core mart whose read failed survives an unedited first save', () => {
+  const g = { ...graph, nodes: graph.nodes.filter((n) => n.id !== 'leads'), failed: new Map([['leads', 'boom']]) };
+  const { flow, skipped } = proposeFlow(s, g);
+  expect(skipped).toEqual([]);
+  expect(flow.classes.find((c) => c.entityMartId === 'leads')?.metrics.map((m) => m.id)).toEqual(['leads:score:SUM']);
+  const next = applyFlow(s, { flow, target: targetOf(flow, s.goal) });
+  expect(next.coreClasses).toEqual(['users', 'leads', 'accounts']);
+  expect(next.classes.leads).toEqual(s.classes.leads);
+});
+
+test('a class with 4 shown metrics survives an unedited save unchanged', () => {
+  const extra = [ltv, age, ch('users', 'a3', 'signup', 'A3'), ch('users', 'a4', 'signup', 'A4')];
+  const four = { ...s, classes: { ...s.classes, users: { keyMetricId: null, shown: extra } } };
+  const { flow } = proposeFlow(four, graph);
+  expect(applyFlow(four, { flow, target: targetOf(flow, four.goal) }).classes.users!.shown).toEqual(extra);
 });

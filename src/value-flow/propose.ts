@@ -17,14 +17,16 @@ export function proposeFlow(s: ProjectSettingsV5, graph: Graph): { flow: FlowSet
   };
   const classFor = (martId: string, stageId: string, order: number, lead: FlowMetric | null): FlowClass | null => {
     const node = nodes.get(martId);
-    if (!node) return null;
-    if (!singleKey(node.detail)) { if (!skipped.includes(node.title)) skipped.push(node.title); return null; }
+    // a Data Mart whose read failed can't be checked: it stays a class so an unedited save keeps it
+    if (!node && !graph.failed.has(martId)) return null;
+    const name = node?.title ?? graph.inputs.marts.find((m) => m.id === martId)?.title ?? martId;
+    if (node && !singleKey(node.detail)) { if (!skipped.includes(node.title)) skipped.push(node.title); return null; }
     const metrics = lead ? [lead] : [];
     for (const fact of s.classes[martId]?.shown ?? []) {
       if (fact.martId !== martId || metrics.some((m) => m.id === metricId(fact.martId, fact.measure))) continue;
       metrics.push(metricOf(fact, s.plans[metricId(fact.martId, fact.measure)] ?? null));
     }
-    return { id: newId('cl_'), name: node.title, entityMartId: martId, stageId, order, metrics };
+    return { id: newId('cl_'), name, entityMartId: martId, stageId, order, metrics };
   };
   const classes: FlowClass[] = [];
   const g = s.goal;

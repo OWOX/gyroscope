@@ -60,3 +60,8 @@ test('flowWarnings names a missing fact field, a target outside the last stage, 
   expect(flowWarnings(many, graph, null).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows the first 7 classes; not shown: K7, K8');
   expect(flowWarnings(flow([cls('q', 'users', 'gone', 0)]), graph, null).map((x) => x.text)).toContain('Q is in no column');
 });
+
+test('flowWarnings reports a class whose Data Mart could not be read', () => {
+  const g = { ...graph, failed: new Map([['users', 'boom']]) };
+  expect(flowWarnings(flow([cls('a', 'users', 's1', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
+});

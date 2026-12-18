@@ -1,6 +1,6 @@
 import type { ProjectSettingsV5 } from '../types';
 import { CORE_MAX, stepClassIds, targetRef } from './rules';
-import { ON_CARD_MAX, type FlowSettings } from './types';
+import type { FlowSettings } from './types';
 
 export interface FlowDraft { flow: FlowSettings; target: string | null }
 
@@ -24,18 +24,16 @@ export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5
     const keep = existing === null || (cls.metrics.some((m) => m.id === existing) || !previous.includes(existing));
     classes[cls.entityMartId] = {
       keyMetricId: keep ? existing : onCard[0]?.id ?? null,
-      shown: onCard.filter((m) => m.fact.martId === cls.entityMartId).slice(0, ON_CARD_MAX).map((m) => m.fact),
+      shown: onCard.filter((m) => m.fact.martId === cls.entityMartId).map((m) => m.fact),
     };
     for (const m of cls.metrics) {
       if (m.plan) plans[m.id] = m.plan; else delete plans[m.id];
       formats[m.id] = { format: m.format, currency: m.currency };
     }
   }
-  const inFlow = new Set(flow.classes.map((c) => c.entityMartId));
-  const removed = new Set((s.flow?.classes ?? []).map((c) => c.entityMartId).filter((id) => !inFlow.has(id)));
   const byId = new Map(flow.classes.map((c) => [c.id, c]));
-  const fromFlow = stepClassIds(flow).filter((id) => id !== targetClass?.id).map((id) => byId.get(id)!.entityMartId).slice(0, CORE_MAX);
-  const coreClasses = [...fromFlow, ...s.coreClasses.filter((id) => !inFlow.has(id) && !removed.has(id))];
+  // the flow is the source of truth: a saved core id that is not a flow class is dropped
+  const coreClasses = stepClassIds(flow).filter((id) => id !== targetClass?.id).map((id) => byId.get(id)!.entityMartId).slice(0, CORE_MAX);
   let goal = s.goal;
   const tm = targetClass?.metrics.find((m) => m.id === d.target);
   if (targetClass && tm && tm.fact.martId === targetClass.entityMartId && tm.fact.dateField) goal = { ...tm.fact, alias: tm.name, plan: tm.plan };
