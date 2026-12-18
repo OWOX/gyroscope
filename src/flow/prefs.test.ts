@@ -1,4 +1,4 @@
-import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed, toggleSelected } from './prefs';
+import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed } from './prefs';
 import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 import { memoryCollections } from '../store/collections';
 import { EMPTY_FLOW } from './types';
@@ -75,9 +75,7 @@ describe('cleanFlowPrefs', () => {
 });
 
 describe('edits', () => {
-  it('toggles the selection, and turns the flow on or off', () => {
-    expect(toggleSelected(EMPTY_FLOW, 'O').selected).toEqual(['O']);
-    expect(toggleSelected(toggleSelected(EMPTY_FLOW, 'O'), 'O').selected).toEqual([]);
+  it('turns the flow on or off', () => {
     expect(setOn(EMPTY_FLOW, true).on).toBe(true);
   });
   it('keeps one of Include and Exclude for the same value', () => {

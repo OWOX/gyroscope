@@ -7,7 +7,7 @@ import { describeError } from '../lib/errors';
 import type { CollectionsLike } from '../store/collections';
 import { loadSetup, loadSuggestions, saveSuggestion } from '../store/settings';
 import type { OwoxLike } from '../owox/sources';
-import type { ProjectSettingsV5 } from '../types';
+import type { Model, ProjectSettingsV5 } from '../types';
 import type { SetupTabProps } from '../ui/SetupTab';
 import { runAction } from './actions';
 import { AI_ROWS, aiPick, factsHash, type GenerateWith } from './ai';
@@ -15,10 +15,38 @@ import { buildRows } from './rows';
 import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
+import { proposeFlow } from '../value-flow/propose';
+import { flowWarnings, type FlowWarning } from '../value-flow/rules';
+import type { FlowMetric, FlowSettings } from '../value-flow/types';
+import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
 
 export interface UseSetupArgs {
   owox: OwoxLike; store: CollectionsLike; generateWith: GenerateWith | null; isAdmin: boolean; by: string; projectId: string;
   now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
+}
+
+/** What the Value flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
+export interface ValueFlowState {
+  /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
+  draft: FlowDraft;
+  saved: FlowSettings | null;
+  graph: Graph;
+  /** Derived from the settings with the draft flow applied; null while that is blocked. */
+  model: Model | null;
+  skipped: string[];
+  warnings: FlowWarning[];
+  readOnly: boolean;
+  /** The ★ metric: the one whose fact is Setup's goal, in the draft flow. Null when the flow has none. */
+  target: string | null;
+  /** The effective goal (Setup's, picks applied): the ★ metric's fact, date field, plan and name are read from it, never from the flow. */
+  goal: ProjectSettingsV5['goal'];
+  /** Admin only; ignored while saving. */
+  edit: (next: FlowDraft) => void;
+  /** Stages a goal pick for the metric, as a click on its ★; admin only, ignored while saving. */
+  setTarget: (metricId: string) => void;
+  /** The tab calls this on mount: an admin with no saved flow stages the proposal. Members: nothing. */
+  open: () => void;
+  notice: string | null;
 }
 
 /** A staged choice: the option picked on a row. What it does is looked up in the draft rows each time. */
@@ -28,7 +56,7 @@ interface Valid { pick: Pick; kind: Action['kind']; row: Row }
 
 interface Replayed { settings: ProjectSettingsV5; derived: Derived; valid: Valid[]; overridden: string[]; stale: Pick[] }
 
-interface Loaded { settings: ProjectSettingsV5; graph: Graph; legacyCore: string[]; derived: Derived; hash: string }
+interface Loaded { settings: ProjectSettingsV5; graph: Graph; derived: Derived; hash: string }
 
 /** A short fingerprint of a row's option ids: a stored pick is dropped when the options change. */
 const fingerprint = (row: Row): string => hashString(row.options.map((o) => o.id).sort().join('|')).slice(0, 8);
@@ -45,7 +73,22 @@ const stable = (v: unknown): string => JSON.stringify(v, (k, x) => (k === 'updat
 /** The ids a multi-pick option id carries: `set:` and a JSON array, so no id needs escaping. */
 const parsePick = (optionId: string): string[] => { try { const v: unknown = JSON.parse(optionId.slice(4)); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
 
-const actionOf = (row: Row | undefined, optionId: string): Action | undefined => {
+/** The metric of a flow class defined by its own Data Mart, with a date field: the only kind a goal can be. */
+type FindMetric = (id: string) => FlowMetric | undefined;
+const goalMetricIn = (flow: () => FlowSettings | null | undefined): FindMetric => (id) => {
+  for (const c of flow()?.classes ?? []) {
+    const m = c.metrics.find((x) => x.id === id);
+    if (m && m.fact.martId === c.entityMartId && m.fact.dateField) return m;
+  }
+  return undefined;
+};
+
+const actionOf = (row: Row | undefined, optionId: string, find: FindMetric): Action | undefined => {
+  // a ★ click on the Value flow tab: the goal becomes that metric, with its own plan
+  if (optionId.startsWith('flow:')) {
+    const m = row && find(optionId.slice(5));
+    return m ? { kind: 'set', next: (s) => undismiss({ ...s, goal: { ...m.fact, alias: m.name, plan: m.plan } }, row.id) } : undefined;
+  }
   if (optionId === 'dismiss') return row?.dismissable ? { kind: 'set', next: (s) => dismiss(s, row.id) } : undefined;
   if (optionId === 'undismiss') return row?.dismissed ? { kind: 'set', next: (s) => undismiss(s, row.id) } : undefined;
   if (optionId.startsWith('set:')) {
@@ -58,7 +101,7 @@ const actionOf = (row: Row | undefined, optionId: string): Action | undefined =>
 };
 
 /** Loads the settings and every schema, derives the canvas model, runs cached AI picks for admins and stages choices in a draft that one Save writes. */
-export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: ProjectSettingsV5 | null; reload: (refresh?: boolean) => Promise<void> } {
+export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: ProjectSettingsV5 | null; reload: (refresh?: boolean) => Promise<void>; valueFlow: ValueFlowState | null } {
   const latest = useRef(args);
   latest.current = args;
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -81,6 +124,19 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const [picks, setPicksState] = useState<Pick[]>([]);
   const picksNow = useRef<Pick[]>([]);
   const setPicks = (p: Pick[]) => { picksNow.current = p; setPicksState(p); };
+  // the staged flow edit; null until the admin edits or opens the tab on a project with no flow
+  const [flowDraft, setFlowDraftState] = useState<FlowDraft | null>(null);
+  const flowDraftNow = useRef<FlowDraft | null>(null);
+  const setFlowDraft = (d: FlowDraft | null) => { flowDraftNow.current = d; setFlowDraftState(d); };
+  const shownFlow = useRef<FlowDraft | null>(null);
+  // the flow a ★ pick looks its metric up in: the staged one, else the saved one, else the proposal for the loaded settings
+  const fallback = useRef<{ loaded: Loaded; flow: FlowSettings } | null>(null);
+  const rawFlow = (l: Loaded): FlowSettings => {
+    const own = flowDraftNow.current?.flow ?? l.settings.flow;
+    if (own) return own;
+    if (fallback.current?.loaded !== l) fallback.current = { loaded: l, flow: proposeFlow(l.settings, l.graph).flow };
+    return fallback.current.flow;
+  };
   // a newer reload makes an older AI run stop merging and saving
   const runId = useRef(0);
   const inflight = useRef<Set<string>>(new Set());
@@ -88,7 +144,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
 
   const hold = (l: Loaded) => { loadedNow.current = l; setLoaded(l); };
   const rowsFor = (l: Loaded, settings: ProjectSettingsV5, derived: Derived, ai: Record<string, string>, aiPending: ReadonlySet<string>) =>
-    buildRows({ settings, graph: l.graph, model: derived.ok ? derived.model : null, legacyCore: l.legacyCore, projectId: latest.current.projectId, hasAi: !!latest.current.generateWith, ai, aiPending });
+    buildRows({ settings, graph: l.graph, model: derived.ok ? derived.model : null, projectId: latest.current.projectId, hasAi: !!latest.current.generateWith, ai, aiPending });
 
   /** Asks the AI for every AI row that is open in the draft and has no stored pick for its current options. Admins only; never awaited by a reload. */
   const runAi = useCallback(async (l: Loaded, settings: ProjectSettingsV5 = l.settings) => {
@@ -132,13 +188,13 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     setNotice(null);
     setLoading(true);
     try {
-      const [{ settings, legacyCore }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      const [{ settings }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
       const hash = factsHash(graph);
       cachedNow.current = sug?.inputHash === hash ? sug.items : {};
       const derived = deriveModel(settings, graph);
-      const l: Loaded = { settings, graph, legacyCore, derived, hash };
+      const l: Loaded = { settings, graph, derived, hash };
       setCached(cachedNow.current);
       setPending(new Set());
       if (refresh) { setMessage(null); refreshed.current = true; }
@@ -159,6 +215,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
    * makes to other rows don't count. `seen` caches rows per settings across the recursion.
    */
   const replay = (l: Loaded, staged: Pick[], seen = new Map<string, Row[]>()): Replayed => {
+    const find = goalMetricIn(() => rawFlow(l));
+    const act = (row: Row | undefined, id: string) => actionOf(row, id, find);
     const rowsOf = (s: ProjectSettingsV5, key = stable(s), d?: Derived): Row[] => {
       let r = seen.get(key);
       if (!r) { r = rowsFor(l, s, d ?? deriveModel(s, l.graph), {}, new Set()); seen.set(key, r); }
@@ -175,8 +233,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     for (const pick of staged) {
       // the row as it stood when this pick ran: its options are what the pick chose from
       const row = rowsOf(settings, key, derived).find((r) => r.id === pick.rowId);
-      const action = actionOf(row, pick.optionId);
-      if (!action || action.kind === 'open') { stale.push(pick); continue; }
+      const action = act(row, pick.optionId);
+      if (!action || action.kind === 'open' || action.kind === 'tab') { stale.push(pick); continue; }
       valid.push({ pick, kind: action.kind, row: row! });
       if (action.kind === 'set') {
         settings = action.next(settings); derived = deriveModel(settings, l.graph); key = stable(settings);
@@ -187,7 +245,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     const final = rowsOf(settings, done, derived);
     const answer = (rows: Row[], id: string) => { const r = rows.find((x) => x.id === id); return r ? `${r.state}|${r.current}` : ''; };
     const undone = valid.filter((v) => {
-      const a = actionOf(v.row, v.pick.optionId);
+      const a = act(v.row, v.pick.optionId);
       if (a?.kind !== 'set') return false;
       if (sound.get(v.pick) && bad(final.find((r) => r.id === v.pick.rowId))) return true;
       const after = a.next(settings);
@@ -204,10 +262,44 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     if (!loaded) return null;
     if (picks.length === 0) return { settings: loaded.settings, derived: loaded.derived, valid: [], overridden: [], stale: [] } as Replayed;
     return replay(loaded, picks);
-  }, [loaded, picks]);
+  }, [loaded, picks, flowDraft]);
+
+  /** The settings with the staged flow, else the saved one, applied; Setup's goal stays the only source of the target. */
+  const withFlow = (settings: ProjectSettingsV5, fd: FlowDraft | null): ProjectSettingsV5 => {
+    const d = fd ?? (settings.flow ? { flow: settings.flow } : null);
+    return d ? applyFlow(settings, d) : settings;
+  };
+  // what Setup's rows and the model show: the replayed picks with the flow applied
+  const eff = useMemo(() => {
+    if (!loaded || !draft) return null;
+    const settings = withFlow(draft.settings, flowDraft);
+    if (settings === draft.settings) return { settings, derived: draft.derived };
+    return { settings, derived: deriveModel(settings, loaded.graph) };
+  }, [loaded, draft, flowDraft]);
+  // ids stay put until a reload or a goal pick: an open class panel keeps its class
+  const proposalKey = draft ? stable(draft.settings.goal) : '';
+  const proposals = useRef<{ loaded: Loaded; key: string; value: ReturnType<typeof proposeFlow> } | null>(null);
+  const proposalFor = (settings: ProjectSettingsV5) => {
+    const p = proposals.current;
+    if (p && p.loaded === loaded && p.key === proposalKey) return p.value;
+    const value = proposeFlow(settings, loaded!.graph);
+    proposals.current = { loaded: loaded!, key: proposalKey, value };
+    return value;
+  };
+  const flow = useMemo(() => {
+    if (!loaded || !draft || !eff) return null;
+    const saved = loaded.settings.flow ?? null;
+    const proposal = saved || flowDraft ? null : proposalFor(draft.settings);
+    const raw = flowDraft?.flow ?? saved ?? proposal!.flow;
+    // the target metric shows the goal's date field and plan; its name stays the flow's own
+    const shown: FlowDraft = { flow: raw };
+    const changes = flowChanges(saved, flowDraft);
+    return { shown, target: targetOf(raw, eff.settings.goal), saved, applied: eff.settings, skipped: proposal?.skipped ?? [], model: eff.derived.ok ? eff.derived.model : null, warnings: flowWarnings(shown.flow, loaded.graph, eff.settings.goal), changes };
+  }, [loaded, draft, flowDraft, eff]);
+  shownFlow.current = flow?.shown ?? null;
 
   const { rows, savedOpen, optionRows } = useMemo(() => {
-    if (!loaded || !draft) return { rows: [] as Row[], savedOpen: new Set<string>(), optionRows: {} as Record<string, Row> };
+    if (!loaded || !draft || !eff) return { rows: [] as Row[], savedOpen: new Set<string>(), optionRows: {} as Record<string, Row> };
     const build = (settings: ProjectSettingsV5, derived: Derived) => {
       // a stored pick counts only while it is one of the row's current options
       const ai: Record<string, string> = {};
@@ -217,8 +309,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       }
       return rowsFor(loaded, settings, derived, ai, pending);
     };
-    const live = build(draft.settings, draft.derived);
-    const saved = picks.length ? build(loaded.settings, loaded.derived) : live;
+    const live = build(eff.settings, eff.derived);
+    const saved = picks.length || flowDraft ? build(loaded.settings, loaded.derived) : live;
     // a picked row the draft no longer builds (a skipped ratio pair) stays, as done, until Save
     const rows = [...live];
     const have = new Set(rows.map((r) => r.id));
@@ -243,7 +335,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       // a picked row offers the options its pick chose from, so its radios hold still while later picks change the draft
       optionRows: Object.fromEntries([...ranOn].map(([id, r]) => [id, { ...withAi(r), aiPending: live.find((x) => x.id === id)?.aiPending ?? false }])),
     };
-  }, [loaded, draft, picks, cached, pending, args.projectId, args.generateWith]);
+  }, [loaded, draft, eff, flowDraft, picks, cached, pending, args.projectId, args.generateWith]);
   const rowsNow = useRef(rows);
   rowsNow.current = rows;
   // every row title seen, to name a pick whose row a later pick removed
@@ -281,11 +373,12 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       // the same row the radios were drawn from: where an earlier pick of this row ran, else the draft
       const row = optionsNow.current[rowId] ?? rowsNow.current.find((r) => r.id === rowId);
       const opt = row?.options.find((o) => o.id === optionId);
-      const action = actionOf(row, optionId);
-      if (!action || action.kind === 'open') return;
+      const action = actionOf(row, optionId, goalMetricIn(() => rawFlow(l)));
+      if (!action || action.kind === 'open' || action.kind === 'tab') return;
       // "Keep" is the row's default, not a change
       // an option that changes nothing against the saved settings is not a change either
-      const noop = action.kind === 'set' && stable(action.next(l.settings)) === stable(l.settings);
+      // (with a staged flow the row may show the flow's goal, so a pick back to the saved one is a change)
+      const noop = !flowDraftNow.current && action.kind === 'set' && stable(action.next(l.settings)) === stable(l.settings);
       if (!opt?.keep && !noop) {
         const i = cur.findIndex((p) => p.rowId === rowId);
         // a re-pick keeps the row's place in the order
@@ -300,12 +393,18 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const onSave = useCallback(async () => {
     const l = loadedNow.current;
     const { owox, store, by, now, open, isAdmin } = latest.current;
-    if (!l || !isAdmin || picksNow.current.length === 0 || savingNow.current) return;
+    if (!l || !isAdmin || (picksNow.current.length === 0 && !flowDraftNow.current) || savingNow.current) return;
     const staged = picksNow.current;
-    const { settings: next, valid } = replay(l, staged);
+    const replayed = replay(l, staged);
+    const { valid } = replayed;
+    const fd = flowDraftNow.current;
+    const next = withFlow(replayed.settings, fd);
+    const saved = l.settings.flow ?? null;
+    const flowN = flowChanges(saved, fd);
     // a stale pick has nothing to write; it goes with the rest
     const written = new Set<Pick>(staged.filter((p) => !valid.some((v) => v.pick === p)));
-    if (valid.length === 0) { setPicks(picksNow.current.filter((p) => !written.has(p))); return; }
+    if (valid.length === 0 && flowN === 0) { setPicks(picksNow.current.filter((p) => !written.has(p))); if (fd) setFlowDraft(null); return; }
+    let flowWritten = false;
     savingNow.current = true;
     setSaving(true);
     setMessage(null);
@@ -316,7 +415,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     try {
       let settings = l.settings;
       const sets = valid.filter((v) => v.kind === 'set');
-      if (sets.length) {
+      if (sets.length || flowN > 0) {
         const r = await runAction({ kind: 'set', next: () => next }, { ...deps, settings });
         if (!r.ok) {
           ok = false;
@@ -326,13 +425,14 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
         }
         settings = r.settings;
         for (const v of sets) written.add(v.pick);
+        flowWritten = true;
         hold({ ...l, settings, derived: deriveModel(settings, l.graph) });
       }
       // appends and team writes take their text from the final draft rows, not from when they were picked
       const finalRows = rowsFor(l, settings, deriveModel(settings, l.graph), {}, new Set());
       for (const v of valid.filter((x) => x.kind !== 'set')) {
-        const action = actionOf(finalRows.find((r) => r.id === v.pick.rowId), v.pick.optionId);
-        if (!action || action.kind === 'set' || action.kind === 'open') { written.add(v.pick); continue; }
+        const action = actionOf(finalRows.find((r) => r.id === v.pick.rowId), v.pick.optionId, () => undefined);
+        if (!action || action.kind === 'set' || action.kind === 'open' || action.kind === 'tab') { written.add(v.pick); continue; }
         const r = await runAction(action, { ...deps, settings });
         if (!r.ok) { ok = false; setMessage('conflict' in r ? 'Setup changed while saving. Reloaded.' : r.snippet ? `${r.error}\n${r.snippet}` : r.error); return; }
         written.add(v.pick);
@@ -341,6 +441,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     } finally {
       // what reached OWOX is not replayed: a retry would write an appended line twice
       setPicks(picksNow.current.filter((p) => !written.has(p)));
+      if (flowWritten) setFlowDraft(null);
       if (!ok) await reload().catch(() => undefined);
       else setSaveCount((c) => c + 1);
       savingNow.current = false;
@@ -350,12 +451,20 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
 
   const props: SetupTabProps = {
     rows, loading, readOnly: !args.isAdmin, message, picked: Object.fromEntries((draft?.valid ?? []).map((v) => [v.pick.rowId, v.pick.optionId])),
-    onPick, dirty: draft?.valid.length ?? 0, saving, onSave: () => void onSave(), onDiscard: () => { if (!savingNow.current) { pickedNow.current = false; setPicks([]); setNotice(null); } }, notice,
+    onPick, dirty: (draft?.valid.length ?? 0) + (flow?.changes ?? 0), saving, onSave: () => void onSave(), onDiscard: () => { if (!savingNow.current) { pickedNow.current = false; setPicks([]); setFlowDraft(null); setNotice(null); } }, notice,
     savedOpen, optionRows, saveCount,
     martIcons: Object.fromEntries((loaded?.graph.inputs.marts ?? []).map((m) => [m.id, m.icon ?? null])),
     onRetry: () => void reload().catch(() => undefined),
     onRefresh: () => void reload(true).catch(() => undefined),
     onOpen: args.open && ((path) => latest.current.open?.(path)),
   };
-  return { props, settings: loaded?.settings ?? null, reload };
+  const valueFlow: ValueFlowState | null = loaded && flow ? {
+    draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
+    target: flow.target, goal: flow.applied.goal,
+    setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
+    edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
+    open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
+    notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the value flow yet." : null,
+  } : null;
+  return { props, settings: loaded?.settings ?? null, reload, valueFlow };
 }

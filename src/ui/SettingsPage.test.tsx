@@ -15,10 +15,11 @@ test('saves the chosen week start', () => {
   expect(onSave).toHaveBeenCalledWith({ ...DEFAULT_SETTINGS, weekStart: 'sunday' });
 });
 
-test('the tabs are General, Setup and Schedules, a tablist that arrow keys move through', () => {
+test('SettingsPage shows Value flow between Setup and Schedules with Save and Discard', () => {
   const onTabChange = vi.fn();
-  render(<SettingsPage settings={DEFAULT_SETTINGS} onSave={() => {}} onBack={() => {}} onTabChange={onTabChange} />);
-  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['General', 'Setup', 'Schedules']);
+  const onSave = vi.fn(); const onDiscard = vi.fn();
+  render(<SettingsPage settings={DEFAULT_SETTINGS} onSave={() => {}} onBack={() => {}} onTabChange={onTabChange} setup={{ ...setupProps, dirty: 2, onSave, onDiscard }} />);
+  expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['General', 'Setup', 'Value flow', 'Schedules']);
   const general = screen.getByRole('tab', { name: 'General' });
   const setup = screen.getByRole('tab', { name: 'Setup' });
   expect(general).toHaveAttribute('aria-selected', 'true');
@@ -29,14 +30,35 @@ test('the tabs are General, Setup and Schedules, a tablist that arrow keys move 
   expect(onTabChange).toHaveBeenLastCalledWith('setup');
   expect(screen.getByLabelText('Week starts on')).not.toBeVisible();
   fireEvent.keyDown(setup, { key: 'ArrowRight' });
+  const flow = screen.getByRole('tab', { name: 'Value flow' });
+  expect(flow).toHaveAttribute('aria-selected', 'true');
+  expect(onTabChange).toHaveBeenLastCalledWith('value-flow');
+  // Save and Discard stay in the header on this tab
+  expect(screen.getByText('2 changes')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(onDiscard).toHaveBeenCalled();
+  expect(onSave).toHaveBeenCalled();
+  fireEvent.keyDown(flow, { key: 'ArrowRight' });
   const schedules = screen.getByRole('tab', { name: 'Schedules' });
   expect(schedules).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
   fireEvent.keyDown(schedules, { key: 'ArrowRight' });
   expect(general).toHaveAttribute('aria-selected', 'true');
   fireEvent.keyDown(general, { key: 'End' });
   expect(schedules).toHaveAttribute('aria-selected', 'true');
   fireEvent.keyDown(schedules, { key: 'Home' });
   expect(general).toHaveFocus();
+});
+
+test('the Setup summary row switches to the Value flow tab', () => {
+  const summary = { id: 'valueflow.summary', block: 'metrics', title: 'Classes and metrics', question: 'q', why: 'w', severity: 'notice', state: 'done', current: '2 classes, 1 link, 1 metric without a plan', aiPending: false, dismissable: false, options: [{ id: 'valueflow.open', label: 'Open Value flow', recommended: true, action: { kind: 'tab', tab: 'value-flow' } }] } as never;
+  const onTabChange = vi.fn();
+  render(<SettingsPage settings={DEFAULT_SETTINGS} onSave={() => {}} onBack={() => {}} onTabChange={onTabChange} setup={{ ...setupProps, rows: [summary] }} tab="setup" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Metrics' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Value flow' }));
+  expect(screen.getByRole('tab', { name: 'Value flow' })).toHaveAttribute('aria-selected', 'true');
+  expect(onTabChange).toHaveBeenLastCalledWith('value-flow');
 });
 
 test('General keeps only the member view settings; the threshold moved to Setup', () => {

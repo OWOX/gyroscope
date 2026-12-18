@@ -1,7 +1,7 @@
 import type { Measure } from '../types';
 
 export const FLOW_MIN = 2;
-export const FLOW_MAX = 6;
+export const FLOW_MAX = 8;
 /** The largest values a step lists; the rest are Other. */
 export const TOP_N = 8;
 /** Rows a node read returns at most (largest first). */

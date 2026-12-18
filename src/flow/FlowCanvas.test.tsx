@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwoxLike } from '../owox/sources';
-import { blendables, details, model } from './fixtures.test-util';
+import { blendables, details, flowOf, model } from './fixtures.test-util';
 import { Card } from '../ui/Card';
 import type { CardCache, MetricResult } from '../types';
 import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
@@ -13,7 +13,7 @@ const sessionsStack = { metric: { kind: 'uniqueCount' as const }, stack: 'source
 const ordersMetric = { kind: 'metric' as const, metricId: 'O:revenue:SUM' };
 
 const stepsFor = (prefs: FlowPrefs): FlowStep[] =>
-  stepOrder(model, prefs.selected).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
+  stepOrder(model, flowOf(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)))).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
 const base: FlowPrefs = { ...EMPTY_FLOW, on: true, selected: ['O', 'S'], steps: { S: sessionsStack, O: { metric: ordersMetric } } };
 
 type Reads = { id: string; options: Record<string, unknown> }[];
@@ -48,6 +48,8 @@ const view = (over: Partial<FlowCanvasProps> = {}) => <FlowCanvas {...props(over
 
 const mres = (fact: number): MetricResult => ({ fact, compareFact: null, comparison: null, diffPct: null, plan: null, forecast: null, forecastApprox: false, status: 'near', trend: 'up', note: null, error: null });
 const ordersCache: CardCache = { metrics: { 'O:revenue:SUM': mres(90), 'O:id:COUNT_DISTINCT': mres(12) }, spark: null } as unknown as CardCache;
+const sparkPack = { start: '2026-10-01', values: [1, 3, 2, 5], forecastStart: null, forecast: [] };
+const sparkCache: CardCache = { ...ordersCache, sparks: { 'O:id:COUNT_DISTINCT': sparkPack } } as unknown as CardCache;
 const realCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
   <Card cls={cls} metrics={cls.metricIds.map((id) => model.metrics.find((m) => m.id === id)!)} cache={ordersCache} details={details} comparisonOn={false} refreshing={false} onRetry={() => {}} menu={menu} {...pick} />
 );
@@ -76,6 +78,52 @@ describe('FlowCanvas', () => {
     expect(shown()).toEqual(['S']);
     act(() => { vi.advanceTimersByTime(250); });
     expect(shown()).toEqual([]);
+  });
+
+  describe('the step metric', () => {
+    const countStep: FlowPrefs = { ...base, steps: { ...base.steps, O: { metric: { kind: 'uniqueCount' } } } };
+    const sparkCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
+      <Card cls={cls} metrics={cls.metricIds.map((id) => model.metrics.find((m) => m.id === id)!)} cache={sparkCache} details={details} comparisonOn={false} refreshing={false} onRetry={() => {}} menu={menu} {...pick} />
+    );
+    const metricBtn = () => screen.getByRole('button', { name: `Orders: ${stepsFor(countStep)[1]!.metricLabel}, show card` });
+
+    it('pins the card with the step\'s number and sparkline on a click, and a second click, Escape or an outside click closes it', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual(['O']);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'true');
+      expect(document.querySelector('.gy-flow-pop .gy-big')).toHaveTextContent('12');
+      expect(document.querySelector('.gy-flow-pop .gy-spark')).not.toBeNull();
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      fireEvent.keyDown(document.querySelector('[data-class-id="O"]')!, { key: 'Escape' });
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      fireEvent.pointerDown(document.body);
+      expect(shown()).toEqual([]);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('does not open the card, or hide the metric button, when focus lands on the button', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      metricBtn().focus();
+      fireEvent.focus(metricBtn());
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual(['O']);
+      expect(metricBtn().closest('[data-hidden]')).toBeNull();
+    });
+
+    it('lets a click on the metric under the shown card pin and unpin it', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      fireEvent.pointerEnter(icon('Orders'));
+      fireEvent.click(document.querySelector('.gy-flow-pop .gy-card-metric')!);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(document.querySelector('.gy-flow-pop .gy-card-metric')!);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   describe('the card shown from a step', () => {
@@ -180,14 +228,13 @@ describe('FlowCanvas', () => {
     const wide = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('gy-flow-plot') ? rect(0, 1000) : rect(0, 0);
     });
-    const label = (title: string) => icon(title).querySelector<HTMLElement>('.gy-flow-label')!;
+    const label = (title: string) => document.querySelector<HTMLElement>(`.gy-flow-label[data-step="${title}"]`)!;
 
     it('shows each step\'s title and metric with no hover', () => {
       render(view());
       expect(label('Sessions')).toHaveTextContent('Sessions');
       expect(label('Sessions')).toHaveTextContent(stepsFor(base)[0]!.metricLabel);
       expect(label('Orders')).toHaveTextContent(stepsFor(base)[1]!.metricLabel);
-      expect(label('Sessions')).toHaveAttribute('aria-hidden', 'true');
     });
 
     it('puts a mirrored step\'s label on the left and the others on the right', async () => {
@@ -203,12 +250,6 @@ describe('FlowCanvas', () => {
         fireEvent.click(icon('Sessions'));
         expect(document.querySelector('.gy-flow-pop')).not.toHaveAttribute('data-flip');
       } finally { spy.mockRestore(); }
-    });
-
-    it('keeps the card when the label is clicked', () => {
-      render(view());
-      fireEvent.click(label('Sessions'));
-      expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('limits a label to the room before the next icon, so labels do not overlap', async () => {

@@ -44,9 +44,8 @@ interface Props {
   /** The core classes Setup saved, by Data Mart id; the ones the model left out are named under the orbit. */
   coreIds?: readonly string[];
   onRetry: () => void;
-  /** Class ids picked for a flow (metrics view); may include ones a chip hides. */
-  selected?: ReadonlySet<string>;
-  onSelect?: (id: string) => void;
+  /** Makes the ontology view's cards pickable: a pick opens the metrics view. */
+  onPick?: (id: string) => void;
   /** The flow (metrics view): its rule chips replace the context chips and its step icons (each showing its card) replace the bands. */
   flow?: Omit<FlowCanvasProps, 'card' | 'marts'> | null;
 }
@@ -178,7 +177,7 @@ export function curve(a: Box, b: Box): string {
   return `M${x1} ${y1} C${right ? x1 + pull : x1 - pull} ${y1} ${right ? x2 - pull : x2 + pull} ${y2} ${x2} ${y2}`;
 }
 
-export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, coreIds = NO_IDS, onRetry, selected: picks, onSelect, flow }: Props) {
+export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, visibleIds = null, details, marts, compareLabel, tools, progress = null, quality, projectId, markdown, onOpen, weekStart, coreIds = NO_IDS, onRetry, onPick, flow }: Props) {
   const [picked, setChips] = useState<ReadonlySet<string>>(new Set());
   const [lines, setLines] = useState<Line[]>([]);
   const [hover, setHover] = useState<string | null>(null);
@@ -241,7 +240,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
     return () => ro.disconnect();
   }, [layout, onto, model, cache, mode]);
 
-  const card = (cls: ClassNode, menu?: ReactNode, selectable = mode === 'metrics', pick?: FlowCardPick) => (
+  const card = (cls: ClassNode, menu?: ReactNode, pick?: FlowCardPick) => (
     <div key={cls.id} className="gy-slot" onPointerEnter={() => setHover(cls.id)} onPointerLeave={() => setHover(null)}>
       <Card
         cls={cls}
@@ -264,7 +263,6 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
         onRetry={onRetry}
         menu={menu}
         {...(pick ?? {})}
-        {...(selectable ? { selectable: true, selected: !!picks?.has(cls.id), onSelect: () => onSelect?.(cls.id) } : {})}
       />
     </div>
   );
@@ -313,19 +311,19 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
           <ul className="gy-orbit" data-count={onto.core.length}>
             {onto.goal && (
               <li className="gy-orbit-cell" style={{ gridColumn: 2, gridRow: 2 }}>
-                <OntologyCard cls={onto.goal} mart={marts?.get(onto.goal.id)} goal selected={!!picks?.has(onto.goal.id)} onSelect={onSelect && (() => onSelect(onto.goal!.id))} />
+                <OntologyCard cls={onto.goal} mart={marts?.get(onto.goal.id)} goal onPick={onPick && (() => onPick(onto.goal!.id))} />
               </li>
             )}
             {onto.core.slice(0, SPOTS.length).map((c, i) => (
               <li key={c.id} className="gy-orbit-cell" style={{ gridColumn: SPOTS[i]![0], gridRow: SPOTS[i]![1] }}>
-                <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} selected={!!picks?.has(c.id)} onSelect={onSelect && (() => onSelect(c.id))} />
+                <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} onPick={onPick && (() => onPick(c.id))} />
               </li>
             ))}
-            {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set them in Settings, Setup.</li>}
+            {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set classes in Settings, Value flow.</li>}
             {missingNote && <li className={`gy-muted gy-empty ${onto.core.length === 0 ? 'gy-orbit-empty' : 'gy-orbit-note'}`}>{missingNote}</li>}
           </ul>
         ) : flow ? (
-          <FlowCanvas {...flow} marts={marts} card={(cls, menu, pick) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, false, pick)} />
+          <FlowCanvas {...flow} marts={marts} card={(cls, menu, pick) => card(model.classes.find((c) => c.id === cls.id) ?? cls, menu, pick)} />
         ) : (
         <div className="gy-bands">
           <section className="gy-band">

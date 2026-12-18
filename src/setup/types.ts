@@ -10,7 +10,9 @@ export type Action =
   | { kind: 'set'; next: (s: ProjectSettingsV5) => ProjectSettingsV5 }
   | { kind: 'append'; scope: Scope; text: string }
   | { kind: 'teams'; teams: { name: string; martIds: string[] }[] }
-  | { kind: 'open'; path: string };
+  | { kind: 'open'; path: string }
+  /** Switches Settings to another tab; it writes nothing and is never staged. */
+  | { kind: 'tab'; tab: 'value-flow' };
 /** `keep` marks an option that leaves the saved value as it is, so a finished row has nothing to accept. */
 export interface Option { id: string; label: string; recommended: boolean; action: Action; keep?: boolean;
   /** Choosing this option dismisses the row, so the row needs no "Not needed" radio of its own. */
@@ -28,7 +30,7 @@ export interface MultiItem { path: string; label: string; martId?: string; icon?
 /** A row that picks a set with checkboxes; a pick's option id is `set:` and the checked ids as a JSON array. */
 export interface Multi { max?: number; items: MultiItem[]; checked: string[]; action: (paths: string[]) => Action | undefined }
 export interface Row {
-  id: string;                 // e.g. 'goal.metric', 'team:<ctxId>.plan', 'class:<martId>.key', 'metric:<metricId>.format', 'ratio:<id>', 'check.goal.pk'
+  id: string;                 // e.g. 'goal.metric', 'team:<ctxId>.plan', 'ratio:<id>', 'check.goal.pk'
   block: BlockId;
   /** A per-class or per-team sub-group title, such as the class title. */
   group?: string;

@@ -1,14 +1,22 @@
 import type { Model } from '../types';
-import { defaultMetric, flowBlocker, metricOptions, readingOrder, resolveStep, stackOptions, stepMetricId, stepOrder } from './steps';
-import { blendables, details, KEY_METRIC_OF_ORDERS, model, modelWith7 } from './fixtures.test-util';
+import { defaultMetric, flowBlocker, metricOptions, resolveStep, stackOptions, stepMetricId, stepOrder } from './steps';
+import { blendables, details, flowOf, KEY_METRIC_OF_ORDERS, model, modelWith7 } from './fixtures.test-util';
 
 describe('stepOrder', () => {
-  it('moves the top selected card to the end and keeps reading order for the rest', () => {
-    expect(readingOrder(model)).toEqual(['O', 'S', 'C']);
-    expect(stepOrder(model, ['S', 'O'])).toEqual(['S', 'O']);
-    expect(stepOrder(model, ['O', 'S'])).toEqual(['S', 'O']);
+  it('follows stage then order and skips classes not on the model', () => {
+    const flow = {
+      stages: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }],
+      classes: [
+        { id: 'c1', name: 'Orders', entityMartId: 'O', stageId: 'b', order: 0, metrics: [] },
+        { id: 'c2', name: 'Gone', entityMartId: 'gone', stageId: 'a', order: 0, metrics: [] },
+        { id: 'c3', name: 'Customers', entityMartId: 'C', stageId: 'b', order: 1, metrics: [] },
+        { id: 'c4', name: 'Sessions', entityMartId: 'S', stageId: 'a', order: 1, metrics: [] },
+      ],
+      links: [],
+    };
+    expect(stepOrder(model, flow)).toEqual(['S', 'O', 'C']);
   });
-  it('drops ids that are not classes', () => { expect(stepOrder(model, ['gone', 'O', 'S'])).toEqual(['S', 'O']); });
+  it('is empty without a flow', () => { expect(stepOrder(model, null)).toEqual([]); });
 });
 
 describe('metrics', () => {
@@ -65,22 +73,26 @@ describe('stackOptions', () => {
   });
 });
 
+const modelWith9 = { ...modelWith7, classes: [...modelWith7.classes, ...['x5', 'x6'].map((id) => ({ ...modelWith7.classes[3]!, id, martId: id, title: id }))] } as Model;
+
 describe('flowBlocker', () => {
-  const base = { range: true, selected: ['O', 'S'], model, visibleIds: null, details, blendables };
+  const base = { range: true, flow: flowOf(['S', 'O']), model, visibleIds: null, details, blendables };
   it('passes a valid flow', () => { expect(flowBlocker(base)).toBeNull(); });
   it('gives the first failing reason, in order', () => {
-    expect(flowBlocker({ ...base, range: false, selected: [] })).toBe('Pick a date range to see a flow');
-    expect(flowBlocker({ ...base, selected: ['O'] })).toBe('Select 2 or more cards to see a flow');
-    expect(flowBlocker({ ...base, selected: ['O', 'S', 'C', 'x1', 'x2', 'x3', 'x4'], model: modelWith7 })).toBe('A flow takes up to 6 cards');
+    expect(flowBlocker({ ...base, range: false, flow: null })).toBe('Pick a date range to see a flow');
+    expect(flowBlocker({ ...base, flow: flowOf(['O']) })).toBe('The value flow needs 2 or more classes on the canvas');
+    expect(flowBlocker({ ...base, flow: flowOf(['O', 'S', 'C', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6']), model: modelWith9 })).toBe('A flow takes up to 8 classes');
     expect(flowBlocker({ ...base, visibleIds: new Set(['O']) })).toBe("You don't have access to Sessions");
-    expect(flowBlocker({ ...base, selected: ['O', 'C'], blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
+    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
     expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
   });
-  it('blocks a selected card whose details did not load, as no access', () => {
+  it('without a flow names the admin', () => {
+    expect(flowBlocker({ ...base, flow: null })).toBe("An admin hasn't set up the value flow yet");
+  });
+  it('blocks a step whose details did not load, as no access', () => {
     expect(flowBlocker({ ...base, details: new Map([...details].filter(([id]) => id !== 'S')) })).toBe("You don't have access to Sessions");
   });
   it('skips the schema checks until details and blendables load', () => {
     expect(flowBlocker({ ...base, details: undefined, blendables: undefined })).toBeNull();
   });
-  it('counts a selected card that a chip hides', () => { expect(flowBlocker({ ...base, selected: ['O', 'S'] })).toBeNull(); });
 });

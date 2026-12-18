@@ -4,7 +4,8 @@ Gyroscope is an OWOX Data Marts plugin that answers one question first: are we o
 
 1. With no date range, the default, the canvas is the ontology view. The class that owns the goal sits in the center, with 3 to 7 core dictionary classes (Customers, Users, Products) around it. Cards show class names only.
 2. With a date range, the canvas is the metrics view. Each card shows one key metric against plan, with a trend, and with a forecast when the range ends in the future. Classes connected to the core ones appear below them: those a calculated field references, and the Data Marts in a context that have a relationship with a core class. A line still means a calculated field.
-3. In the metrics view, a member can select 2 to 6 cards and turn on Flow. The selected cards become the steps of one Sankey: each step splits its metric by a field, and ribbons show how it carries into the next step.
+3. Settings → Value flow holds the business's value flow: classes, each with one entity Data Mart, their metrics with fact, plan and forecast, and cause-and-effect links that run from cost to profit, laid out in stage columns. An admin edits it; members read it.
+4. In the metrics view, a member can turn on Flow. Its steps are the value flow's classes, in flow order, up to 8. Each step has an adjustable metric and a field to split it by, and ribbons show how it carries into the next step. Click a step's metric to pin its card with the sparkline.
 
 The [shared ontology spec](docs/superpowers/specs/2026-11-11-shared-ontology-design.md) describes both views.
 
@@ -15,11 +16,20 @@ The [shared ontology spec](docs/superpowers/specs/2026-11-11-shared-ontology-des
 3. Calculated fields in your Data Marts reference other Data Marts. Gyroscope draws a connection for each reference.
 4. An admin sets the goal in Setup once. Until then, a member sees the "Goal can't be tracked" screen: the Business Critical Number is not set, and they are told to ask a project admin to finish Setup.
 
-General holds your own view settings. Setup replaces Checkup and Metrics: one list of questions in blocks (goal, core classes, contexts, metrics with their plans and formats, ratios, data checks, housekeeping, which holds the On-Track Margin threshold). Each question has a (?) hint and a radio list of answers, with the recommended one first and tagged. An admin picks an option, and Gyroscope stores exactly that. Choices are staged and written together by Save. Discard drops them. Optional notices have a "Not needed" answer. Members see the values read-only. The AI only recommends one of the options the code built.
+General holds your own view settings. Setup replaces Checkup and Metrics: one list of questions in blocks (goal, contexts, ratios, data checks, housekeeping, which holds the On-Track Margin threshold, and Value flow, which links to the Settings tab where classes, metrics, plans and formats are set). Each question has a (?) hint and a radio list of answers, with the recommended one first and tagged. An admin picks an option, and Gyroscope stores exactly that. Choices are staged and written together by Save. Discard drops them. Optional notices have a "Not needed" answer. Members see the values read-only. The AI only recommends one of the options the code built.
 
 In Settings → Schedules, each member can schedule a cache refresh for up to five date ranges. A schedule uses the member's default date range when they leave the selection empty. Members who use the ontology view by default select a range before saving.
 
 ## Release notes
+
+### 0.8.0
+
+1. A new Settings → Value flow tab lets an admin draw how the business makes money. A class has one entity Data Mart, which gives its objects their unique IDs. A class has metrics, each with a fact, a plan and a forecast. Cause-and-effect links join metrics from cost to profit, and stage columns order the classes from left to right.
+2. Setup no longer holds the core class or the per-class metric rows. They moved to Value flow. Setup keeps the goal and the checks.
+3. Save and Discard are shared by Setup and Value flow. One Save writes both, and Discard drops both.
+4. Flow's steps now come from the value flow's classes, in flow order. You no longer select cards. The limit is 8 steps.
+5. Each step's metric can be changed from its menu. Click a step's metric above the line to pin its card with the number and the sparkline. Click it again, press Escape or click elsewhere to close it.
+6. A forecast taken from a Data Mart is stored with the metric, but the main canvas still draws the trend.
 
 ### 0.7.4
 
