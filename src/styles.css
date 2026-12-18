@@ -879,3 +879,52 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-rule-x { display: inline-grid; flex: none; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; }
 .gy-rule-x:hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
 .gy-rule-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
+
+/* Value flow */
+.gy-vf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.gy-vf-has-panel { grid-template-columns: minmax(0, 1fr) 420px; }
+.gy-vf-main { min-width: 0; overflow-x: auto; }
+.gy-vf-panel { border-left: 1px solid var(--border); padding: 0 0 0 1.25rem; min-width: 0; }
+.gy-vf-note { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--muted-foreground); }
+.gy-vf-warntxt { color: var(--orange); }
+.gy-vf-bar { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; flex-wrap: wrap; }
+.gy-vf-hint { color: var(--muted-foreground); font-size: 0.8125rem; }
+.gy-vf-legend { display: flex; gap: 0.875rem; margin-left: auto; font-size: 0.75rem; color: var(--muted-foreground); flex-wrap: wrap; }
+.gy-vf-legend > span { display: inline-flex; align-items: center; gap: 0.3rem; }
+.gy-vf-problem { min-height: 1.25rem; margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--orange); }
+.gy-vf-cols { display: grid; gap: 5rem; position: relative; padding-bottom: 1rem; }
+.gy-vf-col { min-height: 20rem; border-radius: 0.625rem; background: color-mix(in oklab, var(--muted) 70%, transparent); padding: 0.625rem 0.625rem 1rem; display: flex; flex-direction: column; gap: 0.875rem; }
+.gy-vf-colh { display: flex; align-items: center; gap: 0.5rem; padding: 0.125rem 0.25rem 0.25rem; }
+.gy-vf-colh b { font-size: 0.8125rem; font-weight: 600; flex: 1; }
+.gy-vf-colh i { font-style: normal; color: var(--muted-foreground); font-size: 0.75rem; }
+.gy-vf-rename { flex: 1; min-width: 0; font: inherit; font-size: 0.8125rem; padding: 0.125rem 0.375rem; border: 1px solid var(--border); border-radius: 0.25rem; background: var(--card); color: inherit; }
+.gy-vf-cardwrap { position: relative; z-index: 2; }
+.gy-vf-card { background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; padding: 0.625rem 0.75rem; cursor: pointer; }
+.gy-vf-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
+.gy-vf-on { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 18%, transparent); }
+.gy-vf-warn { border-style: dashed; border-color: var(--orange); }
+.gy-vf-cn { font-weight: 600; font-size: 0.9375rem; }
+.gy-vf-em { display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--muted-foreground); margin: 0.125rem 0 0.5rem; }
+.gy-vf-m { display: flex; align-items: center; gap: 0.375rem; padding: 0.3125rem 0; border-top: 1px solid var(--border); font-size: 0.8125rem; }
+.gy-vf-mn { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gy-vf-dots { display: inline-flex; gap: 0.375rem; }
+.gy-vf-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; }
+.gy-vf-dot.gy-vf-no { background: transparent; border: 1.5px solid var(--no-plan); }
+.gy-vf-dot.gy-vf-fc { border-radius: 2px; background: var(--primary); }
+.gy-vf-dot.gy-vf-fc.gy-vf-no { background: transparent; border: 1.5px solid var(--no-plan); }
+.gy-vf-star { color: #e0a400; }
+.gy-vf-wtxt { font-size: 0.75rem; color: var(--orange); margin-top: 0.375rem; }
+.gy-vf-handle { position: absolute; right: -7px; top: 22px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); cursor: crosshair; opacity: 0; transition: opacity 0.1s; }
+.gy-vf-cardwrap:hover .gy-vf-handle { opacity: 1; }
+.gy-vf-addwrap { position: relative; }
+.gy-vf-add { width: 100%; border: 1.5px dashed var(--border); border-radius: 0.625rem; padding: 0.625rem; text-align: center; color: var(--muted-foreground); font: inherit; font-size: 0.8125rem; background: transparent; cursor: pointer; }
+.gy-vf-add:hover { border-color: var(--muted-foreground); }
+.gy-vf-picker { position: absolute; top: 100%; left: 0; margin-top: 0.25rem; min-width: 14rem; max-height: 16rem; overflow-y: auto; }
+.gy-vf-empty { padding: 0.5rem; font-size: 0.8125rem; color: var(--muted-foreground); }
+.gy-vf-links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; overflow: visible; pointer-events: none; }
+.gy-vf-path { fill: none; stroke: var(--muted-foreground); stroke-width: 1.5; opacity: 0.7; }
+.gy-vf-path.gy-vf-sel { stroke: var(--primary); stroke-width: 2; opacity: 1; }
+.gy-vf-ah { fill: var(--muted-foreground); }
+.gy-vf-ahs { fill: var(--primary); }
+.gy-vf-pill { fill: var(--card); stroke: var(--border); }
+.gy-vf-lbl { font-size: 11px; font-weight: 500; fill: var(--muted-foreground); }
