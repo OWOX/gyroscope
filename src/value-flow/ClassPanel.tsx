@@ -9,6 +9,9 @@ import { newId } from './store';
 import { ON_CARD_MAX, type FlowClass, type FlowLink, type FlowMetric, type FlowSettings } from './types';
 import type { FlowDraft } from './writeBack';
 
+const MOVE_TARGET = 'Move the target metric first';
+const KEEP_TARGET = 'The business needs a target metric. Star another metric to move it.';
+
 type Ask = { title: string; text: string; confirm: string; run: () => void };
 
 /** Each column's classes in order, numbered 0, 1, 2 so a position can be compared and swapped. */
@@ -40,7 +43,9 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   });
 
   const entityOptions = entityCandidates(graph, flow, classId).map((n) => ({ value: n.id, label: n.title }));
+  const holdsTarget = cls.metrics.some((m) => m.id === target);
   const changeEntity = (id: string) => {
+    if (holdsTarget) { setProblem(MOVE_TARGET); return; }
     const reach = new Set(factMarts(id, graph));
     const lost = cls.metrics.filter((m) => !reach.has(m.fact.martId));
     const apply = () => {
@@ -96,6 +101,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const reach = factMarts(cls.entityMartId, graph);
   const editMetric = (old: FlowMetric, next: FlowMetric) => {
     const id = metricId(next.fact.martId, next.fact.measure);
+    if (old.id === target && !(next.fact.martId === cls.entityMartId && next.fact.dateField)) { setProblem(MOVE_TARGET); return; }
     if (id !== old.id && cls.metrics.some((m) => m.id === id)) { setProblem(`${cls.name} already has a metric on that field`); return; }
     const end = (e: FlowLink['from']) => (e.classId === classId && e.metricId === old.id ? { ...e, metricId: id } : e);
     commit({
@@ -119,10 +125,10 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     setProblem('No more numeric fields to add');
   };
 
-  const removeClass = () => setAsk({
+  const removeClass = () => holdsTarget ? setProblem(MOVE_TARGET) : setAsk({
     title: `Remove ${cls.name}?`, text: 'The class and the links that touch it will be removed.', confirm: 'Remove class',
     run: () => {
-      commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) }, target: cls.metrics.some((m) => m.id === target) ? null : target });
+      commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) }, target: target });
       onClose();
     },
   });
@@ -179,9 +185,9 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
       )}
 
       <h4>Metrics</h4>
-      {cls.metrics.map((m) => (
-        <MetricEditor key={m.id} cls={cls} metric={m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id}
-          onChange={(next) => editMetric(m, next)} onTarget={() => commit({ flow, target: target === m.id ? null : m.id })} onRemove={() => commit(dropMetrics([m.id]))} />
+      {cls.metrics.map((m, i) => (
+        <MetricEditor key={i} cls={cls} metric={m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id}
+          onChange={(next) => editMetric(m, next)} onTarget={() => (target === m.id ? setProblem(KEEP_TARGET) : commit({ flow, target: m.id }))} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
       ))}
       {!readOnly && <button type="button" className="gy-btn" onClick={addMetric}>+ Add metric</button>}
       {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '../test-host';
+import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
@@ -60,10 +61,58 @@ test('the star is disabled for a joined-mart metric and sets target otherwise', 
   expect(last(edit).target).toBe(UID);
 });
 
-test('clicking the star of the current target clears it', () => {
+test('clicking the star of the current target refuses and says why', () => {
   const { edit } = setup('a', {}, flow(), UID);
   fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
-  expect(last(edit).target).toBeNull();
+  expect(edit).not.toHaveBeenCalled();
+  expect(screen.getByRole('status')).toHaveTextContent('The business needs a target metric. Star another metric to move it.');
+});
+
+describe('edits that would leave the target ineligible are refused', () => {
+  const refused = (edit: ReturnType<typeof setup>['edit']) => { expect(edit).not.toHaveBeenCalled(); expect(screen.getByRole('status')).toHaveTextContent('Move the target metric first'); };
+  test('fact moved to a joined Data Mart', () => {
+    const { edit } = setup('a', {}, flow(), UID);
+    fireEvent.change(screen.getByLabelText('Fact Data Mart of Users'), { target: { value: 'orders' } });
+    refused(edit);
+  });
+  test('date field cleared', () => {
+    const { edit } = setup('a', {}, flow(), UID);
+    fireEvent.change(screen.getByLabelText('Fact date field of Users'), { target: { value: '' } });
+    refused(edit);
+  });
+  test('entity Data Mart changed', () => {
+    const { edit } = setup('a', {}, flow(), UID);
+    fireEvent.change(screen.getByLabelText('Entity Data Mart'), { target: { value: 'leads' } });
+    refused(edit);
+  });
+  test('target metric removed', () => {
+    const { edit } = setup('a', {}, flow(), UID);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove metric Users' }));
+    refused(edit);
+  });
+  test('its class removed', () => {
+    const { edit } = setup('a', {}, flow(), UID);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+    refused(edit);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+test('focus stays on the aggregation select after changing it', () => {
+  const f = flow();
+  f.classes[0]!.metrics[0]!.fact.measure.fn = 'COUNT';
+  f.classes[0]!.metrics[0]!.id = 'users:user_id:COUNT';
+  const Host = () => {
+    const [d, setD] = useState<FlowDraft>({ flow: f, target: null });
+    const state: ValueFlowState = { draft: d, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null };
+    return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
+  };
+  render(<Host />);
+  const sel = screen.getByLabelText('Aggregation of Users');
+  sel.focus();
+  fireEvent.change(sel, { target: { value: 'COUNT_DISTINCT' } });
+  expect(screen.getByLabelText('Aggregation of Users')).toBe(sel);
+  expect(document.activeElement).toBe(sel);
 });
 
 test('a fourth On the card is disabled', () => {
@@ -87,14 +136,14 @@ test('Add link offers only allowed targets and stores the metric pair', () => {
 });
 
 test('Remove class removes its links after confirming', () => {
-  const { edit, onClose } = setup('b', {}, flow(), OID);
+  const { edit, onClose } = setup('b', {}, flow(), 'x:y:SUM');
   fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
   expect(edit).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
   const d = last(edit);
   expect(d.flow.classes.map((c) => c.id)).toEqual(['a', 'c']);
   expect(d.flow.links).toEqual([]);
-  expect(d.target).toBeNull();
+  expect(d.target).toBe('x:y:SUM');
   expect(onClose).toHaveBeenCalled();
 });
 
