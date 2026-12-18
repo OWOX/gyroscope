@@ -301,52 +301,49 @@ test('a core class the member cannot access shows a lock card', () => {
   expect(a.querySelector('.gy-lock')).not.toBeNull();
 });
 
-test('has no selection count or Clear; a card click reports its id, and a selected card a chip hides stays selected', () => {
-  const onSelect = vi.fn();
-  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a', 'b'])} onSelect={onSelect} />);
+test('cards are not selectable in the metrics view', () => {
+  render(<Canvas mode="metrics" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(screen.queryByText(/selected$/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
   fireEvent.click(screen.getByText('Alpha'));
-  expect(onSelect).toHaveBeenCalledWith('a');
+  expect(document.querySelector('.gy-card[role="button"]')).toBeNull();
+  expect(document.querySelector('[aria-pressed][data-class-id]')).toBeNull();
 });
 
-test('ontology cards are pickable: click and Enter/Space report the id, a selected one is pressed', () => {
+test('ontology cards are pickable: click and Enter/Space report the id', () => {
   const core = { ...rich, classes: rich.classes.map((c) => ({ ...c, core: true })) } as unknown as Model;
-  const onSelect = vi.fn();
-  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set(['a'])} onSelect={onSelect} />);
+  const onPick = vi.fn();
+  const { container } = render(<Canvas mode="ontology" model={core} cache={null} comparisonOn refreshing={false} onRetry={() => {}} onPick={onPick} />);
   const cards = [...container.querySelectorAll<HTMLElement>('.gy-ocard')];
   expect(cards.length).toBeGreaterThan(1);
-  for (const c of cards) { expect(c).toHaveAttribute('role', 'button'); expect(c).toHaveAttribute('tabindex', '0'); }
+  for (const c of cards) { expect(c).toHaveAttribute('role', 'button'); expect(c).toHaveAttribute('tabindex', '0'); expect(c).not.toHaveAttribute('aria-pressed'); }
   const a = container.querySelector<HTMLElement>('.gy-ocard[data-class-id="a"]')!;
-  expect(a).toHaveAttribute('aria-pressed', 'true');
-  expect(a).toHaveAttribute('data-selected', 'true');
   fireEvent.click(a);
-  expect(onSelect).toHaveBeenLastCalledWith('a');
+  expect(onPick).toHaveBeenLastCalledWith('a');
   const b = container.querySelector<HTMLElement>('.gy-ocard[data-class-id="b"]')!;
-  expect(b).toHaveAttribute('aria-pressed', 'false');
   fireEvent.keyDown(b, { key: 'Enter' });
   fireEvent.keyDown(b, { key: ' ' });
-  expect(onSelect.mock.calls.filter((c) => c[0] === 'b')).toHaveLength(2);
+  expect(onPick.mock.calls.filter((c) => c[0] === 'b')).toHaveLength(2);
 });
 
 test('a key pressed on something inside an ontology card does not pick it', () => {
-  const onSelect = vi.fn();
-  const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} />);
+  const onPick = vi.fn();
+  const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} onPick={onPick} />);
   const g = container.querySelector<HTMLElement>('.gy-ocard[data-goal="true"]')!;
   fireEvent.keyDown(g.firstElementChild!, { key: 'Enter' });
-  expect(onSelect).not.toHaveBeenCalled();
+  expect(onPick).not.toHaveBeenCalled();
 });
 
 test('the goal card in the ontology view is pickable too', () => {
-  const onSelect = vi.fn();
-  const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} selected={new Set()} onSelect={onSelect} />);
+  const onPick = vi.fn();
+  const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} onPick={onPick} />);
   const g = container.querySelector<HTMLElement>('.gy-ocard[data-goal="true"]')!;
   expect(g).toHaveAttribute('role', 'button');
   fireEvent.click(g);
-  expect(onSelect).toHaveBeenCalledWith(g.dataset.classId);
+  expect(onPick).toHaveBeenCalledWith(g.dataset.classId);
 });
 
-test('an ontology view without onSelect has no pickable cards', () => {
+test('an ontology view without onPick has no pickable cards', () => {
   const { container } = render(<Canvas mode="ontology" model={rich} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
   expect(container.querySelector('.gy-ocard[role="button"]')).toBeNull();
 });

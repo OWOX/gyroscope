@@ -50,7 +50,7 @@ interface Valid { pick: Pick; kind: Action['kind']; row: Row }
 
 interface Replayed { settings: ProjectSettingsV5; derived: Derived; valid: Valid[]; overridden: string[]; stale: Pick[] }
 
-interface Loaded { settings: ProjectSettingsV5; graph: Graph; legacyCore: string[]; derived: Derived; hash: string }
+interface Loaded { settings: ProjectSettingsV5; graph: Graph; derived: Derived; hash: string }
 
 /** A short fingerprint of a row's option ids: a stored pick is dropped when the options change. */
 const fingerprint = (row: Row): string => hashString(row.options.map((o) => o.id).sort().join('|')).slice(0, 8);
@@ -115,7 +115,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
 
   const hold = (l: Loaded) => { loadedNow.current = l; setLoaded(l); };
   const rowsFor = (l: Loaded, settings: ProjectSettingsV5, derived: Derived, ai: Record<string, string>, aiPending: ReadonlySet<string>) =>
-    buildRows({ settings, graph: l.graph, model: derived.ok ? derived.model : null, legacyCore: l.legacyCore, projectId: latest.current.projectId, hasAi: !!latest.current.generateWith, ai, aiPending });
+    buildRows({ settings, graph: l.graph, model: derived.ok ? derived.model : null, projectId: latest.current.projectId, hasAi: !!latest.current.generateWith, ai, aiPending });
 
   /** Asks the AI for every AI row that is open in the draft and has no stored pick for its current options. Admins only; never awaited by a reload. */
   const runAi = useCallback(async (l: Loaded, settings: ProjectSettingsV5 = l.settings) => {
@@ -159,13 +159,13 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     setNotice(null);
     setLoading(true);
     try {
-      const [{ settings, legacyCore }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      const [{ settings }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
       const hash = factsHash(graph);
       cachedNow.current = sug?.inputHash === hash ? sug.items : {};
       const derived = deriveModel(settings, graph);
-      const l: Loaded = { settings, graph, legacyCore, derived, hash };
+      const l: Loaded = { settings, graph, derived, hash };
       setCached(cachedNow.current);
       setPending(new Set());
       if (refresh) { setMessage(null); refreshed.current = true; }

@@ -1,4 +1,5 @@
 import type { ClassNode, MetricDef, Model } from '../types';
+import type { FlowSettings } from '../value-flow/types';
 import type { Blendable, MartDetail, SchemaField } from '../owox/sources';
 
 const f = (name: string, type: string, extra: Partial<SchemaField> = {}): SchemaField => ({ name, type, isPrimaryKey: false, ...extra });
@@ -51,3 +52,10 @@ export const modelWith7 = {
   ...model,
   classes: [...model.classes, ...['x1', 'x2', 'x3', 'x4'].map((id) => cls(id, id, { depth: 3 }))],
 } as Model;
+
+/** A saved value flow whose classes (one per id, in a single stage, in this order) take their entity from the Data Mart of the same id. */
+export const flowOf = (ids: string[]): FlowSettings => ({
+  stages: [{ id: 'st', name: 'Stage' }],
+  classes: ids.map((id, order) => ({ id: `fc-${id}`, name: id, entityMartId: id, stageId: 'st', order, metrics: [] })),
+  links: [],
+});

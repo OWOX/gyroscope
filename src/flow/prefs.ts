@@ -86,7 +86,6 @@ export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<
   return changed ? { ...p, selected, steps, collapsed, rules } : p;
 }
 
-export const toggleSelected = (p: FlowPrefs, id: string): FlowPrefs => ({ ...p, selected: p.selected.includes(id) ? p.selected.filter((x) => x !== id) : [...p.selected, id] });
 export const setOn = (p: FlowPrefs, on: boolean): FlowPrefs => ({ ...p, on });
 
 /** A new Stack by makes other nodes, so the step's collapsed nodes go. */

@@ -12,7 +12,7 @@ const orders = node('orders', [f('order_id', 'STRING', { isPrimaryKey: true }), 
 const graph = (nodes: MartNode[]): Graph => ({ inputs: { projectDescription: null, contexts: [], contextsOk: true, marts: nodes.map((n) => ({ id: n.id, title: n.title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' })) }, nodes, failed: new Map() });
 const input = (settings: ProjectSettingsV5, nodes = [orders], over: Partial<RowsInput> = {}): RowsInput => {
   const g = graph(nodes); const d = deriveModel(settings, g);
-  return { settings, graph: g, model: d.ok ? d.model : null, legacyCore: [], projectId: 'p1', hasAi: false, ai: {}, aiPending: new Set(), ...over };
+  return { settings, graph: g, model: d.ok ? d.model : null, projectId: 'p1', hasAi: false, ai: {}, aiPending: new Set(), ...over };
 };
 const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
 

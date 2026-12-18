@@ -4,14 +4,14 @@ import type { MartInfo } from './Card';
 import { MartIcon } from './MartIcon';
 
 /** A class as a name and its icon only; the goal is larger and outlined in blue. */
-export function OntologyCard({ cls, mart, goal, selected, onSelect }: { cls: ClassNode; mart?: MartInfo; goal: boolean; selected?: boolean; onSelect?: () => void }) {
-  const sel = !onSelect ? {} : {
-    role: 'button', tabIndex: 0, 'aria-pressed': !!selected, 'data-selected': !!selected,
-    onClick: onSelect,
+export function OntologyCard({ cls, mart, goal, onPick }: { cls: ClassNode; mart?: MartInfo; goal: boolean; onPick?: () => void }) {
+  const sel = !onPick ? {} : {
+    role: 'button', tabIndex: 0,
+    onClick: onPick,
     onKeyDown: (e: ReactKey<HTMLElement>) => {
       if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
       e.preventDefault();
-      onSelect();
+      onPick();
     },
   };
   return (

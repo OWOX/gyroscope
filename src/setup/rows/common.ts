@@ -13,7 +13,7 @@ export type Goal = NonNullable<ProjectSettingsV5['goal']>;
 export type Plain = Omit<Option, 'recommended'>;
 export interface RowsInput {
   settings: ProjectSettingsV5; graph: Graph; model: Model | null;  // model is null while blocked
-  legacyCore: string[]; projectId: string; hasAi: boolean;
+  projectId: string; hasAi: boolean;
   ai: Record<string, string>;            // row id to option id, from SuggestionsDoc.items
   aiPending: ReadonlySet<string>;        // row ids whose AI pick is still running
 }

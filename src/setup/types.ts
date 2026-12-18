@@ -30,7 +30,7 @@ export interface MultiItem { path: string; label: string; martId?: string; icon?
 /** A row that picks a set with checkboxes; a pick's option id is `set:` and the checked ids as a JSON array. */
 export interface Multi { max?: number; items: MultiItem[]; checked: string[]; action: (paths: string[]) => Action | undefined }
 export interface Row {
-  id: string;                 // e.g. 'goal.metric', 'team:<ctxId>.plan', 'class:<martId>.key', 'metric:<metricId>.format', 'ratio:<id>', 'check.goal.pk'
+  id: string;                 // e.g. 'goal.metric', 'team:<ctxId>.plan', 'ratio:<id>', 'check.goal.pk'
   block: BlockId;
   /** A per-class or per-team sub-group title, such as the class title. */
   group?: string;

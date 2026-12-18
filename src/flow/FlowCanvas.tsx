@@ -126,6 +126,15 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     setHovered((h) => (h && stepIds.includes(h) ? h : null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepsKey]);
+  // a click on an icon or a step's metric pins its card, or lets it go
+  const toggleKept = (id: string) => { clearTimeout(timer.current); setHovered(null); setKept((k) => (k === id ? null : id)); };
+  // a pinned card also lets go on a press outside it, its icon and its metric (a step menu is outside the head, but belongs to the card)
+  useEffect(() => {
+    if (!kept || menu) return;
+    const away = (e: Event) => { if (!(e.target as Element | null)?.closest?.('.gy-flow-pop, .gy-flow-step, .gy-flow-label, .gy-menu, [role="menu"]')) setKept(null); };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [kept, menu]);
   const icons = useRef(new Map<string, HTMLButtonElement>());
   const pop = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ id: string; left: number; top: number; flip: boolean } | null>(null);
@@ -260,19 +269,28 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
                 type="button" className="gy-flow-step" style={{ left: iconLeft(i) }} ref={(el) => { if (el) icons.current.set(id, el); else icons.current.delete(id); }}
                 aria-label={cls.title} aria-pressed={kept === id} aria-haspopup="dialog" aria-expanded={open}
                 onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => enter(id, true)} onBlur={leave}
-                onClick={() => { clearTimeout(timer.current); setHovered(null); setKept((k) => (k === id ? null : id)); }}
+                onClick={() => toggleKept(id)}
               >
                 <span className="gy-flow-tile"><MartIcon icon={marts?.get(id)?.icon} size={20} aria-hidden="true" /></span>
-                <span className="gy-flow-label" aria-hidden="true" data-side={facesLeft(i) ? 'left' : 'right'} title={`${step.title}\n${step.metricLabel}`} style={{ maxWidth: labelMax(i) }} data-hidden={open ? true : undefined}>
-                  <span className="gy-card-title">{step.title}</span>
-                  <span className="gy-card-metric">{step.metricLabel}</span>
-                </span>
               </button>
+              <div
+                className="gy-flow-label" data-step={step.title} data-side={facesLeft(i) ? 'left' : 'right'} title={`${step.title}\n${step.metricLabel}`}
+                style={{ maxWidth: labelMax(i), ...(facesLeft(i) ? { right: Math.max(0, (width ?? 0) - iconLeft(i)) + 0.625 * r } : { left: iconLeft(i) + ICON_BOX + 0.625 * r }) }}
+                data-hidden={open ? true : undefined}
+                onPointerEnter={() => enter(id)} onPointerLeave={leave}
+              >
+                <span className="gy-card-title" aria-hidden="true">{step.title}</span>
+                <button
+                  type="button" className="gy-card-metric gy-flow-metric" aria-label={`${step.title}: ${step.metricLabel}, show card`} aria-pressed={kept === id}
+                  onFocus={() => enter(id, true)} onBlur={leave} onClick={() => toggleKept(id)}
+                >{step.metricLabel}</button>
+              </div>
               {open && (
                 <div
                   className="gy-flow-pop" ref={pop} data-flip={facesLeft(i) ? true : undefined}
                   style={place?.id === id ? { left: place.left, top: place.top } : { left: iconLeft(i), top: 0 }}
                   onPointerEnter={() => enter(id)} onPointerLeave={leave} onFocus={() => clearTimeout(timer.current)} onBlur={leave}
+                  onClick={(e) => { if ((e.target as Element).closest('.gy-card-metric')) toggleKept(id); }}
                 >
                   {card(cls, button, pickFor(step))}
                 </div>

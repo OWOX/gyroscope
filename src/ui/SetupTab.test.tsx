@@ -81,7 +81,7 @@ describe('tooltips', () => {
     const { container } = render(<SetupTab {...props([row({}), row({ id: 'b', title: 'Entities', state: 'done', current: 'Orders' })])} />);
     const btn = screen.getByRole('button', { name: 'About Business Critical Number' });
     expect(btn).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('button', { name: 'About Goal & Core Classes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: 'About Goal' })).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('tooltip')).toBeNull();
     fireEvent.click(btn);
     expect(btn).toHaveAttribute('aria-expanded', 'true');
@@ -159,8 +159,8 @@ describe('tooltips', () => {
 test('the block tile carries the worst open severity, with an accessible name', () => {
   const { container } = render(<SetupTab {...props([row({}), row({ id: 'g2', severity: 'warning' }), row({ id: 'b', block: 'ratios', severity: 'warning', title: 'Entities' }), row({ id: 'c', block: 'teams', severity: 'notice', title: 'Contexts' }), row({ id: 'd', block: 'metrics', state: 'done', current: 'x', title: 'Done' })])} />);
   const tile = (name: string) => container.querySelector(`.dm-collapsible[aria-label="${name}"] .dm-collapsible-icon`)!;
-  expect(tile('Goal & Core Classes')).toHaveAttribute('data-severity', 'error');
-  expect(tile('Goal & Core Classes')).toHaveAttribute('aria-label', '1 blocker left');
+  expect(tile('Goal')).toHaveAttribute('data-severity', 'error');
+  expect(tile('Goal')).toHaveAttribute('aria-label', '1 blocker left');
   expect(tile('Ratio Metrics')).toHaveAttribute('data-severity', 'warning');
   expect(tile('Contexts')).not.toHaveAttribute('data-severity');
   expect(tile('Metrics')).toHaveAttribute('aria-label', 'All set');
@@ -1152,7 +1152,7 @@ describe('0.5.5 fix round', () => {
 });
 
 describe('refresh button', () => {
-  const REFRESH = 'Refresh Goal & Core Classes suggestions from the current descriptions';
+  const REFRESH = 'Refresh Goal suggestions from the current descriptions';
   test('calls onRefresh without folding the card', () => {
     const p = props([row({})], { savedOpen: new Set(['goal.metric']) });
     const { container } = render(<SetupTab {...p} />);

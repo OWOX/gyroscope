@@ -2,7 +2,7 @@ import { Divide, Gauge, Settings2, ShieldCheck, Target, Users } from 'lucide-rea
 import type { BlockInfo, Severity } from './types';
 
 export const BLOCKS: BlockInfo[] = [
-  { id: 'goal', title: 'Goal & Core Classes', question: 'What number does the business live by, and what is it made of?', why: 'Every other setting is judged against it, and the core classes are drawn around it.', icon: Target },
+  { id: 'goal', title: 'Goal', question: 'What number does the business live by?', why: 'Every other setting is judged against it.', icon: Target },
   { id: 'teams', title: 'Contexts', question: 'Which contexts own a part of the goal?', why: 'To group the canvas by context and judge each on its own number.', icon: Users },
   { id: 'metrics', title: 'Metrics', question: 'Which classes and numbers make up the flow from cost to profit?', why: 'So every card reads at a glance, and the flow shows how value is made.', icon: Gauge },
   { id: 'ratios', title: 'Ratio Metrics', question: 'How well does one step turn into the next?', why: 'It shows how well one step turns into the next.', icon: Divide },

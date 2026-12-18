@@ -2,25 +2,21 @@ import type { MetricDef, Model } from '../types';
 import { flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { fieldAt, typeCategory } from '../model/aggregations';
 import { cardMetricName, fieldLabel, metricName } from '../model/metricName';
-import { layoutFor } from '../ui/layout';
 import { joinOf } from './join';
+import { stepClassIds } from '../value-flow/rules';
+import type { FlowSettings } from '../value-flow/types';
 import { FLOW_MAX, FLOW_MIN, type FlowMetric, type FlowStep, type FlowStepPrefs, type StackField } from './types';
 
 /** `id` is the card metric the option stands for. */
 export interface MetricOption { id: string; metric: FlowMetric; label: string; hint?: string }
 export interface MetricOptions { offered: MetricOption[]; others: { id: string; label: string }[] }
 
-/** Class ids as the canvas reads them: main, core, drivers. */
-export function readingOrder(model: Model): string[] {
-  const l = layoutFor(model, new Set());
-  return [...(l.main ? [l.main] : []), ...l.core, ...l.drivers].map((c) => c.id);
-}
-
-/** The selected classes in reading order, the first one moved to the end. */
-export function stepOrder(model: Model, selected: readonly string[]): string[] {
-  const order = readingOrder(model);
-  const [first, ...rest] = order.filter((id) => selected.includes(id));
-  return first === undefined ? [] : [...rest, first];
+/** The value flow's classes in flow order (stage, then position), kept when their Data Mart is a class on the canvas. */
+export function stepOrder(model: Model, flow: FlowSettings | null): string[] {
+  if (!flow) return [];
+  const byId = new Map(flow.classes.map((c) => [c.id, c]));
+  const known = new Set(model.classes.map((c) => c.id));
+  return stepClassIds(flow).flatMap((id) => { const m = byId.get(id)?.entityMartId; return m && known.has(m) ? [m] : []; });
 }
 
 const metricsOf = (classId: string, model: Model): MetricDef[] => {
@@ -92,13 +88,14 @@ export function resolveStep(classId: string, prefs: FlowStepPrefs | undefined, m
 
 /** Why the Flow button is off, or null. Checks run in a fixed order and the first failure wins. */
 export function flowBlocker(a: {
-  range: boolean; selected: readonly string[]; model: Model; visibleIds: ReadonlySet<string> | null;
+  range: boolean; flow: FlowSettings | null; model: Model; visibleIds: ReadonlySet<string> | null;
   details: ReadonlyMap<string, MartDetail> | undefined; blendables: ReadonlyMap<string, Blendable> | undefined;
 }): string | null {
   if (!a.range) return 'Pick a date range to see a flow';
-  const ids = stepOrder(a.model, a.selected);
-  if (ids.length < FLOW_MIN) return `Select ${FLOW_MIN} or more cards to see a flow`;
-  if (ids.length > FLOW_MAX) return `A flow takes up to ${FLOW_MAX} cards`;
+  if (!a.flow) return "An admin hasn't set up the value flow yet";
+  const ids = stepOrder(a.model, a.flow);
+  if (ids.length < FLOW_MIN) return `The value flow needs ${FLOW_MIN} or more classes on the canvas`;
+  if (ids.length > FLOW_MAX) return `A flow takes up to ${FLOW_MAX} classes`;
   const title = (id: string) => a.model.classes.find((c) => c.id === id)?.title ?? id;
   const hidden = ids.find((id) => a.visibleIds && !a.visibleIds.has(id));
   if (hidden !== undefined) return `You don't have access to ${title(hidden)}`;

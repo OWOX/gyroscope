@@ -25,7 +25,7 @@ import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
 import { ClassPanel } from './value-flow/ClassPanel';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
-import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
+import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn } from './flow/prefs';
 import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
@@ -125,11 +125,10 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   cacheNow.current = cache;
   // bumped once the member and view settings are in, so Setup loads with the right role
   const [loadedTick, setLoadedTick] = useState(0);
-  // the member's flow: the selected cards, each step's metric and stack, collapsed nodes and rules; saved per member
+  // the member's flow: each step's metric and stack, collapsed nodes and rules; saved per member
   const [flowPrefs, setFlowPrefs] = useState<FlowPrefs>(EMPTY_FLOW);
   // bumps on Refresh while Flow is on: every flow read runs again
   const [flowVersion, setFlowVersion] = useState(0);
-  const focusAfterPick = useRef<string | null>(null);
   const flowSave = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onModel = useCallback((d: Derived, graph: Graph) => {
@@ -264,11 +263,12 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   };
   useEffect(() => () => { if (flowSave.current) clearTimeout(flowSave.current); }, []);
 
-  // the schema checks wait for the details and blendables; a selected card with no loaded details is a blocker of its own
-  const flowIds = useMemo(() => (model ? stepOrder(model, flowPrefs.selected) : []), [model, flowPrefs.selected]);
+  // the steps are the saved value flow's classes; the schema checks wait for the details and blendables, and a step with no loaded details is a blocker of its own
+  const savedFlow = setup.settings?.flow ?? null;
+  const flowIds = useMemo(() => (model ? stepOrder(model, savedFlow) : []), [model, savedFlow]);
   const flowPending = !detailsNow || !blendablesNow;
   const blocker = model
-    ? flowBlocker({ range: !!range, selected: flowPrefs.selected, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
+    ? flowBlocker({ range: !!range, flow: savedFlow, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
     : null;
   // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
   // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.
@@ -357,20 +357,8 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (r === null) { refreshId.current++; setRefreshing(false); setLoading(false); setProgress(null); }
     setRange(r); setCompare(next); remember(next);
   };
-  // the ontology card that was picked is gone once metrics show; its metrics card takes the focus
-  useEffect(() => {
-    const id = focusAfterPick.current;
-    if (!id || !range) return;
-    focusAfterPick.current = null;
-    document.querySelector<HTMLElement>(`[data-class-id="${id}"][role="button"]`)?.focus();
-  }, [range]);
-  /** A pick on the ontology view opens the metrics view on the last 28 days and selects the card; it never toggles it off. */
-  const pickCard = (id: string) => {
-    if (range) return changeFlow(toggleSelected(flowPrefs, id));
-    focusAfterPick.current = id;
-    changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare);
-    if (!flowPrefs.selected.includes(id)) changeFlow(toggleSelected(flowPrefs, id));
-  };
+  /** A pick on the ontology view opens the metrics view on the last 28 days. */
+  const pickCard = () => changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare);
   const saveSettingsAndLeave = async (s: ViewSettings, discardSetup = false) => {
     try {
       await saveViewSettings(store, { defaultPreset: s.defaultPreset, comparisonDefault: s.comparisonDefault, weekStart: s.weekStart });
@@ -427,7 +415,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           <Canvas
             mode={range ? 'metrics' : 'ontology'}
             tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={refreshAll} onSettings={() => openSettings()} flow={<FlowButton on={flowOn} blocker={blocker} onToggle={() => changeFlow(setOn(flowPrefs, !flowPrefs.on))} />} />}
-            selected={new Set(flowPrefs.selected)} onSelect={pickCard}
+            onPick={pickCard}
             flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps ? { owox, model, steps: flowSteps, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
             model={model} cache={cache} visibleIds={visible} details={detailsNow} marts={marts}
             compareLabel={range ? compareLabel(range, compare, now(), settings.weekStart) ?? undefined : undefined}

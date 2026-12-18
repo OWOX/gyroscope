@@ -215,8 +215,8 @@ test('General Save with picks: the choices are honest, a failed save keeps the p
   fireEvent.click(screen.getByRole('tab', { name: 'General' }));
   hooks.fail = true;
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  expect(screen.getByText('Discard Setup changes?')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Discard Setup changes' }));
+  expect(screen.getByText('Discard changes?')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
   expect(await screen.findByText(/Couldn't save settings/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Setup' }));
@@ -224,7 +224,7 @@ test('General Save with picks: the choices are honest, a failed save keeps the p
   fireEvent.click(screen.getByRole('tab', { name: 'General' }));
   hooks.fail = false;
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Discard Setup changes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Back' })).toBeNull());
   await openSetup();
   await screen.findAllByText('Business Critical Number');
