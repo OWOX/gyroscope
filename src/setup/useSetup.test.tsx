@@ -720,71 +720,126 @@ describe('value flow', () => {
     expect((await loadSetup(store)).settings.flow?.stages[0]!.name).toBe('Spend');
   });
 
+  const withRefunds = (r: { current: ReturnType<typeof useSetup> }, plan: unknown = null) => {
+    const d = r.current.valueFlow!.draft;
+    const cls = d.flow.classes.find((c) => c.entityMartId === 'orders')!;
+    const refunds = { ...cls.metrics[0]!, id: 'orders:refunds:SUM', name: 'Refunds', plan: plan as never, fact: { ...cls.metrics[0]!.fact, measure: { field: 'refunds', fn: 'SUM' as const }, alias: 'Refunds' } };
+    return { ...d, flow: { ...d.flow, classes: d.flow.classes.map((c) => (c === cls ? { ...c, metrics: [...c.metrics, refunds] } : c)) } };
+  };
+  const refundsPlan = { martId: 'orders', measure: { field: 'refunds', fn: 'SUM' as const }, dateField: 'date', shape: 'daily' as const };
+  const dated = () => fakeOwox({
+    projectDescription: 'We sell shoes', contexts: [],
+    marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
+    details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }, { name: 'refunds', type: 'NUMERIC', isPrimaryKey: false }] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
+    rows: () => [],
+  });
+  const rowOf = (r: { current: ReturnType<typeof useSetup> }, id: string) => r.current.props.rows.find((x) => x.id === id)!;
+  const saveFlow = async (r: { current: ReturnType<typeof useSetup> }) => {
+    await act(async () => r.current.props.onSave());
+    await waitFor(() => expect(r.current.props.dirty).toBe(0));
+  };
+
   test('a Setup goal pick moves the flow target', async () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store);
     await act(async () => result.current.valueFlow!.open());
-    const d = result.current.valueFlow!.draft;
-    const cls = d.flow.classes.find((c) => c.entityMartId === 'orders')!;
-    const refunds = { ...cls.metrics[0]!, id: 'orders:refunds:SUM', name: 'Refunds', fact: { ...cls.metrics[0]!.fact, measure: { field: 'refunds', fn: 'SUM' as const }, alias: 'Refunds' } };
-    await act(async () => result.current.valueFlow!.edit({ ...d, flow: { ...d.flow, classes: d.flow.classes.map((c) => (c === cls ? { ...c, metrics: [...c.metrics, refunds] } : c)) } }));
-    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
-    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:refunds'));
-    expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
-  });
-
-  const withRefunds = (r: { current: ReturnType<typeof useSetup> }) => {
-    const d = r.current.valueFlow!.draft;
-    const cls = d.flow.classes.find((c) => c.entityMartId === 'orders')!;
-    const refunds = { ...cls.metrics[0]!, id: 'orders:refunds:SUM', name: 'Refunds', fact: { ...cls.metrics[0]!.fact, measure: { field: 'refunds', fn: 'SUM' as const }, alias: 'Refunds' } };
-    return { ...d, flow: { ...d.flow, classes: d.flow.classes.map((c) => (c === cls ? { ...c, metrics: [...c.metrics, refunds] } : c)) } };
-  };
-
-  test('a star edit then a goal pick: the goal pick wins', async () => {
-    const store = memoryCollections(); await seed(store);
-    const { result } = await start(store);
-    await act(async () => result.current.valueFlow!.open());
-    await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
-    expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
-    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:revenue'));
-    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
-  });
-
-  test('a goal pick then a star edit: the star wins, Save writes it, and the retarget alone is no extra change', async () => {
-    const store = memoryCollections(); await seed(store);
-    const { result } = await start(store);
-    await act(async () => result.current.valueFlow!.open());
-    await act(async () => result.current.props.onSave());
-    await waitFor(() => expect(result.current.props.dirty).toBe(0));
     await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
-    await act(async () => result.current.props.onSave());
-    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(result.current.valueFlow!.target).toBe('orders:revenue:SUM');
     await act(async () => result.current.props.onPick('goal.metric', 'field:orders:refunds'));
-    // the pick (1) retargets the staged flow only; the flow itself is unchanged
-    expect(result.current.props.dirty).toBe(1);
-    await act(async () => result.current.valueFlow!.edit({ ...result.current.valueFlow!.draft, target: 'orders:revenue:SUM' }));
-    expect(result.current.valueFlow!.draft.target).toBe('orders:revenue:SUM');
-    await act(async () => result.current.props.onSave());
-    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(result.current.valueFlow!.target).toBe('orders:refunds:SUM');
+  });
+
+  test("a star click stages one goal pick and Setup's goal row shows the starred metric", async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
+    const before = result.current.props.dirty;
+    const row = JSON.stringify(rowOf(result, 'goal.metric'));
+    await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
+    expect(result.current.props.dirty).toBe(before + 1);
+    expect(result.current.props.picked['goal.metric']).toBe('flow:orders:refunds:SUM');
+    expect(result.current.valueFlow!.target).toBe('orders:refunds:SUM');
+    expect(JSON.stringify(rowOf(result, 'goal.metric'))).not.toBe(row);
+    expect(JSON.stringify(rowOf(result, 'goal.metric'))).toMatch(/[Rr]efunds/);
+    await saveFlow(result);
+    expect((await loadSetup(store)).settings.goal?.measure.field).toBe('refunds');
+  });
+
+  test("star, then a goal.plan pick, then cancelling that pick: Save writes the starred goal with the metric's own plan", async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store, { owox: dated() });
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result, refundsPlan)));
+    await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
+    await act(async () => result.current.props.onPick('goal.plan', 'field:orders:revenue_plan'));
+    expect(result.current.valueFlow!.target).toBe('orders:refunds:SUM');
+    expect(result.current.valueFlow!.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:refunds:SUM')!.plan?.measure.field).toBe('revenue_plan');
+    await act(async () => result.current.props.onPick('goal.plan', null));
+    await saveFlow(result);
+    const { settings } = await loadSetup(store);
+    expect(settings.goal?.measure.field).toBe('refunds');
+    expect(settings.goal?.plan).toEqual(refundsPlan);
+    expect(settings.flow!.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:refunds:SUM')!.plan).toEqual(refundsPlan);
+  });
+
+  test('goal pick then star: star wins; star then goal.metric pick: the pick wins', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
+    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:refunds'));
+    await act(async () => result.current.valueFlow!.setTarget('orders:revenue:SUM'));
+    expect(result.current.valueFlow!.target).toBe('orders:revenue:SUM');
+    await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
+    expect(result.current.valueFlow!.target).toBe('orders:refunds:SUM');
+    await act(async () => result.current.props.onPick('goal.metric', 'field:orders:revenue'));
+    expect(result.current.valueFlow!.target).toBe('orders:revenue:SUM');
+    await saveFlow(result);
     expect((await loadSetup(store)).settings.goal?.measure.field).toBe('revenue');
   });
 
+  test('Discard after a star drops it', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
+    await saveFlow(result);
+    await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
+    expect(result.current.props.dirty).toBe(1);
+    await act(async () => result.current.props.onDiscard());
+    expect(result.current.props.dirty).toBe(0);
+    expect(result.current.valueFlow!.target).toBe('orders:revenue:SUM');
+  });
+
+  test('a star on a metric that is gone is ignored', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.setTarget('orders:nothing:SUM'));
+    expect(result.current.props.picked).toEqual({});
+  });
+
+  test('with a staged flow, cancelling a goal.date pick restores the saved date on Save', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store, { owox: dated() });
+    await act(async () => result.current.valueFlow!.open());
+    await saveFlow(result);
+    await act(async () => result.current.props.onPick('goal.date', 'field:orders:shipped'));
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    expect(result.current.valueFlow!.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:revenue:SUM')!.fact.dateField).toBe('shipped');
+    await act(async () => result.current.props.onPick('goal.date', null));
+    await saveFlow(result);
+    const { settings } = await loadSetup(store);
+    expect(settings.goal?.dateField).toBe('date');
+    expect(settings.flow!.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:revenue:SUM')!.fact.dateField).toBe('date');
+  });
+
   describe('goal picks with a flow', () => {
-    const dated = () => fakeOwox({
-      projectDescription: 'We sell shoes', contexts: [],
-      marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
-      details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'shipped', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }, { name: 'revenue_plan', type: 'NUMERIC', isPrimaryKey: false }, { name: 'refunds', type: 'NUMERIC', isPrimaryKey: false }] } },
-      blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'] } },
-      rows: () => [],
-    });
     const target = (r: { current: ReturnType<typeof useSetup> }) => {
-      const d = r.current.valueFlow!.draft;
-      return d.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === d.target)!;
-    };
-    const rowOf = (r: { current: ReturnType<typeof useSetup> }, id: string) => r.current.props.rows.find((x) => x.id === id)!;
-    const saveFlow = async (r: { current: ReturnType<typeof useSetup> }) => {
-      await act(async () => r.current.props.onSave());
-      await waitFor(() => expect(r.current.props.dirty).toBe(0));
+      const d = r.current.valueFlow!;
+      return d.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === d.target)!;
     };
 
     test('a plan, date and shape pick with a staged flow survive in the draft and the saved doc', async () => {
@@ -834,36 +889,15 @@ describe('value flow', () => {
       expect((await loadSetup(store)).settings.goal?.plan?.measure.field).toBe('revenue_plan');
     });
 
-    test('a star edit, then a goal plan pick, then Save: the plan lands on the starred metric and the goal stays on it', async () => {
-      const store = memoryCollections(); await seed(store);
-      const { result } = await start(store, { owox: dated() });
-      await act(async () => result.current.valueFlow!.open());
-      await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
-      await act(async () => result.current.props.onPick('goal.plan', 'field:orders:revenue_plan'));
-      expect(result.current.valueFlow!.draft.target).toBe('orders:refunds:SUM');
-      expect(target(result).plan?.measure.field).toBe('revenue_plan');
-      await saveFlow(result);
-      const { settings } = await loadSetup(store);
-      expect(settings.goal?.measure.field).toBe('refunds');
-      expect(settings.goal?.plan?.measure.field).toBe('revenue_plan');
-      const all = settings.flow!.classes.flatMap((c) => c.metrics);
-      expect(all.find((m) => m.id === 'orders:refunds:SUM')!.plan).toEqual(settings.goal!.plan);
-      expect(all.find((m) => m.id === 'orders:revenue:SUM')!.plan).toBeNull();
-    });
-
-    test('an aggregation pick keeps the star on the updated metric', async () => {
+    test('an aggregation pick moves the goal; the flow has no metric on it until one is added', async () => {
       const store = memoryCollections(); await seed(store);
       const { result } = await start(store, { owox: dated() });
       await act(async () => result.current.valueFlow!.open());
       const agg = rowOf(result, 'goal.aggregation').options.find((o) => !o.id.startsWith('agg:SUM'))!;
       await act(async () => result.current.props.onPick('goal.aggregation', agg.id));
-      const fn = agg.id.split(':')[1]!;
-      expect(result.current.valueFlow!.draft.target).toBe(`orders:revenue:${fn}`);
-      expect(target(result).fact.measure.fn).toBe(fn);
+      expect(result.current.valueFlow!.target).toBeNull();
       await saveFlow(result);
-      const { settings } = await loadSetup(store);
-      expect(settings.goal?.measure.fn).toBe(fn);
-      expect(settings.flow!.classes.flatMap((c) => c.metrics).some((m) => m.id === `orders:revenue:${fn}`)).toBe(true);
+      expect((await loadSetup(store)).settings.goal?.measure.fn).toBe(agg.id.split(':')[1]);
     });
   });
 
@@ -874,16 +908,6 @@ describe('value flow', () => {
     const before = ids();
     await act(async () => result.current.props.onPick(result.current.props.rows.find((r) => r.dismissable)!.id, 'dismiss'));
     expect(ids()).toBe(before);
-  });
-
-  test("Setup's goal row shows a star staged on Value flow", async () => {
-    const store = memoryCollections(); await seed(store);
-    const { result } = await start(store);
-    await act(async () => result.current.valueFlow!.open());
-    const before = JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'));
-    await act(async () => result.current.valueFlow!.edit({ ...withRefunds(result), target: 'orders:refunds:SUM' }));
-    expect(JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'))).not.toBe(before);
-    expect(JSON.stringify(result.current.props.rows.find((r) => r.id === 'goal.metric'))).toMatch(/[Rr]efunds/);
   });
 
   test('a flow-only edit makes dirty above 0, the count the leave guard reads', async () => {

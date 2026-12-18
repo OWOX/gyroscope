@@ -74,7 +74,7 @@ export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab 
           {setup && <SetupTab {...setup} onTab={go} progressSlot={progressSlot} />}
         </div>
         <div className="dm-page-content" role="tabpanel" id="gy-panel-value-flow" aria-labelledby="gy-tab-value-flow" hidden={tab !== 'value-flow'}>
-          {tab === 'value-flow' && (valueFlow ? <ValueFlowTab {...valueFlow} /> : <p className="gy-muted">Loading…</p>)}
+          {tab === 'value-flow' && (valueFlow ? <ValueFlowTab {...valueFlow} onOpenSetup={() => go('setup')} /> : <p className="gy-muted">Loading…</p>)}
         </div>
         <div className="dm-page-content" role="tabpanel" id="gy-panel-schedules" aria-labelledby="gy-tab-schedules" hidden={tab !== 'schedules'}>
           {tab === 'schedules' && schedules && <SchedulesTab {...schedules} />}

@@ -22,9 +22,10 @@ const normalized = (f: FlowSettings): FlowSettings => {
 };
 
 /** The side panel of one class: its entity Data Mart, column, links and metrics. Every change stages the whole next draft. */
-export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState; classId: string; onClose: () => void }) {
+export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: ValueFlowState; classId: string; onClose: () => void; onOpenSetup?: () => void }) {
   const { draft, graph, readOnly } = state;
-  const { flow, target } = draft;
+  const { flow } = draft;
+  const { target } = state;
   const cls = flow.classes.find((c) => c.id === classId);
   const [problem, setProblem] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
@@ -32,14 +33,13 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   if (!cls) return null;
 
   const commit = (next: FlowDraft) => { setProblem(''); state.edit(next); };
-  const setClass = (patch: Partial<FlowClass>) => commit({ flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? { ...c, ...patch } : c)) }, target });
+  const setClass = (patch: Partial<FlowClass>) => commit({ flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? { ...c, ...patch } : c)) } });
   const dropMetrics = (ids: string[]): FlowDraft => ({
     flow: {
       ...flow,
       classes: flow.classes.map((c) => (c.id === classId ? { ...c, metrics: c.metrics.filter((m) => !ids.includes(m.id)) } : c)),
       links: flow.links.filter((l) => !(l.from.classId === classId && ids.includes(l.from.metricId)) && !(l.to.classId === classId && ids.includes(l.to.metricId))),
     },
-    target: target && ids.includes(target) ? null : target,
   });
 
   const entityOptions = entityCandidates(graph, flow, classId).map((n) => ({ value: n.id, label: n.title }));
@@ -68,7 +68,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     const f = normalized(flow);
     const order = colOf(f, stageId).length;
     if (!stagePlace(f, stageId, order)) return;
-    commit({ flow: { ...f, classes: f.classes.map((c) => (c.id === classId ? { ...c, stageId, order } : c)) }, target });
+    commit({ flow: { ...f, classes: f.classes.map((c) => (c.id === classId ? { ...c, stageId, order } : c)) } });
   };
   const nudge = (d: -1 | 1) => {
     const f = normalized(flow);
@@ -76,7 +76,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     const me = col.find((c) => c.id === classId)!;
     const other = col[col.indexOf(me) + d];
     if (!other || !stagePlace(f, cls.stageId, other.order + d * 0.5)) return;
-    commit({ flow: { ...f, classes: f.classes.map((c) => (c.id === me.id ? { ...c, order: other.order } : c.id === other.id ? { ...c, order: me.order } : c)) }, target });
+    commit({ flow: { ...f, classes: f.classes.map((c) => (c.id === me.id ? { ...c, order: other.order } : c.id === other.id ? { ...c, order: me.order } : c)) } });
   };
   const col = colOf(normalized(flow), cls.stageId);
   const pos = col.findIndex((c) => c.id === classId);
@@ -87,13 +87,13 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const targets = flow.classes.filter((c) => c.id !== classId && linkProblem(flow, classId, c.id) === null);
   const metricOpts = (c: FlowClass | undefined) => (c?.metrics ?? []).map((m) => ({ value: m.id, label: m.name }));
   const startAdd = () => { const t = targets[0]; if (t) setAdding({ to: t.id, fromMetric: cls.metrics[0]?.id ?? '', toMetric: t.metrics[0]?.id ?? '' }); };
-  const patchLink = (id: string, patch: Partial<FlowLink>) => commit({ flow: { ...flow, links: flow.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) }, target });
+  const patchLink = (id: string, patch: Partial<FlowLink>) => commit({ flow: { ...flow, links: flow.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) } });
   const addLink = () => {
     const to = adding && classById(adding.to);
     const a = cls.metrics.find((m) => m.id === adding?.fromMetric);
     const b = to?.metrics.find((m) => m.id === adding?.toMetric);
     if (!adding || !to || !a || !b) return;
-    commit({ flow: { ...flow, links: [...flow.links, { id: newId('l'), from: { classId, metricId: a.id }, to: { classId: to.id, metricId: b.id }, name: `${a.name} → ${b.name}` }] }, target });
+    commit({ flow: { ...flow, links: [...flow.links, { id: newId('l'), from: { classId, metricId: a.id }, to: { classId: to.id, metricId: b.id }, name: `${a.name} → ${b.name}` }] } });
     setAdding(null);
   };
 
@@ -101,12 +101,10 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const reach = factMarts(cls.entityMartId, graph);
   const editMetric = (old: FlowMetric, next: FlowMetric) => {
     const id = metricId(next.fact.martId, next.fact.measure);
-    if (old.id === target && !(next.fact.martId === cls.entityMartId && next.fact.dateField)) { setProblem(MOVE_TARGET); return; }
     if (id !== old.id && cls.metrics.some((m) => m.id === id)) { setProblem(`${cls.name} already has a metric on that field`); return; }
     const end = (e: FlowLink['from']) => (e.classId === classId && e.metricId === old.id ? { ...e, metricId: id } : e);
     commit({
       flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? { ...c, metrics: c.metrics.map((m) => (m.id === old.id ? { ...next, id } : m)) } : c)), links: flow.links.map((l) => ({ ...l, from: end(l.from), to: end(l.to) })) },
-      target: target === old.id ? id : target,
     });
   };
   const addMetric = () => {
@@ -128,7 +126,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const removeClass = () => holdsTarget ? setProblem(MOVE_TARGET) : setAsk({
     title: `Remove ${cls.name}?`, text: 'The class and the links that touch it will be removed.', confirm: 'Remove class',
     run: () => {
-      commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) }, target: target });
+      commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) } });
       onClose();
     },
   });
@@ -165,7 +163,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
             {readOnly ? <span className="gy-vf-ft">{l.name}</span> : (
               <div className="gy-vf-mrow">
                 <input className="gy-input" aria-label={`Name of link to ${to?.name}`} value={l.name} onChange={(e) => patchLink(l.id, { name: e.target.value })} />
-                <button type="button" className="gy-btn" aria-label={`Remove link to ${to?.name}`} onClick={() => commit({ flow: { ...flow, links: flow.links.filter((x) => x.id !== l.id) }, target })}>Remove</button>
+                <button type="button" className="gy-btn" aria-label={`Remove link to ${to?.name}`} onClick={() => commit({ flow: { ...flow, links: flow.links.filter((x) => x.id !== l.id) } })}>Remove</button>
               </div>
             )}
           </div>
@@ -186,8 +184,8 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
 
       <h4>Metrics</h4>
       {cls.metrics.map((m, i) => (
-        <MetricEditor key={i} cls={cls} metric={m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id}
-          onChange={(next) => editMetric(m, next)} onTarget={() => (target === m.id ? setProblem(KEEP_TARGET) : commit({ flow, target: m.id }))} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
+        <MetricEditor key={i} cls={cls} metric={m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
+          onChange={(next) => editMetric(m, next)} onTarget={() => (target === m.id ? setProblem(KEEP_TARGET) : (setProblem(''), state.setTarget(m.id)))} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
       ))}
       {!readOnly && <button type="button" className="gy-btn" onClick={addMetric}>+ Add metric</button>}
       {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}

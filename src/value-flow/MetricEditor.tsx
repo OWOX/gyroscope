@@ -64,10 +64,12 @@ interface Props {
   cls: FlowClass; metric: FlowMetric; nodes: MartNode[]; factMartIds: string[]; readOnly: boolean; isTarget: boolean;
   /** Replaces the metric; the panel remaps links and the target when its id changes. */
   onChange: (next: FlowMetric) => void; onTarget: () => void; onRemove: () => void;
+  /** Switches Settings to the Setup tab, where the target's fact and plan are set. */
+  onOpenSetup?: () => void;
 }
 
 /** One metric of a class: name, fact, plan, forecast, format, card and target. */
-export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isTarget, onChange, onTarget, onRemove }: Props) {
+export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isTarget, onChange, onTarget, onRemove, onOpenSetup }: Props) {
   const factNode = nodes.find((n) => n.id === m.fact.martId);
   const factMarts = nodes.filter((n) => factMartIds.includes(n.id));
   const joined = m.fact.martId !== cls.entityMartId;
@@ -90,6 +92,8 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
   const dates = factNode ? withCurrent(dateCandidates(factNode).map((c) => ({ value: c.path, label: c.label })), m.fact.dateField) : [];
   const forecastMode = m.forecast === null ? 'none' : m.forecast.kind;
   const who = m.name;
+  // the target's fact and plan are Setup's goal: shown here, changed there
+  const locked = readOnly || isTarget;
 
   return (
     <fieldset className="gy-vf-metric" aria-label={`Metric ${who}`}>
@@ -98,19 +102,20 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
         {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">
-        <Pick label={`Fact Data Mart of ${who}`} value={m.fact.martId} readOnly={readOnly} options={withCurrent(martOpts(factMarts), m.fact.martId)} onChange={(id) => setFact(id, null, undefined)} />
-        <Pick label={`Fact field of ${who}`} value={m.fact.measure.field} readOnly={readOnly} options={factFields} onChange={(p) => setFact(m.fact.martId, p, m.fact.dateField)} />
-        <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={readOnly} disabled={m.fact.measure.fn === null}
+        <Pick label={`Fact Data Mart of ${who}`} value={m.fact.martId} readOnly={locked} options={withCurrent(martOpts(factMarts), m.fact.martId)} onChange={(id) => setFact(id, null, undefined)} />
+        <Pick label={`Fact field of ${who}`} value={m.fact.measure.field} readOnly={locked} options={factFields} onChange={(p) => setFact(m.fact.martId, p, m.fact.dateField)} />
+        <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
           options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
           onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
-        <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={readOnly} options={[{ value: '', label: 'No date field' }, ...dates]}
+        <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={locked} options={[{ value: '', label: 'No date field' }, ...dates]}
           onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} />
       </div>
+      {isTarget && <p className="gy-vf-note"><button type="button" className="gy-btn" onClick={onOpenSetup} disabled={!onOpenSetup}>Set in Setup, Goal</button></p>}
       {joined && <p className="gy-vf-note">Shows on the main canvas once the flow view ships</p>}
       <div className="gy-vf-grid">
-        <SeriesPicker prefix={`Plan of ${who}`} none readOnly={readOnly} graphNodes={nodes} value={m.plan}
+        <SeriesPicker prefix={`Plan of ${who}`} none readOnly={locked} graphNodes={nodes} value={m.plan}
           onChange={(v) => onChange({ ...m, plan: v && { ...v, shape: m.plan?.shape ?? (m.fact.kind === 'level' ? 'level' : 'daily') } })} />
-        {m.plan && <Pick label={`Plan shape of ${who}`} value={m.plan.shape} readOnly={readOnly} options={SHAPES.map(([v, l]) => ({ value: v, label: l }))} onChange={(s) => onChange({ ...m, plan: { ...m.plan!, shape: s as PlanShape } })} />}
+        {m.plan && <Pick label={`Plan shape of ${who}`} value={m.plan.shape} readOnly={locked} options={SHAPES.map(([v, l]) => ({ value: v, label: l }))} onChange={(s) => onChange({ ...m, plan: { ...m.plan!, shape: s as PlanShape } })} />}
       </div>
       <div className="gy-vf-grid">
         <Pick label={`Forecast of ${who}`} value={forecastMode} readOnly={readOnly}

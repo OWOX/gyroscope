@@ -33,9 +33,11 @@ const flow = (): FlowSettings => ({
 const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSettings = flow(), target: string | null = null) => {
   const edit = vi.fn<(d: FlowDraft) => void>();
   const onClose = vi.fn();
-  const state: ValueFlowState = { draft: { flow: f, target }, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, open: vi.fn(), notice: null, ...over };
-  render(<ClassPanel state={state} classId={classId} onClose={onClose} />);
-  return { edit, onClose };
+  const setTarget = vi.fn<(id: string) => void>();
+  const onOpenSetup = vi.fn();
+  const state: ValueFlowState = { draft: { flow: f }, target, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, setTarget, open: vi.fn(), notice: null, ...over };
+  render(<ClassPanel state={state} classId={classId} onClose={onClose} onOpenSetup={onOpenSetup} />);
+  return { edit, onClose, setTarget, onOpenSetup };
 };
 const last = (edit: ReturnType<typeof setup>['edit']) => edit.mock.calls.at(-1)![0];
 const opts = (el: HTMLElement) => within(el).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
@@ -51,14 +53,40 @@ test('fact Data Mart options are the entity mart and its joined marts only', () 
   expect(opts(screen.getByLabelText('Fact Data Mart of Users'))).toEqual(['users', 'orders']);
 });
 
-test('the star is disabled for a joined-mart metric and sets target otherwise', () => {
+test('the star is disabled for a joined-mart metric and calls setTarget otherwise', () => {
   const f = flow();
   f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
-  const { edit } = setup('a', {}, f);
+  const { edit, setTarget } = setup('a', {}, f);
   expect(screen.getByRole('button', { name: 'Target metric: Joined' })).toBeDisabled();
   expect(screen.getByText('Shows on the main canvas once the flow view ships')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
-  expect(last(edit).target).toBe(UID);
+  expect(setTarget).toHaveBeenCalledWith(UID);
+  expect(edit).not.toHaveBeenCalled();
+});
+
+test('clicking the star on another metric calls setTarget', () => {
+  const f = flow();
+  f.classes[0]!.metrics.push(metric('users', 'ltv', 'LTV', { id: 'users:ltv:SUM', fact: { ...fact('users', 'ltv', 'created_at'), measure: { field: 'ltv', fn: 'SUM' } } }));
+  const { setTarget } = setup('a', {}, f, UID);
+  fireEvent.click(screen.getByRole('button', { name: 'Target metric: LTV' }));
+  expect(setTarget).toHaveBeenCalledWith('users:ltv:SUM');
+});
+
+test("the star metric's plan and fact are read-only with Set in Setup, Goal", () => {
+  const { onOpenSetup } = setup('a', {}, flow(), UID);
+  for (const l of ['Fact Data Mart of Users', 'Fact field of Users', 'Aggregation of Users', 'Fact date field of Users', 'Plan of Users Data Mart']) expect(screen.queryByLabelText(l)).toBeNull();
+  // name, format and On the card stay editable
+  expect(screen.getByLabelText('Name of Users')).toBeEnabled();
+  expect(screen.getByLabelText('Format of Users')).toBeEnabled();
+  expect(screen.getByLabelText('On the card: Users')).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Set in Setup, Goal' }));
+  expect(onOpenSetup).toHaveBeenCalledTimes(1);
+});
+
+test('a metric that is not the star keeps editable fact fields and has no Set in Setup line', () => {
+  setup('a', {}, flow(), 'x:y:SUM');
+  expect(screen.getByLabelText('Fact field of Users')).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Set in Setup, Goal' })).toBeNull();
 });
 
 test('clicking the star of the current target refuses and says why', () => {
@@ -70,16 +98,6 @@ test('clicking the star of the current target refuses and says why', () => {
 
 describe('edits that would leave the target ineligible are refused', () => {
   const refused = (edit: ReturnType<typeof setup>['edit']) => { expect(edit).not.toHaveBeenCalled(); expect(screen.getByRole('status')).toHaveTextContent('Move the target metric first'); };
-  test('fact moved to a joined Data Mart', () => {
-    const { edit } = setup('a', {}, flow(), UID);
-    fireEvent.change(screen.getByLabelText('Fact Data Mart of Users'), { target: { value: 'orders' } });
-    refused(edit);
-  });
-  test('date field cleared', () => {
-    const { edit } = setup('a', {}, flow(), UID);
-    fireEvent.change(screen.getByLabelText('Fact date field of Users'), { target: { value: '' } });
-    refused(edit);
-  });
   test('entity Data Mart changed', () => {
     const { edit } = setup('a', {}, flow(), UID);
     fireEvent.change(screen.getByLabelText('Entity Data Mart'), { target: { value: 'leads' } });
@@ -103,8 +121,8 @@ test('focus stays on the aggregation select after changing it', () => {
   f.classes[0]!.metrics[0]!.fact.measure.fn = 'COUNT';
   f.classes[0]!.metrics[0]!.id = 'users:user_id:COUNT';
   const Host = () => {
-    const [d, setD] = useState<FlowDraft>({ flow: f, target: null });
-    const state: ValueFlowState = { draft: d, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null };
+    const [d, setD] = useState<FlowDraft>({ flow: f });
+    const state: ValueFlowState = { draft: d, target: null, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null };
     return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
   };
   render(<Host />);
@@ -143,18 +161,16 @@ test('Remove class removes its links after confirming', () => {
   const d = last(edit);
   expect(d.flow.classes.map((c) => c.id)).toEqual(['a', 'c']);
   expect(d.flow.links).toEqual([]);
-  expect(d.target).toBe('x:y:SUM');
   expect(onClose).toHaveBeenCalled();
 });
 
-test('changing the fact field recomputes the id and updates links and the target', () => {
-  const { edit } = setup('a', {}, flow(), UID);
+test('changing the fact field recomputes the id and updates links', () => {
+  const { edit } = setup('a');
   fireEvent.change(screen.getByLabelText('Fact field of Users'), { target: { value: 'ltv' } });
   const d = last(edit);
   const id = 'users:ltv:SUM';
   expect(d.flow.classes[0]!.metrics[0]!.id).toBe(id);
   expect(d.flow.links[0]!.from.metricId).toBe(id);
-  expect(d.target).toBe(id);
 });
 
 test('a stage change that would turn a link backward says why and changes nothing', () => {

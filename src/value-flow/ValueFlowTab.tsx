@@ -5,16 +5,19 @@ import { FlowBoard } from './FlowBoard';
 interface Props {
   state: ValueFlowState;
   martIcons: Record<string, string | null>;
-  panel: (classId: string, close: () => void) => ReactNode;
+  panel: (classId: string, close: () => void, onOpenSetup?: () => void) => ReactNode;
+  /** Switches Settings to the Setup tab; the target metric's fact and plan are set there. */
+  onOpenSetup?: () => void;
 }
 
 /** The Value flow tab: the canvas of columns, classes and links, with the selected class's panel on the right. */
-export function ValueFlowTab({ state, martIcons, panel }: Props) {
+export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const { open } = state;
   useEffect(() => { open(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const { flow, target } = state.draft;
+  const { flow } = state.draft;
+  const { target } = state;
   const current = selected && flow.classes.some((c) => c.id === selected) ? selected : null;
   const flowWarnings = state.warnings.filter((w) => w.classId === null);
 
@@ -27,7 +30,7 @@ export function ValueFlowTab({ state, martIcons, panel }: Props) {
         <p role="status" className="gy-vf-problem">{problem}</p>
         <FlowBoard
           flow={flow} target={target} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
-          onSelect={setSelected} onChange={(next) => state.edit({ flow: next, target })} onProblem={setProblem}
+          onSelect={setSelected} onChange={(next) => state.edit({ flow: next })} onProblem={setProblem}
         >
           <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : "Drag from a card's right edge to the class it leads to. Click a card to edit its metrics."}</span>
           <div className="gy-vf-legend">
@@ -37,7 +40,7 @@ export function ValueFlowTab({ state, martIcons, panel }: Props) {
           </div>
         </FlowBoard>
       </div>
-      {current && <aside className="gy-vf-panel">{panel(current, () => setSelected(null))}</aside>}
+      {current && <aside className="gy-vf-panel">{panel(current, () => setSelected(null), onOpenSetup)}</aside>}
     </div>
   );
 }
