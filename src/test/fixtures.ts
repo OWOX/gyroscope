@@ -9,3 +9,17 @@ export const model: Model = {
 
 /** Seeds the shared model doc without the conflict check. */
 export const seedShared = (store: { collections<T>(name: string): { put(id: string, doc: T): Promise<unknown> } }, m: Model) => store.collections<Model>('ontology_project').put('current', m);
+
+/** A schema field for a fixture Data Mart. */
+export const fxField = (name: string, type: string, over: object = {}) => ({ name, type, isPrimaryKey: false, ...over });
+/** A fixture Data Mart; `sources` are the joins OWOX offers from it (aliasPath → Data Mart id). */
+export const fxMart = (id: string, fields: object[], sources: { aliasPath: string; dataMartId: string; isAccessibleForReporting?: boolean }[] = [], key?: string): import('../model/graph').MartNode => ({
+  id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [],
+  detail: { id, title: id, fields: fields as never },
+  blendable: { availableSources: sources.map((s) => ({ isAccessibleForReporting: true, ...s, title: s.dataMartId })), mainUniqueCountKeyFields: key ? [key] : [] },
+});
+/** A graph over the given fixture Data Marts. */
+export const fxGraph = (nodes: import('../model/graph').MartNode[]): import('../model/graph-load').Graph => ({
+  inputs: { projectDescription: null, contexts: [], contextsOk: true, marts: nodes.map((n) => ({ id: n.id, title: n.title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' })) },
+  nodes, failed: new Map(),
+});
