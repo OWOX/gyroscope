@@ -912,7 +912,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-dot.gy-vf-no { background: transparent; border: 1.5px solid var(--no-plan); }
 .gy-vf-dot.gy-vf-fc { border-radius: 2px; background: var(--primary); }
 .gy-vf-dot.gy-vf-fc.gy-vf-no { background: transparent; border: 1.5px solid var(--no-plan); }
-.gy-vf-star { color: #e0a400; }
+.gy-vf-star { color: var(--orange); }
 .gy-vf-wtxt { font-size: 0.75rem; color: var(--orange); margin-top: 0.375rem; }
 .gy-vf-handle { position: absolute; right: -7px; top: 22px; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--primary); background: var(--card); cursor: crosshair; opacity: 0; transition: opacity 0.1s; }
 .gy-vf-cardwrap:hover .gy-vf-handle { opacity: 1; }

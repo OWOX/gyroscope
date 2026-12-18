@@ -49,6 +49,17 @@ export function linkProblem(flow: FlowSettings, fromClassId: string, toClassId: 
   return null;
 }
 
+/** Why a class can't sit at this column and position: a link touching it would turn backward. null when the move is fine. */
+export function moveProblem(flow: FlowSettings, classId: string, stageId: string, order: number): string | null {
+  const moved: FlowSettings = { ...flow, classes: flow.classes.map((c) => (c.id === classId ? { ...c, stageId, order } : c)) };
+  for (const l of flow.links) {
+    if (l.from.classId !== classId && l.to.classId !== classId) continue;
+    const without = { ...moved, links: moved.links.filter((x) => x.id !== l.id) };
+    if (linkProblem(without, l.from.classId, l.to.classId) === 'Links go to the right, or down inside a column') return 'This move would turn a link backward';
+  }
+  return null;
+}
+
 export type FlowWarning = { classId: string | null; metricId?: string; text: string };
 
 /** The class and metric whose fact is the goal; the class defined by the goal's own Data Mart wins over one that only joins it. */

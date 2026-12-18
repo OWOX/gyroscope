@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
-import { entityCandidates, factMarts, flowWarnings, linkProblem, stepClassIds } from './rules';
+import { entityCandidates, factMarts, flowWarnings, linkProblem, moveProblem, stepClassIds } from './rules';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
@@ -64,4 +64,15 @@ test('flowWarnings names a missing fact field, a target outside the last stage, 
 test('flowWarnings reports a class whose Data Mart could not be read', () => {
   const g = { ...graph, failed: new Map([['users', 'boom']]) };
   expect(flowWarnings(flow([cls('a', 'users', 's1', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
+});
+
+describe('moveProblem', () => {
+  const f = flow([cls('a', 'users', 's1', 0), cls('b', 'orders', 's2', 0), cls('c', 'items', 's2', 1)], [link('l1', 'a', 'b'), link('l2', 'b', 'c')]);
+  test('refuses a move that turns a link backward and allows one that keeps it forward', () => {
+    expect(moveProblem(f, 'b', 's1', 1)).toBeNull();
+    expect(moveProblem(f, 'b', 's3', 0)).toBe('This move would turn a link backward');
+    expect(moveProblem(f, 'a', 's3', 0)).toBe('This move would turn a link backward');
+    expect(moveProblem(f, 'c', 's2', 0)).toBe('This move would turn a link backward');
+    expect(moveProblem(f, 'c', 's3', 0)).toBeNull();
+  });
 });

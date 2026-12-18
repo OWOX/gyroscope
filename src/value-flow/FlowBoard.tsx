@@ -6,7 +6,7 @@ import type { Graph } from '../model/graph-load';
 import { MartIcon } from '../ui/MartIcon';
 import { RowMenu } from '../ui/RowMenu';
 import type { FlowWarning } from './rules';
-import { entityCandidates, linkProblem } from './rules';
+import { entityCandidates, linkProblem, moveProblem } from './rules';
 import { newId } from './store';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
@@ -158,7 +158,11 @@ export function FlowBoard({ flow, target, graph, warnings, readOnly, selectedId,
     const at = beforeId === null ? -1 : rest.findIndex((c) => c.id === beforeId);
     const seq = at < 0 ? [...rest, card] : [...rest.slice(0, at), card, ...rest.slice(at)];
     const place = new Map(seq.map((c, i) => [c.id, i]));
-    onChange({ ...flow, classes: flow.classes.map((c) => (place.has(c.id) ? { ...c, stageId, order: place.get(c.id)! } : c)) });
+    const next = { ...flow, classes: flow.classes.map((c) => (place.has(c.id) ? { ...c, stageId, order: place.get(c.id)! } : c)) };
+    const problem = moveProblem(next, id, stageId, place.get(id)!);
+    if (problem) { onProblem(problem); return; }
+    onProblem(null);
+    onChange(next);
   };
 
   const addStageAfter = (i: number) => onChange({ ...flow, stages: [...flow.stages.slice(0, i + 1), { id: newId('s_'), name: 'New column' }, ...flow.stages.slice(i + 1)] });

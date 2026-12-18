@@ -107,19 +107,19 @@ test('a refused link announces why and changes nothing', () => {
 
 test('moving a card to another column calls edit with new stageId and order', () => {
   const { edit } = setup();
-  fireEvent.dragStart(screen.getByRole('button', { name: 'Visitors' }));
+  fireEvent.dragStart(screen.getByRole('button', { name: 'Deals' }));
   fireEvent.drop(screen.getByTestId('col-s3'));
   const next = edit.mock.calls[0]![0].flow as FlowSettings;
-  expect(next.classes.find((c) => c.id === 'a')).toMatchObject({ stageId: 's3', order: 0 });
+  expect(next.classes.find((c) => c.id === 'c')).toMatchObject({ stageId: 's3', order: 0 });
 });
 
 test('dropping on a card inserts before it and renumbers the column', () => {
   const { edit } = setup();
-  fireEvent.dragStart(screen.getByRole('button', { name: 'Visitors' }));
-  fireEvent.drop(screen.getByRole('button', { name: 'Deals' }));
+  fireEvent.dragStart(screen.getByRole('button', { name: 'Deals' }));
+  fireEvent.drop(screen.getByRole('button', { name: 'Buyers' }));
   const next = edit.mock.calls[0]![0].flow as FlowSettings;
   const col = next.classes.filter((c) => c.stageId === 's2').sort((x, y) => x.order - y.order).map((c) => c.id);
-  expect(col).toEqual(['b', 'a', 'c']);
+  expect(col).toEqual(['c', 'b']);
 });
 
 test('clicking a card opens the panel and Escape closes it', () => {
@@ -160,4 +160,12 @@ test('members see no add buttons or handles', () => {
   expect(screen.queryByRole('button', { name: /^Column menu/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Buyers' }));
   expect(screen.getByText('panel b')).toBeInTheDocument();
+});
+
+test('a move that would turn a link backward is refused and changes nothing', () => {
+  const { edit } = setup();
+  fireEvent.dragStart(screen.getByRole('button', { name: 'Buyers' }));
+  fireEvent.drop(screen.getByRole('button', { name: 'Visitors' }));
+  expect(edit).not.toHaveBeenCalled();
+  expect(screen.getByRole('status')).toHaveTextContent('This move would turn a link backward');
 });
