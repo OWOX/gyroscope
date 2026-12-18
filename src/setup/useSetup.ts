@@ -18,7 +18,7 @@ import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
-import { applyFlow, flowChanges, overlayGoal, targetOf, type FlowDraft } from '../value-flow/writeBack';
+import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
 
 export interface UseSetupArgs {
   owox: OwoxLike; store: CollectionsLike; generateWith: GenerateWith | null; isAdmin: boolean; by: string; projectId: string;
@@ -27,7 +27,7 @@ export interface UseSetupArgs {
 
 /** What the Value flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
 export interface ValueFlowState {
-  /** The staged flow, else the saved one; with none saved, the proposal. */
+  /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
   saved: FlowSettings | null;
   graph: Graph;
@@ -38,6 +38,8 @@ export interface ValueFlowState {
   readOnly: boolean;
   /** The ★ metric: the one whose fact is Setup's goal, in the draft flow. Null when the flow has none. */
   target: string | null;
+  /** The effective goal (Setup's, picks applied): the ★ metric's fact, date field, plan and name are read from it, never from the flow. */
+  goal: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
   edit: (next: FlowDraft) => void;
   /** Stages a goal pick for the metric, as a click on its ★; admin only, ignored while saving. */
@@ -290,7 +292,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     const proposal = saved || flowDraft ? null : proposalFor(draft.settings);
     const raw = flowDraft?.flow ?? saved ?? proposal!.flow;
     // the target metric shows the goal's date field and plan; its name stays the flow's own
-    const shown: FlowDraft = { flow: overlayGoal(raw, eff.settings.goal, true) };
+    const shown: FlowDraft = { flow: raw };
     const changes = flowChanges(saved, flowDraft);
     return { shown, target: targetOf(raw, eff.settings.goal), saved, applied: eff.settings, skipped: proposal?.skipped ?? [], model: eff.derived.ok ? eff.derived.model : null, warnings: flowWarnings(shown.flow, loaded.graph, eff.settings.goal), changes };
   }, [loaded, draft, flowDraft, eff]);
@@ -458,7 +460,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
     draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
-    target: flow.target,
+    target: flow.target, goal: flow.applied.goal,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
     open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },

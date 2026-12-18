@@ -29,7 +29,7 @@ const flow: FlowSettings = {
 const setup = (over: Partial<ValueFlowState> = {}, f: FlowSettings = flow) => {
   const edit = vi.fn();
   const open = vi.fn();
-  const state: ValueFlowState = { draft: { flow: f }, target: 'orders:order_id:COUNT_DISTINCT', setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, open, notice: null, ...over };
+  const state: ValueFlowState = { draft: { flow: f }, target: 'orders:order_id:COUNT_DISTINCT', goal: null, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, open, notice: null, ...over };
   render(<ValueFlowTab state={state} martIcons={{}} panel={(id, close) => <div><span>panel {id}</span><button onClick={close}>close panel</button></div>} />);
   return { edit, open };
 };

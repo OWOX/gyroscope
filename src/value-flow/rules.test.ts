@@ -76,3 +76,12 @@ describe('moveProblem', () => {
     expect(moveProblem(f, 'c', 's3', 0)).toBeNull();
   });
 });
+
+test('flowWarnings says so when the goal has no metric in the flow, and not when it has', () => {
+  const goal = { ...fact('orders', 'revenue'), alias: 'Net revenue', plan: null };
+  const none = flow([cls('t', 'orders', 's2', 0, [metric('orders', 'other')])]);
+  expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the value flow. Star a metric or add one for it." });
+  expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
+  const has = flow([cls('t', 'orders', 's2', 0, [metric('orders', 'revenue')])]);
+  expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
+});

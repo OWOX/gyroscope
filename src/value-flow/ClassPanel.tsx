@@ -99,7 +99,9 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
 
   // metrics
   const reach = factMarts(cls.entityMartId, graph);
-  const editMetric = (old: FlowMetric, next: FlowMetric) => {
+  const editMetric = (old: FlowMetric, edited: FlowMetric) => {
+    // the ★ metric's name, date field and plan are Setup's goal: what the editor showed never goes back into the flow
+    const next = old.id === target ? { ...edited, name: old.name, plan: old.plan, fact: { ...edited.fact, dateField: old.fact.dateField } } : edited;
     const id = metricId(next.fact.martId, next.fact.measure);
     if (id !== old.id && cls.metrics.some((m) => m.id === id)) { setProblem(`${cls.name} already has a metric on that field`); return; }
     const end = (e: FlowLink['from']) => (e.classId === classId && e.metricId === old.id ? { ...e, metricId: id } : e);
@@ -184,7 +186,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
 
       <h4>Metrics</h4>
       {cls.metrics.map((m, i) => (
-        <MetricEditor key={i} cls={cls} metric={m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
+        <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
           onChange={(next) => editMetric(m, next)} onTarget={() => (target === m.id ? setProblem(KEEP_TARGET) : (setProblem(''), state.setTarget(m.id)))} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
       ))}
       {!readOnly && <button type="button" className="gy-btn" onClick={addMetric}>+ Add metric</button>}

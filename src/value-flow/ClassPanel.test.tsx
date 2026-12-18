@@ -35,7 +35,7 @@ const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSetti
   const onClose = vi.fn();
   const setTarget = vi.fn<(id: string) => void>();
   const onOpenSetup = vi.fn();
-  const state: ValueFlowState = { draft: { flow: f }, target, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, setTarget, open: vi.fn(), notice: null, ...over };
+  const state: ValueFlowState = { draft: { flow: f }, target, goal: null, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, setTarget, open: vi.fn(), notice: null, ...over };
   render(<ClassPanel state={state} classId={classId} onClose={onClose} onOpenSetup={onOpenSetup} />);
   return { edit, onClose, setTarget, onOpenSetup };
 };
@@ -75,8 +75,8 @@ test('clicking the star on another metric calls setTarget', () => {
 test("the star metric's plan and fact are read-only with Set in Setup, Goal", () => {
   const { onOpenSetup } = setup('a', {}, flow(), UID);
   for (const l of ['Fact Data Mart of Users', 'Fact field of Users', 'Aggregation of Users', 'Fact date field of Users', 'Plan of Users Data Mart']) expect(screen.queryByLabelText(l)).toBeNull();
-  // name, format and On the card stay editable
-  expect(screen.getByLabelText('Name of Users')).toBeEnabled();
+  expect(screen.queryByLabelText('Name of Users')).toBeNull();
+  // format and On the card stay editable
   expect(screen.getByLabelText('Format of Users')).toBeEnabled();
   expect(screen.getByLabelText('On the card: Users')).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Set in Setup, Goal' }));
@@ -122,7 +122,7 @@ test('focus stays on the aggregation select after changing it', () => {
   f.classes[0]!.metrics[0]!.id = 'users:user_id:COUNT';
   const Host = () => {
     const [d, setD] = useState<FlowDraft>({ flow: f });
-    const state: ValueFlowState = { draft: d, target: null, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null };
+    const state: ValueFlowState = { draft: d, target: null, goal: null, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null };
     return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
   };
   render(<Host />);
@@ -207,4 +207,15 @@ test('read-only shows values as text', () => {
   expect(screen.queryByRole('button', { name: 'Remove class' })).toBeNull();
   expect(screen.getByText('Visit → buyer', { exact: false })).toBeInTheDocument();
   expect(screen.getAllByText('Visitors').length).toBeGreaterThan(0);
+});
+
+test("the star metric shows the goal's alias, date and plan, and an edit never writes them back into the flow", () => {
+  const goal = { ...fact('users', 'user_id', 'signup'), alias: 'Goal name', plan: null };
+  const { edit } = setup('a', { goal }, flow(), UID);
+  expect(screen.getByText('Goal name')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('On the card: Goal name'));
+  const m = last(edit).flow.classes[0]!.metrics[0]!;
+  expect(m.name).toBe('Users');
+  expect(m.fact.dateField).toBe('created_at');
+  expect(m.onCard).toBe(!flow().classes[0]!.metrics[0]!.onCard);
 });

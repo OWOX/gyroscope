@@ -775,7 +775,7 @@ describe('value flow', () => {
     await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
     await act(async () => result.current.props.onPick('goal.plan', 'field:orders:revenue_plan'));
     expect(result.current.valueFlow!.target).toBe('orders:refunds:SUM');
-    expect(result.current.valueFlow!.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:refunds:SUM')!.plan?.measure.field).toBe('revenue_plan');
+    expect(result.current.valueFlow!.goal?.plan?.measure.field).toBe('revenue_plan');
     await act(async () => result.current.props.onPick('goal.plan', null));
     await saveFlow(result);
     const { settings } = await loadSetup(store);
@@ -813,6 +813,25 @@ describe('value flow', () => {
     expect(result.current.valueFlow!.target).toBe('orders:revenue:SUM');
   });
 
+  test("a cancelled goal.date pick never reaches the flow, even through a flow edit and a moved star", async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store, { owox: dated() });
+    await act(async () => result.current.valueFlow!.open());
+    await act(async () => result.current.valueFlow!.edit(withRefunds(result)));
+    await saveFlow(result);
+    await act(async () => result.current.props.onPick('goal.date', 'field:orders:shipped'));
+    await act(async () => result.current.valueFlow!.edit(rename(result)));
+    await act(async () => result.current.props.onPick('goal.date', null));
+    // one real edit: the renamed stage
+    expect(result.current.props.dirty).toBe(1);
+    await act(async () => result.current.valueFlow!.setTarget('orders:refunds:SUM'));
+    await saveFlow(result);
+    const { settings } = await loadSetup(store);
+    expect(settings.flow!.classes.flatMap((c) => c.metrics).every((m) => m.fact.dateField !== 'shipped')).toBe(true);
+    expect(JSON.stringify(settings.classes)).not.toContain('shipped');
+    expect(settings.goal?.dateField).toBe('date');
+  });
+
   test('a star on a metric that is gone is ignored', async () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store);
@@ -828,7 +847,7 @@ describe('value flow', () => {
     await saveFlow(result);
     await act(async () => result.current.props.onPick('goal.date', 'field:orders:shipped'));
     await act(async () => result.current.valueFlow!.edit(rename(result)));
-    expect(result.current.valueFlow!.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === 'orders:revenue:SUM')!.fact.dateField).toBe('shipped');
+    expect(result.current.valueFlow!.goal?.dateField).toBe('shipped');
     await act(async () => result.current.props.onPick('goal.date', null));
     await saveFlow(result);
     const { settings } = await loadSetup(store);
@@ -837,10 +856,6 @@ describe('value flow', () => {
   });
 
   describe('goal picks with a flow', () => {
-    const target = (r: { current: ReturnType<typeof useSetup> }) => {
-      const d = r.current.valueFlow!;
-      return d.draft.flow.classes.flatMap((c) => c.metrics).find((m) => m.id === d.target)!;
-    };
 
     test('a plan, date and shape pick with a staged flow survive in the draft and the saved doc', async () => {
       const store = memoryCollections(); await seed(store);
@@ -850,9 +865,9 @@ describe('value flow', () => {
       await act(async () => result.current.props.onPick('goal.date', 'field:orders:shipped'));
       const shape = rowOf(result, 'goal.shape').options.find((o) => !o.recommended)!;
       await act(async () => result.current.props.onPick('goal.shape', shape.id));
-      const m = target(result);
+      const m = result.current.valueFlow!.goal!;
       expect(m.plan?.measure.field).toBe('revenue_plan');
-      expect(m.fact.dateField).toBe('shipped');
+      expect(m.dateField).toBe('shipped');
       await saveFlow(result);
       const { settings } = await loadSetup(store);
       expect(settings.goal?.plan?.measure.field).toBe('revenue_plan');

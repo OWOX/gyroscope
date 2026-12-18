@@ -98,7 +98,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
   return (
     <fieldset className="gy-vf-metric" aria-label={`Metric ${who}`}>
       <div className="gy-vf-mh">
-        {readOnly ? <b>{m.name}</b> : <input className="gy-input gy-vf-mname" aria-label={`Name of ${who}`} value={m.name} onChange={(e) => onChange({ ...m, name: e.target.value })} />}
+        {locked ? <b>{m.name}</b> : <input className="gy-input gy-vf-mname" aria-label={`Name of ${who}`} value={m.name} onChange={(e) => onChange({ ...m, name: e.target.value })} />}
         {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">

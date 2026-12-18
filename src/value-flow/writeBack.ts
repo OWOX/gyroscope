@@ -27,7 +27,8 @@ export function overlayGoal(flow: FlowSettings, goal: ProjectSettingsV5['goal'],
 /** The settings with the flow saved and the legacy keys the main canvas reads brought in line; see the spec's "Write-back to the legacy keys". */
 export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5 {
   // the goal is Setup's: the flow's target metric takes its date field, plan and name, and the goal itself is never written
-  const targetClass = targetRef(d.flow, s.goal)?.cls ?? null;
+  // with no metric matching the goal, its own class is still not a core class
+  const targetClass = targetRef(d.flow, s.goal)?.cls ?? (s.goal ? d.flow.classes.find((c) => c.entityMartId === s.goal!.martId) ?? null : null);
   const flow = overlayGoal(d.flow, s.goal);
   const classes = { ...s.classes };
   const plans = { ...s.plans };

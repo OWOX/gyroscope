@@ -141,3 +141,9 @@ describe('flowChanges', () => {
     expect(flowChanges(flow, d({ ...flow, stages: [{ ...flow.stages[0]!, name: 'Z' }, ...flow.stages.slice(1)] }))).toBe(1);
   });
 });
+
+test('with no metric on the goal, the goal class is still not a core class', () => {
+  const { flow } = proposeFlow(s, graph);
+  const noGoal = { ...flow, classes: flow.classes.map((c) => (c.entityMartId === 'orders' ? { ...c, metrics: [] } : c)) };
+  expect(applyFlow(s, { flow: noGoal }).coreClasses).not.toContain('orders');
+});

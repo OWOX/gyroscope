@@ -90,6 +90,7 @@ export function flowWarnings(flow: FlowSettings, graph: Graph, goal: ProjectSett
     }
   }
   const target = targetRef(flow, goal);
+  if (goal && !target) out.push({ classId: null, text: `The target metric ${goal.alias} isn't in the value flow. Star a metric or add one for it.` });
   const last = flow.stages[flow.stages.length - 1];
   if (target && last && target.cls.stageId !== last.id) out.push({ classId: target.cls.id, text: `${target.cls.name} holds the target metric, so it belongs in the last column` });
   const byId = new Map(flow.classes.map((c) => [c.id, c]));
