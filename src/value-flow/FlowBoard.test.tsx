@@ -234,18 +234,32 @@ it('the Add class picker filters Data Marts by what is typed, and Enter takes th
   const { onChange } = setup();
   fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
   const menu = screen.getByRole('menu', { name: 'Pick a Data Mart' });
-  const search = within(menu).getByRole('searchbox', { name: 'Search Data Marts' });
+  const search = screen.getByRole('searchbox', { name: 'Search Data Marts' });
+  expect(document.activeElement).toBe(search);
   const all = within(menu).getAllByRole('menuitem').length;
   fireEvent.change(search, { target: { value: 'spa' } });
   expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
   expect(all).toBeGreaterThan(0);
   fireEvent.change(search, { target: { value: 'zzz' } });
   expect(within(menu).queryAllByRole('menuitem')).toHaveLength(0);
-  expect(within(menu).getByRole('status')).toHaveTextContent('No Data Marts match');
+  expect(screen.getByText('No Data Marts match')).toHaveAttribute('role', 'status');
+  fireEvent.keyDown(search, { key: 'Enter' });
+  expect(onChange).not.toHaveBeenCalled();
   fireEvent.change(search, { target: { value: 'SPARE' } });
   fireEvent.keyDown(search, { key: 'Enter' });
   expect(next(onChange).classes.some((c) => c.entityMartId === 'spare')).toBe(true);
   expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add class' }));
+});
+
+it('Escape in the picker search closes it and gives focus back to its button, also for the + on a card', () => {
+  setup();
+  const plus = screen.getByRole('button', { name: 'Add a class that leads to Users' });
+  fireEvent.click(plus);
+  const search = screen.getByRole('searchbox', { name: 'Search Data Marts' });
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(screen.queryByRole('menu')).toBeNull();
+  expect(document.activeElement).toBe(plus);
 });
 
 it('the search is empty again when the picker reopens, and the arrow keys step into the list', () => {
