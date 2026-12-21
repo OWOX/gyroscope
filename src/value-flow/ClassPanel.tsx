@@ -114,7 +114,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   const hasCauses = causesOf(flow, classId, criticalId).length > 0;
   const removeClass = () => cls.id === criticalId ? setProblem(GOAL_FIXED) : setAsk({
     title: `Remove ${cls.name}?`,
-    text: hasCauses ? 'The class and its links will be removed. The classes that lead to it move to "Not in the tree yet".' : 'The class and the links that touch it will be removed.',
+    text: hasCauses ? 'The class and its links will be removed. The classes that lead to it move to the row below the canvas.' : 'The class and the links that touch it will be removed.',
     confirm: 'Remove class',
     run: () => {
       commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) } });

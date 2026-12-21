@@ -27,7 +27,7 @@ export interface UseSetupArgs {
   now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
 }
 
-/** What the Flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
+/** What the Funnel tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
 export interface ValueFlowState {
   /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
@@ -42,6 +42,8 @@ export interface ValueFlowState {
   target: string | null;
   /** The effective goal (Setup's, picks applied): the target metric's fact, date field, plan and name are read from it, never from the flow. */
   goal: ProjectSettingsV5['goal'];
+  /** The goal as stored. It differs from `goal` while a goal pick waits for Save; absent means the same. */
+  savedGoal?: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
   edit: (next: FlowDraft) => void;
   /** Stages a goal pick for the metric; admin only, ignored while saving. The Funnel tab no longer calls it. */
@@ -194,7 +196,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
       const titleOf = (martId: string) => graph.nodes.find((n) => n.id === martId)?.title;
       // the goal's Data Mart always has a class; one added here is part of the baseline, so it is no unsaved change until a real save stores it
-      const flow = withGoalClass(titleClasses(stored.flow, titleOf), stored.goal, graph);
+      const flow = withGoalClass(titleClasses(stored.flow, titleOf), stored, graph);
       const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
@@ -207,7 +209,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       if (refresh) { setMessage(null); refreshed.current = true; }
       // a staged draft is retitled too, so a Refresh after a rename adds no change and never shows the old title
       const staged = flowDraftNow.current;
-      if (staged) { const next = withGoalClass(titleClasses(staged.flow, titleOf), stored.goal, graph, flow); if (next !== staged.flow) setFlowDraft({ ...staged, flow: next }); }
+      if (staged) { const next = withGoalClass(titleClasses(staged.flow, titleOf), stored, graph, flow); if (next !== staged.flow) setFlowDraft({ ...staged, flow: next }); }
       hold(l);
       onModel(derived, graph);
       setLoading(false);
@@ -470,7 +472,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
     draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
-    target: flow.target, goal: flow.applied.goal,
+    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
     open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },

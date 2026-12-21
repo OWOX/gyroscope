@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import { flattenFields } from '../owox/sources';
@@ -16,6 +16,8 @@ interface Props {
   target: string | null;
   /** The goal class, where every flow ends; null when there is no goal or no class on its Data Mart. */
   criticalId: string | null;
+  /** What the empty canvas says when there is no goal class. */
+  emptyText?: string;
   graph: Graph;
   warnings: FlowWarning[];
   readOnly: boolean;
@@ -63,7 +65,10 @@ const dropResult = (flow: FlowSettings, criticalId: string | null, placed: Map<s
 const under = (x: number, y: number): Under => {
   const hit = document.elementFromPoint(x, y);
   // the whole wrapper counts, so the + button and the padding of a card are that card
-  const id = hit?.closest('.gy-vf-cardwrap')?.querySelector('[data-class-id]')?.getAttribute('data-class-id');
+  const card = hit?.closest('.gy-vf-cardwrap')?.querySelector('[data-class-id]');
+  // a suggested card is no class yet, so an arrow end can't land on it
+  if (card?.hasAttribute('data-suggested')) return { kind: 'none' };
+  const id = card?.getAttribute('data-class-id');
   if (id) return { kind: 'card', id };
   if (hit?.closest('.gy-vf-addwrap, .gy-vf-picker')) return { kind: 'none' };
   return hit?.closest('.gy-vf-canvas') ? { kind: 'canvas' } : { kind: 'none' };
@@ -132,7 +137,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   );
 }
 
-export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
+export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.', graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
@@ -164,8 +169,13 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   // every saved class that is not in the tree, with the classes that lead to it
   const loose = unplaced(flow, criticalId);
   // Data Marts the descriptions mention that can define a class and have none yet, in the order of the descriptions
-  const free = new Map(entityCandidates(graph, flow).map((n) => [n.id, n]));
-  const suggested = mentionedMarts(graph.inputs, graph.inputs.marts).flatMap((id) => (free.has(id) ? [free.get(id)!] : []));
+  // the search runs over every description, so it reruns only when they change; the filter by what has no class yet is cheap
+  const mentioned = useMemo(() => mentionedMarts(graph.inputs, graph.inputs.marts), [graph.inputs]);
+  const classMarts = flow.classes.map((c) => c.entityMartId).join('\n');
+  const suggested = useMemo(() => {
+    const free = new Map(entityCandidates(graph, flow).map((n) => [n.id, n]));
+    return mentioned.flatMap((id) => (free.has(id) ? [free.get(id)!] : []));
+  }, [mentioned, graph.nodes, classMarts]); // eslint-disable-line react-hooks/exhaustive-deps
   const dragging = !readOnly && dragId !== null;
   const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
 
@@ -226,7 +236,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     if (!d) return;
     const at = under(x, y);
     const { flow: f, criticalId: crit, depth: dp } = live.current;
-    const hot = at.kind === 'card' && !d.dim.includes(at.id) && dropResult(f, crit, dp, d, at.id) !== f ? at.id : null;
+    const result = at.kind === 'card' ? dropResult(f, crit, dp, d, at.id) : f;
+    const hot = at.kind === 'card' && !d.dim.includes(at.id) && typeof result !== 'string' && result !== f ? at.id : null;
     const next = { ...d, started: true, x, y, hot };
     arrowRef.current = next;
     setArrow(next);
@@ -265,7 +276,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     // the handle keeps the pointer, so the page under it never sees the drag
     try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is already gone */ }
     setProblem(null);
-    const dim = flow.classes.filter((c) => typeof dropResult(flow, criticalId, depth, { linkId, end }, c.id) === 'string').map((c) => c.id);
+    const dim = [...flow.classes.filter((c) => typeof dropResult(flow, criticalId, depth, { linkId, end }, c.id) === 'string').map((c) => c.id), ...suggested.map((n) => SUGGEST + n.id)];
     const d: ArrowDrag = { linkId, end, pointerId: e.pointerId, from: [e.clientX, e.clientY], started: false, x: e.clientX, y: e.clientY, hot: null, dim };
     arrowRef.current = d;
     setArrow(d);
@@ -398,7 +409,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const wouldLoop = dimmed?.has(c.id) ?? false;
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
     const props = {
-      'aria-label': c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
+      'aria-label': suggest ? (readOnly ? undefined : `${c.name}, suggested`) : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
       className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
@@ -448,7 +459,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} onDragLeaveCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) edge(null); }}>
         <div className="gy-vf-tree">
       {criticalId === null ? (
-        <div className="gy-vf-slot">Set the critical number in Setup. Its Data Mart is the goal of the funnel.</div>
+        <div className="gy-vf-slot">{emptyText}</div>
       ) : (
         <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, 15rem)`, gridAutoRows: HALF_ROW }}>
           <svg className="gy-vf-links" aria-hidden="true" data-dragging={dragged !== null || undefined}>

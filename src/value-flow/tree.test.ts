@@ -124,6 +124,11 @@ describe('moving the ends of a link', () => {
     expect(causesOf(g, 'visitors').map((c) => c.id)).toEqual(['tickets', 'emails']);
   });
 
+  it('moveLinkStart and moveLinkEnd change nothing for an id that is not a class in the flow', () => {
+    expect(moveLinkStart(f, 'l0', 'suggest:spare', 'revenue')).toBe(f);
+    expect(moveLinkEnd(f, 'l0', 'suggest:spare', 'revenue')).toBe(f);
+  });
+
   it('moveLinkStart refuses the critical class and a loop', () => {
     expect(moveLinkStart(f, 'l0', 'revenue', 'revenue')).toBe('This is the goal. Change the critical number in Setup.');
     expect(moveLinkStart(f, 'l0', 'users', 'revenue')).toBe('This would make a loop');

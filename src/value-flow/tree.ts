@@ -84,7 +84,7 @@ export function setLeadsTo(flow: FlowSettings, classId: string, toId: string | n
 /** The flow with the arrow `linkId` leading to another class, keeping its name and from metric and clearing its to metric, or the reason it can't. */
 export function moveLinkEnd(flow: FlowSettings, linkId: string, newToId: string, criticalId: string | null): FlowSettings | string {
   const link = flow.links.find((l) => l.id === linkId);
-  if (!link) return flow;
+  if (!link || !flow.classes.some((c) => c.id === newToId)) return flow;
   const next = setLeadsTo(flow, link.from.classId, newToId, criticalId);
   if (typeof next === 'string' || next === flow) return next;
   return { ...next, links: next.links.map((l) => (l.from.classId === link.from.classId ? { ...link, to: { classId: newToId, metricId: null } } : l)) };
@@ -97,7 +97,7 @@ export function moveLinkEnd(flow: FlowSettings, linkId: string, newToId: string,
  */
 export function moveLinkStart(flow: FlowSettings, linkId: string, newFromId: string, criticalId: string | null): FlowSettings | string {
   const link = flow.links.find((l) => l.id === linkId);
-  if (!link || link.from.classId === newFromId) return flow;
+  if (!link || link.from.classId === newFromId || !flow.classes.some((c) => c.id === newFromId)) return flow;
   if (newFromId === criticalId) return GOAL_FIXED;
   // the new class would lead to the target, so the target must not already lead to it
   if (newFromId === link.to.classId || branchOf(flow, newFromId, criticalId).has(link.to.classId)) return 'This would make a loop';

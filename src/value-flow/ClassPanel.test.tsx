@@ -5,6 +5,9 @@ import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
 import { Sheet } from '../ui/Sheet';
 import { ClassPanel } from './ClassPanel';
+import { withGoalClass } from './newClass';
+import { targetOf } from './writeBack';
+import { EMPTY_SETUP } from '../store/settings';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 import type { FlowDraft } from './writeBack';
 
@@ -256,7 +259,7 @@ test('Remove class removes its links after confirming, and says where the classe
   fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
   expect(edit).not.toHaveBeenCalled();
   const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByText('The class and its links will be removed. The classes that lead to it move to "Not in the tree yet".')).toBeInTheDocument();
+  expect(within(dialog).getByText('The class and its links will be removed. The classes that lead to it move to the row below the canvas.')).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Remove class' }));
   const d = last(edit);
   expect(d.flow.classes.map((c) => c.id)).toEqual(['a', 'c']);
@@ -655,4 +658,15 @@ describe('the unique count of a class', () => {
     expect(screen.queryByText(/^Unique count by/)).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Aggregation of Rows' })).toBeInTheDocument();
   });
+});
+
+test('the sheet of a goal class added at load shows the goal metric read-only with Set in Setup, Goal', () => {
+  const goal = { ...fact('deals', 'deal_id'), alias: 'Deals won', plan: null };
+  const loaded = withGoalClass({ classes: [cls('a', 'Visitors', 'users', 0, [])], links: [] }, { ...EMPTY_SETUP, goal }, graph);
+  const added = loaded.classes.find((c) => c.entityMartId === 'deals')!;
+  const { onOpenSetup } = setup(added.id, { goal }, loaded, targetOf(loaded, goal));
+  expect(screen.getByText('Deals won')).toBeInTheDocument();
+  for (const l of ['Fact of Deals won', 'Aggregation of Deals won', 'Fact date field of Deals won', 'Plan of Deals won']) expect(screen.queryByLabelText(l)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Set in Setup, Goal' }));
+  expect(onOpenSetup).toHaveBeenCalledTimes(1);
 });

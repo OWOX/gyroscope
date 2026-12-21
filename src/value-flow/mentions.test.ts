@@ -51,3 +51,25 @@ test('a link to an unknown Data Mart is ignored, and empty or missing descriptio
 test('an encoded id in a link is read', () => {
   expect(mentionedMarts(inputs('/data-marts/a%20b/data-setup'), [{ id: 'a b', title: 'Spaced' }])).toEqual(['a b']);
 });
+
+test('a 300 KB description with 200 Data Marts resolves fast', () => {
+  const many = Array.from({ length: 200 }, (_, i) => ({ id: `m${i}`, title: i % 2 ? `Metric ${i} extended` : `Metric ${i}` }));
+  let text = '';
+  for (let k = 0; text.length < 300_000; k++) text += `Row ${k} covers ${many[k % 200]!.title} and Metric ${(k * 7) % 200} in the funnel. `;
+  const t0 = performance.now();
+  const out = mentionedMarts(inputs(text), many);
+  const ms = performance.now() - t0;
+  expect(out.length).toBeGreaterThan(150);
+  expect(ms).toBeLessThan(250);
+});
+
+test('a longer title that appears twice still hides the shorter one inside both', () => {
+  expect(mentionedMarts(inputs('Revenue. Fact first, then Revenue. Fact again.'), marts)).toEqual(['revf']);
+});
+
+test('a title with an emoji prefix is found by its title and by a link', () => {
+  const emoji = [{ id: 'rf', title: '🥈 Revenue. Fact' }, { id: 'r', title: 'Revenue' }, { id: 'o', title: 'Orders' }];
+  expect(mentionedMarts(inputs('Read 🥈 Revenue. Fact, then Orders.'), emoji)).toEqual(['rf', 'o']);
+  expect(mentionedMarts(inputs('See [it](https://x.io/ui/p/data-marts/rf/overview) and Orders.'), emoji)).toEqual(['rf', 'o']);
+  expect(mentionedMarts(inputs('Look at Revenue alone.'), emoji)).toEqual(['r']);
+});

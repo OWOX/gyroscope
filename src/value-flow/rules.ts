@@ -10,10 +10,26 @@ import type { FlowClass, FlowSettings } from './types';
 /** The most classes the main canvas holds besides the goal's. */
 export const CORE_MAX = 7;
 
-/** R1 + R2: Data Marts whose key OWOX can count, or with exactly one connected primary key field, that no other class already defines. */
+/** R1 + R2: a Data Mart can define a class when OWOX can count its key, or it has exactly one connected primary key field. */
+export const canDefineClass = (n: MartNode): boolean => n.blendable.mainUniqueCountKeyFields.length > 0 || (primaryKeyPaths(n.detail.fields).length === 1 && connectedKeyPaths(n.detail.fields).length === 1);
+
+/** Data Marts that can define a class and that no other class already defines. */
 export function entityCandidates(graph: Graph, flow: FlowSettings, exceptClassId?: string): MartNode[] {
   const used = new Set(flow.classes.filter((c) => c.id !== exceptClassId).map((c) => c.entityMartId));
-  return graph.nodes.filter((n) => (n.blendable.mainUniqueCountKeyFields.length > 0 || (primaryKeyPaths(n.detail.fields).length === 1 && connectedKeyPaths(n.detail.fields).length === 1)) && !used.has(n.id));
+  return graph.nodes.filter((n) => canDefineClass(n) && !used.has(n.id));
+}
+
+/**
+ * What the empty canvas says when no class sits on the goal's Data Mart: why, and what to do. `savedGoal` is the goal as stored; a goal that differs
+ * was picked in Setup in this session and waits for Save.
+ */
+export function goalSlotText(goal: ProjectSettingsV5['goal'], savedGoal: ProjectSettingsV5['goal'], graph: Graph): string {
+  const fallback = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.';
+  if (!goal) return fallback;
+  const node = graph.nodes.find((n) => n.id === goal.martId);
+  if (!node) return "The Data Mart that owns the critical number can't be read.";
+  if (!canDefineClass(node)) return `${node.title} owns the critical number but has no primary key, so it can't be the goal of the funnel.`;
+  return savedGoal?.martId !== goal.martId ? `Save to make ${node.title} the goal of the funnel.` : fallback;
 }
 
 /** R3: the entity Data Mart first, then every Data Mart an accessible join reaches from it, at any depth. */

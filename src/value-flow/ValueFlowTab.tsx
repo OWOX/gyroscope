@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { criticalClass } from './rules';
+import { criticalClass, goalSlotText } from './rules';
 import type { ValueFlowState } from '../setup/useSetup';
 import { Sheet } from '../ui/Sheet';
 import { FlowBoard } from './FlowBoard';
@@ -12,7 +12,7 @@ interface Props {
   onOpenSetup?: () => void;
 }
 
-/** The Flow tab: the tree of classes and links, ending at the goal class, with the selected class edited in a sheet. */
+/** The Funnel tab: the tree of classes and links, ending at the goal class, with the selected class edited in a sheet. */
 export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const { open } = state;
@@ -30,7 +30,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
         {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no primary key</p>)}
         {flowWarnings.map((w, i) => <p key={i} className="gy-vf-note gy-vf-warntxt">{w.text}</p>)}
         <FlowBoard
-          flow={flow} target={target} criticalId={criticalId} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
+          flow={flow} target={target} criticalId={criticalId} emptyText={goalSlotText(state.goal, state.savedGoal === undefined ? state.goal : state.savedGoal, state.graph)} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
           onSelect={setSelected} onChange={(next) => state.edit({ flow: next })}
         />
       </div>

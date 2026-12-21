@@ -8,7 +8,7 @@ import type { ComponentProps } from 'react';
 
 export type SettingsTab = 'general' | 'setup' | 'value-flow' | 'schedules';
 const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'setup', label: 'Setup' }, { id: 'value-flow', label: 'Funnel' }, { id: 'schedules', label: 'Schedules' }];
-/** What the Flow tab shows; the flow stages next to the Setup picks and shares their Save. */
+/** What the Funnel tab shows; the flow stages next to the Setup picks and shares their Save. */
 export type ValueFlowProps = ComponentProps<typeof ValueFlowTab>;
 
 export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab = 'general', onTabChange, setup, valueFlow, schedules }: {
@@ -16,7 +16,7 @@ export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab 
   tab?: SettingsTab; onTabChange?: (t: SettingsTab) => void;
   /** What the Setup tab shows; the project-wide settings live there. */
   setup?: SetupTabProps | null;
-  /** What the Flow tab shows; null while Setup hasn't loaded. */
+  /** What the Funnel tab shows; null while Setup hasn't loaded. */
   valueFlow?: ValueFlowProps | null;
   schedules?: SchedulesProps | null;
 }) {

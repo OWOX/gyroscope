@@ -903,8 +903,8 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-warntxt { color: var(--orange); }
 .gy-vf-problem { min-height: 1.25rem; margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--orange); }
 .gy-vf-cols { display: grid; column-gap: 5rem; row-gap: 0; position: relative; padding: 0 0 1rem 1rem; }
-.gy-vf-canvas { display: flex; align-items: flex-start; gap: 2rem; min-height: 20rem; padding: 1rem 1rem 1.25rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 0.625rem; background-color: var(--background); background-image: radial-gradient(color-mix(in oklab, var(--border) 85%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
-.gy-vf-tree { flex: 1; min-width: 0; }
+.gy-vf-canvas { min-height: 20rem; padding: 1rem 1rem 1.25rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 0.625rem; background-color: var(--background); background-image: radial-gradient(color-mix(in oklab, var(--border) 85%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
+.gy-vf-tree { min-width: 0; }
 .gy-vf-row { display: grid; gap: 0.5rem; margin-top: 0.75rem; padding: 0.5rem; border-radius: 0.625rem; }
 .gy-vf-row[data-drop] { outline: 2px dashed var(--primary); outline-offset: 2px; }
 .gy-vf-rowh { margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
@@ -925,8 +925,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-plusbtn:hover { color: var(--primary); border-color: var(--primary); }
 .gy-vf-cardwrap:has([aria-expanded="true"]) { z-index: 5; }
 .gy-vf-cardwrap { position: relative; z-index: 2; align-self: start; padding: 0.25rem 0; }
-.gy-vf-card { background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; cursor: pointer; }
-.gy-vf-card { display: flex; flex-direction: column; gap: 0.5rem; width: 15rem; padding: 0.75rem; }
+.gy-vf-card { display: flex; flex-direction: column; gap: 0.5rem; width: 15rem; padding: 0.75rem; background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; cursor: pointer; }
 .gy-vf-head { display: flex; align-items: center; gap: 0.5rem; min-height: 1.5rem; }
 .gy-vf-head > svg { flex: none; color: var(--muted-foreground); }
 .gy-vf-title { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

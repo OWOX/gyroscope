@@ -2,8 +2,12 @@ import { act, cleanup, createEvent, fireEvent, render, screen, within } from '..
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import { FlowBoard } from './FlowBoard';
+import { mentionedMarts } from './mentions';
 import { depths, leadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
+
+vi.mock('./mentions', async (orig) => { const m = await orig<typeof import('./mentions')>(); return { ...m, mentionedMarts: vi.fn(m.mentionedMarts) }; });
+beforeEach(() => { vi.mocked(mentionedMarts).mockClear(); });
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const mart = (id: string) => fxMart(id, [pk(`${id}_id`), fxField('date', 'DATE')], [], `${id}_id`);
@@ -112,7 +116,6 @@ const described = (over: { projectDescription?: string | null; contexts?: string
   ...graph,
   inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
 });
-const open = flow;
 
 it('dropping on the row below the canvas takes the class and its causes out of the tree', () => {
   const { onChange } = setup();
@@ -179,7 +182,6 @@ it('a drop on a card\'s + button or on its wrapper links the class and does not 
 
 it('the canvas holds only the tree, and the row below it has a heading, the saved unplaced classes and the dashed Add class card', () => {
   setup();
-  expect(document.querySelector('.gy-vf-loose')).toBeNull();
   expect(canvas()).not.toContainElement(row());
   expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
   expect(row().querySelector('h3, h4')).toHaveTextContent('Mentioned in contexts and the project description');
@@ -212,19 +214,19 @@ describe('suggested Data Marts', () => {
   it('follow the saved classes in the row, in the order of the descriptions, and come before the Add class card', () => {
     setup({ graph: described() });
     // Partners, Tickets and Ads have a class already
-    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+    expect(names()).toEqual(['Support tickets', 'Spare, suggested', '+ Add class']);
   });
 
   it('come in the order of the descriptions: the project first, then each context, each by first position', () => {
     const small: FlowSettings = { classes: [flow.classes.find((c) => c.id === 'revenue')!], links: [] };
-    const g = described({ projectDescription: 'Users first, then [partners](https://x.io/ui/p/data-marts/partners/overview).', contexts: ['Spare, and Visitors before it? No, Visitors after Spare.', 'Emails'] });
+    const g = described({ projectDescription: 'Users first, then [partners](https://x.io/ui/p/data-marts/partners/overview).', contexts: ['Spare, and Visitors before it? No, Visitors after Spare.', 'Emails, suggested'] });
     setup({ flow: small, graph: g });
-    expect(names()).toEqual(['Users', 'Partners', 'Spare', 'Visitors', 'Emails', '+ Add class']);
+    expect(names()).toEqual(['Users, suggested', 'Partners, suggested', 'Spare, suggested', 'Visitors, suggested', 'Emails, suggested', '+ Add class']);
   });
 
   it('are a class card with a dashed border, the same badges and no label for its state', () => {
     setup({ graph: described() });
-    const spare = suggested('Spare');
+    const spare = suggested('Spare, suggested');
     expect(spare).toHaveAttribute('data-suggested');
     expect(spare.querySelector('.gy-vf-head svg')).not.toBeNull();
     expect(spare.querySelector('.gy-vf-sub')).toHaveTextContent('ID spare_id');
@@ -238,12 +240,12 @@ describe('suggested Data Marts', () => {
     const g = { ...fxGraph([...marts, bare]), };
     g.inputs = { ...g.inputs, projectDescription: 'Bare, Spare and Users.', contexts: [] };
     setup({ graph: g });
-    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+    expect(names()).toEqual(['Support tickets', 'Spare, suggested', '+ Add class']);
   });
 
   it('become a class that leads to the card they are dropped on', () => {
     const { onChange } = setup({ graph: described() });
-    drag(suggested('Spare'), el('Users'));
+    drag(suggested('Spare, suggested'), el('Users'));
     const out = next(onChange);
     const added = out.classes.find((c) => c.entityMartId === 'spare')!;
     expect(added.name).toBe('Spare');
@@ -254,14 +256,14 @@ describe('suggested Data Marts', () => {
 
   it('dropped on the row, or on the canvas, change nothing', () => {
     const { onChange } = setup({ graph: described() });
-    drag(suggested('Spare'), row());
-    drag(suggested('Spare'), screen.getByRole('tree', { name: 'Value tree' }));
+    drag(suggested('Spare, suggested'), row());
+    drag(suggested('Spare, suggested'), screen.getByRole('tree', { name: 'Value tree' }));
     expect(onChange).not.toHaveBeenCalled();
   });
 
   it('become a class on a click and open its sheet, and stay in the row', () => {
     const { onChange, onSelect } = setup({ graph: described() });
-    fireEvent.click(suggested('Spare'));
+    fireEvent.click(suggested('Spare, suggested'));
     const out = next(onChange);
     const added = out.classes.find((c) => c.entityMartId === 'spare')!;
     expect(leadsTo(out, added.id)).toBeNull();
@@ -275,7 +277,7 @@ describe('suggested Data Marts', () => {
   it('become a class on Enter and on Space too', () => {
     for (const key of ['Enter', ' ']) {
       const { onChange, onSelect } = setup({ graph: described() });
-      fireEvent.keyDown(suggested('Spare'), { key });
+      fireEvent.keyDown(suggested('Spare, suggested'), { key });
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onSelect).toHaveBeenCalledTimes(1);
       cleanup();
@@ -284,13 +286,36 @@ describe('suggested Data Marts', () => {
 
   it('a member sees them and can neither drag nor click one into a class', () => {
     const { onChange, onSelect } = setup({ graph: described(), readOnly: true });
-    expect([...row().querySelectorAll('[data-class-id]')].map((c) => c.getAttribute('aria-label'))).toEqual(['Support tickets', 'Spare']);
+    const cards = [...row().querySelectorAll('[data-class-id]')];
+    expect(cards.map((c) => c.querySelector('.gy-vf-title')!.textContent)).toEqual(['Support tickets', 'Spare']);
+    // the read-only suggestion is plain content of a list item, with no bare label on a generic element
     const spare = within(row()).getByText('Spare').closest('[data-class-id]') as HTMLElement;
+    expect(spare).not.toHaveAttribute('aria-label');
+    expect(spare.closest('[role="listitem"]')).not.toBeNull();
     expect(spare).not.toHaveAttribute('draggable');
     fireEvent.click(spare);
     fireEvent.keyDown(spare, { key: 'Enter' });
     expect(onChange).not.toHaveBeenCalled();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('are named "<name>, suggested" for assistive technology while the visible text stays the name', () => {
+    setup({ graph: described() });
+    const spare = suggested('Spare, suggested');
+    expect(spare.querySelector('.gy-vf-title')).toHaveTextContent(/^Spare$/);
+    expect(within(row()).getByRole('button', { name: 'Support tickets' })).toBeInTheDocument();
+  });
+
+  it('are not searched for again when the board rerenders with the same descriptions', () => {
+    const g = described();
+    const props = { flow, target: null, criticalId: 'revenue', graph: g, warnings: [], readOnly: false, selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard {...props} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(1);
+    rerender(<FlowBoard {...props} flow={{ ...flow }} selectedId="users" />);
+    rerender(<FlowBoard {...props} flow={{ ...flow, classes: [...flow.classes] }} onSelect={vi.fn()} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(1);
+    rerender(<FlowBoard {...props} graph={described({ projectDescription: 'Spare' })} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(2);
   });
 
   it('are none when nothing is mentioned', () => {
@@ -420,10 +445,11 @@ it('shows the slot and no tree when there is no critical class', () => {
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
-it('carries no Company level critical class label and no thicker border', () => {
+it('the goal card is the rightmost and carries no label, only what every card shows', () => {
   setup();
-  expect(screen.queryByText('Company level critical class')).toBeNull();
-  expect(document.querySelector('.gy-vf-crit, .gy-vf-critical')).toBeNull();
+  const col = (name: string) => Number((el(name).parentElement as HTMLElement).style.gridColumnStart);
+  expect(['Ad campaigns', 'Visitors', 'Users', 'Partners'].every((n) => col(n) < col('Revenue'))).toBe(true);
+  expect(el('Revenue')).toHaveTextContent(/^RevenueID revenue_id2 fields$/);
 });
 
 it('a card shows no metrics, dots, star, recommended tick or foot, even when its class has metrics', () => {
@@ -469,7 +495,6 @@ it('free and placed cards share one layout', () => {
   expect(free.querySelector('.gy-vf-sub')).toHaveTextContent('ID ads_id');
   expect(free.querySelector('.gy-vf-badges')).not.toBeNull();
   expect(free.className).toBe(el('Users').className.replace(' gy-vf-on', ''));
-  expect(document.querySelector('.gy-vf-small')).toBeNull();
 });
 
 it('tree columns have a fixed card width, so a lone card does not stretch', () => {
@@ -521,15 +546,6 @@ describe('arrow handles', () => {
   const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1, buttons: 1 }); };
   const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
-const ROW = 'Not in the funnel';
-const row = () => screen.getByRole('region', { name: ROW });
-/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
-const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
-  ...graph,
-  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
-});
-const open = flow;
-
   it('an editor gets a handle at both ends of every arrow, a member none', () => {
     setup();
     expect(document.querySelectorAll('[data-handle="start"]')).toHaveLength(5);
@@ -578,6 +594,30 @@ const open = flow;
     const g = next(onChange);
     expect(g.links.some((l) => l.id === 'users-revenue')).toBe(false);
     expect(unplaced(g, 'revenue').map((c) => c.id)).toEqual(expect.arrayContaining(['users', 'visitors', 'ads', 'emails', 'tickets']));
+  });
+
+  it('an arrow end dropped on a suggested card changes nothing, and suggested cards are dimmed while it is held', () => {
+    for (const end of ['start', 'end'] as const) {
+      const { onChange } = setup({ graph: described() });
+      const spare = cardEl('suggest:spare');
+      grab('ads-visitors', end);
+      move(spare);
+      expect(spare).toHaveAttribute('data-dim');
+      expect(spare).not.toHaveAttribute('data-drop');
+      release();
+      expect(onChange).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it('a card is lit during an arrow drag only when the drop would be accepted', () => {
+    setup();
+    grab('users-revenue', 'end');
+    move(cardEl('ads'));
+    expect(cardEl('ads')).not.toHaveAttribute('data-drop');
+    move(cardEl('partners'));
+    expect(cardEl('partners')).toHaveAttribute('data-drop');
+    release();
   });
 
   it('a refused drop says why, dims the card while dragging and changes nothing', () => {
@@ -849,14 +889,6 @@ describe('the canvas scrolls by itself while something is dragged to its edge', 
   let frames: FrameRequestCallback[] = [];
   const cancelled = vi.fn();
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
-const ROW = 'Not in the funnel';
-const row = () => screen.getByRole('region', { name: ROW });
-/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
-const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
-  ...graph,
-  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
-});
-const open = flow;
   /** Runs the queued animation frames once, as the browser would on its next frame. */
   const frame = () => { const run = frames; frames = []; act(() => { run.forEach((cb) => cb(0)); }); };
   /** A canvas 500 px wide, at x 0, that can scroll to 100, with the tree sliding left as it scrolls. */

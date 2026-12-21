@@ -78,6 +78,23 @@ test('classes with no path to the critical class sit in the row below the canvas
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
+test('the slot says why when the goal Data Mart can not be the goal class', () => {
+  const noKeyGoal = { ...fact('nokey', 'x'), plan: null };
+  setup({ goal: noKeyGoal, savedGoal: noKeyGoal, target: null });
+  expect(screen.getByText("Nokey owns the critical number but has no primary key, so it can't be the goal of the funnel.")).toBeInTheDocument();
+  cleanup();
+  const ghost = { ...fact('ghost', 'x'), plan: null };
+  setup({ goal: ghost, savedGoal: ghost, target: null });
+  expect(screen.getByText("The Data Mart that owns the critical number can't be read.")).toBeInTheDocument();
+});
+
+test('a goal picked in Setup and not saved yet says Save makes its Data Mart the goal', () => {
+  const picked = { ...fact('orders', 'order_id'), plan: null };
+  const onlyDeals: FlowSettings = { classes: [cls('c', 'Deals', 'deals', 0, [])], links: [] };
+  setup({ goal: picked, savedGoal: dealsGoal, target: null }, onlyDeals);
+  expect(screen.getByText('Save to make Orders the goal of the funnel.')).toBeInTheDocument();
+});
+
 test('with no goal class every class is in the row', () => {
   setup({ goal: null, target: null });
   expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Visitors', 'Buyers', 'Deals']);

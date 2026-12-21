@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
-import { entityCandidates, factMarts, flowWarnings, coreCut, criticalClass } from './rules';
+import { canDefineClass, entityCandidates, factMarts, flowWarnings, coreCut, criticalClass, goalSlotText } from './rules';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
@@ -97,4 +97,29 @@ test('entityCandidates offers a Data Mart OWOX can count, or one connected singl
   const goneKey = fxMart('gonekey', [dis('a')], [], []);
   const single = fxMart('single', [pk('a')], [], []);
   expect(entityCandidates(fxGraph([counted, lostPart, goneKey, single]), flow([])).map((n) => n.id)).toEqual(['counted', 'single']);
+});
+
+describe('goalSlotText', () => {
+  const lost = fxMart('lost', [pk('a'), pk('b')], [], []);
+  const g = fxGraph([orders, noKey, lost]);
+  const goalOn = (martId: string) => ({ ...fact(martId, 'revenue'), plan: null });
+  const SETUP = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.';
+  test('without a goal it points to Setup', () => expect(goalSlotText(null, null, g)).toBe(SETUP));
+  test('a Data Mart without a primary key can not be the goal', () => {
+    expect(goalSlotText(goalOn('nokey'), goalOn('nokey'), g)).toBe("Nokey owns the critical number but has no primary key, so it can't be the goal of the funnel.");
+  });
+  test('a composite key OWOX can not count can not be the goal either', () => {
+    expect(canDefineClass(lost)).toBe(false);
+    expect(goalSlotText(goalOn('lost'), goalOn('lost'), g)).toBe("Lost owns the critical number but has no primary key, so it can't be the goal of the funnel.");
+  });
+  test('an unknown Data Mart can not be read', () => {
+    expect(goalSlotText(goalOn('ghost'), goalOn('ghost'), g)).toBe("The Data Mart that owns the critical number can't be read.");
+  });
+  test('a goal picked in Setup and not saved yet waits for Save', () => {
+    expect(goalSlotText(goalOn('orders'), goalOn('users'), g)).toBe('Save to make Orders the goal of the funnel.');
+    expect(goalSlotText(goalOn('orders'), null, g)).toBe('Save to make Orders the goal of the funnel.');
+  });
+  test('a saved goal on a Data Mart that can be a class falls back to Setup', () => {
+    expect(goalSlotText(goalOn('orders'), goalOn('orders'), g)).toBe(SETUP);
+  });
 });
