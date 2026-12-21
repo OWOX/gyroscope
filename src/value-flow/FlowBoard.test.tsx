@@ -160,6 +160,25 @@ it('the free zone shows a dashed outline while a drop on the canvas is possible 
   expect(zone).not.toHaveAttribute('data-drop');
 });
 
+it('the free zone shows no outline when the dragged class is already free', () => {
+  setup();
+  const dt = dataTransfer();
+  fireEvent.dragStart(screen.getByRole('button', { name: 'Support tickets' }), { dataTransfer: dt });
+  fireEvent.dragOver(canvas(), { dataTransfer: dt });
+  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).not.toHaveAttribute('data-drop');
+});
+
+it('a drop on a card\'s + button or on its wrapper links the class and does not unlink it', () => {
+  const { onChange } = setup();
+  drag(el('Partners'), screen.getByRole('button', { name: 'Add a class that leads to Visitors' }));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  onChange.mockClear();
+  drag(el('Partners'), el('Users').parentElement as HTMLElement);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('users');
+});
+
 it('the free zone holds the dashed Add class card, and the toolbar has no Add class button', () => {
   setup();
   const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
@@ -174,7 +193,7 @@ it('the free zone is there for an editor even when every class is placed', () =>
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all });
   const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(screen.queryByRole('list', { name: 'Not in the tree yet' })).toBeNull();
+  expect(screen.queryByRole('list')).toBeNull();
   expect(within(zone).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
 });
 
@@ -185,7 +204,7 @@ it('a tray card counts the classes that come with it', () => {
   expect(out.links.find((l) => l.from.classId === 'visitors')).toBeUndefined();
   cleanup();
   setup({ flow: out });
-  const list = screen.getByRole('list', { name: 'Not in the tree yet' });
+  const list = screen.getByRole('list');
   const cards = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
   expect(cards).toEqual(['Visitors', 'Support tickets']);
   expect(within(list).getByText('+2 causes')).toBeInTheDocument();
@@ -226,8 +245,8 @@ it('shows the slot and no tree when there is no critical class', () => {
   setup({ criticalId: null });
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
-  expect(screen.getByRole('list', { name: 'Not in the tree yet' })).toBeInTheDocument();
-  expect(within(screen.getByRole('list', { name: 'Not in the tree yet' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
+  expect(screen.getByRole('list')).toBeInTheDocument();
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 

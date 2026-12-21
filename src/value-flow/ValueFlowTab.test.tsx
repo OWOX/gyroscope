@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '../test-host';
+import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
@@ -79,7 +80,7 @@ test('classes with no path to the critical class sit in the tray, and the ones t
 
 test('with no critical class every class is not in the tree yet', () => {
   setup({ goal: null, target: null });
-  expect(within(screen.getByRole('list', { name: 'Not in the tree yet' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
   expect(screen.getByText('+2 causes')).toBeInTheDocument();
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
@@ -142,7 +143,6 @@ test('clicking a card opens the class in a sheet titled with its name, and Escap
 test('the sheet closes from its X, and focus goes back to the card', () => {
   setup();
   const card = screen.getByRole('treeitem', { name: 'Buyers' });
-  card.focus();
   fireEvent.click(card);
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -178,4 +178,30 @@ test('with every class but the critical one in the tray, admins read the one-lin
   cleanup();
   setup({ readOnly: true }, { ...flow, links: [] });
   expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
+});
+
+/** A tab that keeps its own draft, so the cards really move when the panel edits the flow. */
+const Stateful = ({ onPanel }: { onPanel: (edit: (f: FlowSettings) => void, close: () => void, id: string) => React.ReactNode }) => {
+  const [f, setF] = useState(flow);
+  const state: ValueFlowState = { draft: { flow: f }, target: DID, goal: dealsGoal, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: (d) => setF(d.flow), open: vi.fn(), notice: null };
+  return <ValueFlowTab state={state} martIcons={{}} panel={(id, close) => onPanel((next) => state.edit({ flow: next }), close, id)} />;
+};
+
+test('a card that moved into the free zone while the sheet was open gets focus back on close', () => {
+  render(<Stateful onPanel={(edit) => <button onClick={() => edit({ ...flow, links: flow.links.filter((l) => l.id !== 'l1') })}>unlink</button>} />);
+  const before = screen.getByRole('treeitem', { name: 'Visitors' });
+  fireEvent.click(before);
+  fireEvent.click(screen.getByRole('button', { name: 'unlink' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  const after = screen.getByRole('button', { name: 'Visitors' });
+  expect(after).not.toBe(before);
+  expect(after).toHaveFocus();
+});
+
+test('after the class is removed, focus goes to the Add class card', () => {
+  render(<Stateful onPanel={(edit) => <button onClick={() => edit({ classes: flow.classes.filter((c) => c.id !== 'a'), links: flow.links.filter((l) => l.id !== 'l1') })}>remove</button>} />);
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Visitors' }));
+  fireEvent.click(screen.getByRole('button', { name: 'remove' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: '+ Add class' })).toHaveFocus();
 });

@@ -135,10 +135,10 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   });
 
   return (
-    <div className="gy-sheet-form">
+    <div className="gy-sheet-form gy-vf-form">
       <div className="gy-sheet-body gy-vf-cp">
         <p role="status" className="gy-vf-problem">{problem}</p>
-        <div className="gy-vf-sec">
+        <div className="gy-sched-box gy-vf-sec">
           <label className="gy-vf-f"><span className="gy-vf-fl">Class name</span>
             {readOnly ? <span className="gy-vf-ft">{cls.name}</span> : <input className="gy-input" aria-label="Class name" value={cls.name} onChange={(e) => setClass({ name: e.target.value })} />}
           </label>
@@ -164,7 +164,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
           )}
         </div>
 
-        <div className="gy-vf-sec">
+        <div className="gy-sched-box gy-vf-sec">
           <h4>Metrics</h4>
           <p className="gy-vf-note">{HINT}</p>
           {cls.metrics.map((m, i) => (
@@ -174,7 +174,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
           {!readOnly && <button type="button" className="gy-btn gy-vf-self" onClick={addMetric}>+ Add metric</button>}
         </div>
 
-        <div className="gy-vf-sec">
+        <div className="gy-sched-box gy-vf-sec">
           <h4>Recommended dimensions</h4>
           <p className="gy-vf-note">{HINT}</p>
           {readOnly

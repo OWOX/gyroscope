@@ -929,7 +929,6 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-plusbtn:focus-visible, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; }
 .gy-vf-plusbtn:hover { color: var(--primary); border-color: var(--primary); }
 .gy-vf-cardwrap:has([aria-expanded="true"]) { z-index: 5; }
-.gy-vf-plus .gy-vf-picker { top: auto; bottom: 100%; margin: 0 0 0.25rem; }
 .gy-vf-critical { border-width: 2px; }
 .gy-vf-cardwrap { position: relative; z-index: 2; align-self: start; padding: 0.25rem 0; }
 .gy-vf-card { background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; padding: 0.625rem 0.75rem; cursor: pointer; }
@@ -963,8 +962,7 @@ button.gy-badge:hover { color: var(--foreground); }
 /* the status line stays in the page for screen readers but takes no room while empty (out of the grid, so no gap above the first card) */
 .gy-vf-cp > .gy-vf-problem { min-height: 0; margin: 0; }
 .gy-vf-cp > .gy-vf-problem:empty { position: absolute; }
-.gy-vf-sec { display: grid; gap: 0.625rem; min-width: 0; padding: 0.75rem 1rem; border-bottom: 1px solid var(--hairline); border-radius: 0.375rem; background: var(--card); }
-:root.dark .gy-vf-sec { background: color-mix(in oklab, white 4%, transparent); }
+.gy-vf-sec { gap: 0.625rem; min-width: 0; }
 .gy-vf-sec h4 { margin: 0; font-size: 0.8125rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted-foreground); }
 .gy-vf-sec .gy-vf-note { margin: 0; }
 .gy-vf-self { justify-self: start; }
@@ -981,4 +979,4 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-check { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; margin-right: auto; }
 .gy-vf-link { display: grid; gap: 0.375rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .gy-vf-danger { color: var(--destructive, var(--orange)); justify-self: start; }
-.gy-sheet-form .gy-btn:focus-visible, .gy-sheet-form input:focus-visible, .gy-sheet-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gy-vf-form .gy-btn:focus-visible, .gy-vf-form input:focus-visible, .gy-vf-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }

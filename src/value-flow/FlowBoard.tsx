@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type Keyb
 import { uniqueCountMetric } from '../model/derive';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
+import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
@@ -58,6 +59,8 @@ export function AddClass({ flow, graph, onPick, plus }: { flow: FlowSettings; gr
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
   }, [open]);
+  // fixed, so the canvas's scroll box never clips the list
+  const style = useBelow(box, open);
   const candidates = open ? entityCandidates(graph, flow) : [];
   return (
     <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
@@ -65,7 +68,7 @@ export function AddClass({ flow, graph, onPick, plus }: { flow: FlowSettings; gr
         ? <button type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
         : <button type="button" className="gy-vf-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
       {open && (
-        <div role="menu" aria-label="Pick a Data Mart" className="gy-menu gy-vf-picker">
+        <div role="menu" aria-label="Pick a Data Mart" className="gy-menu gy-vf-picker" style={style}>
           {candidates.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
           {candidates.map((n) => (
             <button key={n.id} type="button" role="menuitem" className="gy-menu-item" onClick={() => { setOpen(false); onPick(n.id); }}>
@@ -167,7 +170,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     if (dragId === null || dragId === targetId) return 'into';
     const parent = parentOf(targetId);
     if (parent === null || parentOf(dragId) !== parent) return 'into';
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const target = e.currentTarget as HTMLElement;
+    const r = (target.querySelector('[data-class-id]') ?? target).getBoundingClientRect();
     if (r.height <= 0) return 'into';
     const f = (e.clientY - r.top) / r.height;
     return f < 1 / 3 ? 'before' : f > 2 / 3 ? 'after' : 'into';
@@ -192,6 +196,20 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     if (id && id !== criticalId) apply(setLeadsTo(flow, id, null, criticalId));
   };
 
+  // a placed card takes drops on its whole wrapper (the + button and the padding included), so they never fall through to the canvas
+  const wrapDrag = (id: string) => readOnly ? {} : {
+    onDragOver: (e: DragEvent) => {
+      if (dragId === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setCanvasOver(false);
+      const zone = zoneOf(e, id);
+      setOver((o) => (o?.id === id && o.zone === zone ? o : { id, zone }));
+    },
+    onDragLeave: () => setOver((o) => (o?.id === id ? null : o)),
+    onDrop: (e: DragEvent) => { e.stopPropagation(); dropOnCard(e, id); },
+  };
+
   const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }) => {
     const info = idOf(c);
     const ws = warnOf(c.id);
@@ -213,16 +231,6 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       onClick: () => onSelect(c.id), onKeyDown: (e: KeyboardEvent) => cardKey(e, c.id),
       onDragStart: canDrag ? (e: DragEvent) => { e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
       onDragEnd: canDrag ? endDrag : undefined,
-      onDragOver: !readOnly && placed ? (e: DragEvent) => {
-        if (dragId === null) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setCanvasOver(false);
-        const zone = zoneOf(e, c.id);
-        setOver((o) => (o?.id === c.id && o.zone === zone ? o : { id: c.id, zone }));
-      } : undefined,
-      onDragLeave: !readOnly && placed ? () => setOver((o) => (o?.id === c.id ? null : o)) : undefined,
-      onDrop: !readOnly && placed ? (e: DragEvent) => { e.stopPropagation(); dropOnCard(e, c.id); } : undefined,
     };
     const body = (
       <>
@@ -246,6 +254,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     return (
       <div
         key={c.id} className="gy-vf-cardwrap" role="none" data-placed
+        {...wrapDrag(c.id)}
         style={at ? { gridColumnStart: String(at.col + 1), gridRowStart: String(Math.round(at.row * 2) + 1), gridRowEnd: 'span 2' } : undefined}
         ref={(el) => { if (el) wraps.current.set(c.id, el); else wraps.current.delete(c.id); }}
       >
@@ -267,8 +276,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       <p role="status" className="gy-vf-problem">{problem}</p>
       <div className="gy-vf-canvas" {...canvasDrag}>
         {showFree && (
-          <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver) || undefined}>
-            {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" aria-label="Not in the tree yet">{trayCards.map((c) => card(c, false))}</div>}
+          <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
+            {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}
             {!readOnly && <AddClass flow={flow} graph={graph} onPick={addClass} />}
           </section>
         )}
