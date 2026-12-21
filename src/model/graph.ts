@@ -18,7 +18,25 @@ export function primaryKeyPaths(fields: SchemaField[], prefix = ''): string[] {
   });
 }
 
-export const hasPrimaryKey = (detail: MartDetail): boolean => primaryKeyPaths(detail.fields).length > 0;
+/**
+ * The primary key paths OWOX can still read. A DISCONNECTED field is gone from the source, and so is everything under it;
+ * a calculated field is never returned by the warehouse, so its status says nothing about it and it stays.
+ */
+export function connectedKeyPaths(fields: SchemaField[], prefix = ''): string[] {
+  return fields.flatMap((f) => {
+    if (f.status === 'DISCONNECTED' && !f.calculated) return [];
+    const path = prefix ? `${prefix}.${f.name}` : f.name;
+    return [...(f.isPrimaryKey ? [path] : []), ...connectedKeyPaths(f.fields ?? [], path)];
+  });
+}
+
+export const hasPrimaryKey = (detail: MartDetail): boolean => connectedKeyPaths(detail.fields).length > 0;
+
+/** The first key path of a composite key (more than one primary key path, a disconnected one included), else null. A count of it must never run as COUNT_DISTINCT of that one field. */
+export const compositeFirstKey = (detail: MartDetail): string | null => {
+  const paths = primaryKeyPaths(detail.fields);
+  return paths.length > 1 ? paths[0]! : null;
+};
 
 function resolveTarget(path: string, b: Blendable, visible: ReadonlySet<string>, allowHiddenTarget?: string): string | null {
   const segs = path.split('.');

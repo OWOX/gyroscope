@@ -615,7 +615,7 @@ describe('inside the sheet', () => {
 });
 
 describe('the unique count of a class', () => {
-  const monthly = fxMart('monthly', [pk('month'), pk('customer_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE')], [], ['month', 'customer_id']);
+  const monthly = fxMart('monthly', [pk('month'), pk('customer_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE'), fxField('shipped_at', 'DATE')], [], ['month', 'customer_id']);
   const two = fxGraph([monthly, users]);
   const mf = (id: string, field: string): FlowMetric => metric('monthly', field, 'Rows', { id, onCard: true });
   const f = (m: FlowMetric): FlowSettings => ({ classes: [cls('m', 'Monthly', 'monthly', 0, [m])], links: [] });
@@ -626,6 +626,19 @@ describe('the unique count of a class', () => {
     expect(screen.queryByRole('combobox', { name: 'Fact of Rows' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Aggregation of Rows' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Fact date field of Rows' })).toBeInTheDocument();
+  });
+
+  test('renaming it, changing its date field or format keeps its id, and it can be removed', () => {
+    const id = 'monthly:month:COUNT_DISTINCT';
+    const { edit } = setup('m', { graph: two }, f(mf(id, 'month')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of Rows' }), { target: { value: 'Months of customers' } });
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, name: 'Months of customers', fact: { measure: { field: 'month', fn: 'COUNT_DISTINCT' } } });
+    choose('Fact date field of Rows', /shipped_at/);
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, fact: { dateField: 'shipped_at', measure: { field: 'month', fn: 'COUNT_DISTINCT' } } });
+    choose('Format of Rows', 'Percent');
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, format: 'percent' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove metric Rows' }));
+    expect(last(edit).flow.classes[0]!.metrics).toEqual([]);
   });
 
   test('on a single key keeps the fact and aggregation controls', () => {

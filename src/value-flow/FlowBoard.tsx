@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { uniqueCountMetric } from '../model/derive';
-import { primaryKeyPaths } from '../model/graph';
+import { connectedKeyPaths, primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
@@ -229,7 +229,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const idOf = (c: FlowClass) => {
     const node = graph.nodes.find((n) => n.id === c.entityMartId);
     if (!node) return null;
-    const k = primaryKeyPaths(node.detail.fields);
+    const k = node.blendable.mainUniqueCountKeyFields.length > 0 ? node.blendable.mainUniqueCountKeyFields : connectedKeyPaths(node.detail.fields);
     return { title: node.title, id: k.length > 0 ? `ID ${k.join(' + ')}` : 'no primary key' };
   };
   const apply = (result: FlowSettings | string) => {

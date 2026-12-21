@@ -35,7 +35,10 @@ test('the Flow view reads that class with uniqueCount, never COUNT_DISTINCT of o
   expect(step.measure).toBeNull();
   const w = { from: '2026-10-01', to: '2026-10-31' };
   expect(nodeRead(step, w, []).options).toMatchObject({ uniqueCount: [''], limit: 1 });
-  expect(JSON.stringify(nodeRead({ ...step, stack: { path: 'x', label: 'X', boolean: false } }, w, []).options)).not.toContain('COUNT');
+  const stacked = nodeRead({ ...step, stack: { path: 'x', label: 'X', boolean: false } }, w, []);
+  expect(stacked.options).toMatchObject({ column: ['x'], uniqueCount: [''] });
+  expect(stacked.options).not.toHaveProperty('aggregation');
+  expect(stacked.value).toBe('Unique Count');
 });
 
 test('a composite key without OWOX\'s key list gets no unique count, so no metric can count one field of it', () => {

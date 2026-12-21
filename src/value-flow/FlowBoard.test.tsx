@@ -235,12 +235,17 @@ it('a card names its key fields, joined by +, or says there is no primary key', 
     fxMart('one', [pk('users_id'), fxField('date', 'DATE')], [], 'users_id'),
     fxMart('two', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], ['month', 'customer_id']),
     fxMart('none', [fxField('x', 'STRING')]),
+    fxMart('lost', [pk('month'), fxField('customer_id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' }), fxField('date', 'DATE')]),
+    fxMart('allgone', [fxField('month', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' }), fxField('date', 'DATE')]),
   ]);
-  const f: FlowSettings = { classes: ['one', 'two', 'none'].map((id, i) => cls(id, id, i, { metrics: [] })), links: [link('one', 'two'), link('two', 'none')] };
+  const f: FlowSettings = { classes: ['one', 'two', 'none', 'lost', 'allgone'].map((id, i) => cls(id, id, i, { metrics: [] })), links: [link('one', 'two'), link('two', 'none'), link('lost', 'none'), link('allgone', 'none')] };
   render(<FlowBoard flow={f} target={null} criticalId="none" graph={three} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
   expect(within(el('one')).getByText(/· ID users_id$/)).toBeInTheDocument();
   expect(within(el('two')).getByText(/· ID month \+ customer_id$/)).toBeInTheDocument();
   expect(within(el('none')).getByText(/· no primary key$/)).toBeInTheDocument();
+  // a disconnected key field is not named, and a Data Mart left with none says so
+  expect(within(el('lost')).getByText(/· ID month$/)).toBeInTheDocument();
+  expect(within(el('allgone')).getByText(/· no primary key$/)).toBeInTheDocument();
 });
 
 it('the Add class picker offers a two-key Data Mart and adds it with a unique count, and hides one with no key', () => {
