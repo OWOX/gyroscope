@@ -86,3 +86,8 @@ test('flowWarnings says so when the goal has no metric in the flow, and not when
   const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
   expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
 });
+
+test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {
+  const gone = fxMart('gone', [fxField('id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' })]);
+  expect(entityCandidates(fxGraph([orders, gone]), flow([])).map((n) => n.id)).toEqual(['orders']);
+});

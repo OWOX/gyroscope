@@ -1,7 +1,7 @@
 import type { Blocked, ClassNode, Edge, Measure, MetricChoice, MetricDef, Model, PlanDef, ProjectSettingsV5 } from '../types';
 import { allFieldPaths, DATE_TYPES, flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { hashString } from '../lib/hash';
-import { buildEdges, classDepths, compositeFirstKey, hasPrimaryKey, joinDepths, joinEdges, relatedToCore } from './graph';
+import { buildEdges, classDepths, compositeFirstKey, hasPrimaryKey, joinDepths, joinEdges, primaryKeyPaths, relatedToCore } from './graph';
 import { inboundCounts } from './core';
 import type { MartNode } from './graph';
 import type { Graph } from './graph-load';
@@ -130,7 +130,8 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
   // a count of the key field the unique count is named after is the unique count; with no key list from OWOX (a key field is disconnected) a composite key still counts as one, so the count fails loudly
   const isUnique = (c: MetricChoice) => {
     const n = byId.get(c.martId);
-    return !!n && c.measure.fn === 'COUNT_DISTINCT' && c.measure.field === (n.blendable.mainUniqueCountKeyFields[0] ?? compositeFirstKey(n.detail));
+    // only a composite key: a single key's count is the same number either way, and its metric stays as it was saved
+    return !!n && primaryKeyPaths(n.detail.fields).length > 1 && c.measure.fn === 'COUNT_DISTINCT' && c.measure.field === (n.blendable.mainUniqueCountKeyFields[0] ?? compositeFirstKey(n.detail));
   };
   const def = (c: MetricChoice, role: MetricDef['role'], source: string, plan: MetricDef['plan']): MetricDef => {
     const id = metricId(c.martId, c.measure);

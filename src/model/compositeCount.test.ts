@@ -42,10 +42,10 @@ test('a shown count and a context count over the composite key are the unique co
   expect(build(s, two).metrics.find((m) => m.id === 'fact:month:COUNT_DISTINCT')).toMatchObject({ isUniqueCount: true });
 });
 
-test('a single key keeps its number: a goal count of it is the unique count', () => {
+test('a single key is untouched: a goal count of it is a plain metric, as before composite keys', () => {
   const one = fxGraph([fxMart('fact', [pk('id'), fxField('date', 'DATE')], [], 'id')]);
   const model = build({ ...EMPTY_SETUP, goal: goalOf(count('id')) }, one);
-  expect(model.metrics.find((m) => m.id === model.goal.metricId)).toMatchObject({ isUniqueCount: true });
+  expect(model.metrics.find((m) => m.id === model.goal.metricId)).toMatchObject({ isUniqueCount: false, role: 'critical', alias: 'Rows' });
 });
 
 test('without OWOX\'s key list, a count of the first key field of a composite key is still the unique count, so the missing count is an error and not a wrong number', async () => {
@@ -68,10 +68,9 @@ test('without OWOX\'s key list, the Flow view reads a stored count of the first 
   expect(other?.metric).toEqual({ kind: 'metric', metricId: 'fact:customer_id:COUNT_DISTINCT' });
 });
 
-test('a disconnected key field is no key: hasPrimaryKey and connectedKeyPaths ignore it, a calculated one stays', () => {
+test('connectedKeyPaths ignores a disconnected key field and a calculated one stays; hasPrimaryKey still counts any key path', () => {
   const gone = { status: 'DISCONNECTED' };
   expect(connectedKeyPaths([pk('a'), pk('b', gone)])).toEqual(['a']);
-  expect(hasPrimaryKey({ id: 'x', title: 'X', fields: [pk('a', gone)] as never })).toBe(false);
-  expect(hasPrimaryKey({ id: 'x', title: 'X', fields: [pk('a'), pk('b', gone)] as never })).toBe(true);
+  expect(hasPrimaryKey({ id: 'x', title: 'X', fields: [pk('a', gone)] as never })).toBe(true);
   expect(connectedKeyPaths([pk('c', { status: 'DISCONNECTED', calculated: { formula: 'x' } })])).toEqual(['c']);
 });

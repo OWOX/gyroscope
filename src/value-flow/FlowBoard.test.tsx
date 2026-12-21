@@ -243,9 +243,9 @@ it('a card names its key fields, joined by +, or says there is no primary key', 
   expect(within(el('one')).getByText(/· ID users_id$/)).toBeInTheDocument();
   expect(within(el('two')).getByText(/· ID month \+ customer_id$/)).toBeInTheDocument();
   expect(within(el('none')).getByText(/· no primary key$/)).toBeInTheDocument();
-  // a disconnected key field is not named, and a Data Mart left with none says so
-  expect(within(el('lost')).getByText(/· ID month$/)).toBeInTheDocument();
-  expect(within(el('allgone')).getByText(/· no primary key$/)).toBeInTheDocument();
+  // a composite key that lost a part is not named by what survives; a single key shows as it always did
+  expect(within(el('lost')).getByText(/· no primary key$/)).toBeInTheDocument();
+  expect(within(el('allgone')).getByText(/· ID month$/)).toBeInTheDocument();
 });
 
 it('the Add class picker offers a two-key Data Mart and adds it with a unique count, and hides one with no key', () => {

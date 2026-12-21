@@ -30,7 +30,7 @@ export function connectedKeyPaths(fields: SchemaField[], prefix = ''): string[] 
   });
 }
 
-export const hasPrimaryKey = (detail: MartDetail): boolean => connectedKeyPaths(detail.fields).length > 0;
+export const hasPrimaryKey = (detail: MartDetail): boolean => primaryKeyPaths(detail.fields).length > 0;
 
 /** The first key path of a composite key (more than one primary key path, a disconnected one included), else null. A count of it must never run as COUNT_DISTINCT of that one field. */
 export const compositeFirstKey = (detail: MartDetail): string | null => {
