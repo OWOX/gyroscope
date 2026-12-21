@@ -948,7 +948,7 @@ describe('value flow', () => {
   });
 });
 
-test('the Open Value flow option switches a tab and is never staged', async () => {
+test('the Open Flow option switches a tab and is never staged', async () => {
   const { result } = renderHook(() => useSetup({ owox: owox(), store: memoryCollections(), generateWith: null, isAdmin: true, by: 'Ann', projectId: 'p1', now: () => new Date(), open: vi.fn(), onModel: vi.fn() }));
   await act(() => result.current.reload());
   const summary = result.current.props.rows.find((r) => r.id === 'valueflow.summary')!;

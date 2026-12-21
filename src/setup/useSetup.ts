@@ -25,7 +25,7 @@ export interface UseSetupArgs {
   now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
 }
 
-/** What the Value flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
+/** What the Flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
 export interface ValueFlowState {
   /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
@@ -84,7 +84,7 @@ const goalMetricIn = (flow: () => FlowSettings | null | undefined): FindMetric =
 };
 
 const actionOf = (row: Row | undefined, optionId: string, find: FindMetric): Action | undefined => {
-  // a ★ click on the Value flow tab: the goal becomes that metric, with its own plan
+  // a ★ click on the Flow tab: the goal becomes that metric, with its own plan
   if (optionId.startsWith('flow:')) {
     const m = row && find(optionId.slice(5));
     return m ? { kind: 'set', next: (s) => undismiss({ ...s, goal: { ...m.fact, alias: m.name, plan: m.plan } }, row.id) } : undefined;

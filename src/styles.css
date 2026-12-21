@@ -896,7 +896,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-rule-x:hover { background: color-mix(in oklab, var(--foreground) 10%, transparent); }
 .gy-rule-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
 
-/* Value flow */
+/* Flow */
 .gy-vf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .gy-vf-main { min-width: 0; }
 .gy-vf-note { margin: 0 0 0.5rem; font-size: 0.875rem; color: var(--muted-foreground); }

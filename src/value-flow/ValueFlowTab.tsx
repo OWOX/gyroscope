@@ -13,7 +13,7 @@ interface Props {
   onOpenSetup?: () => void;
 }
 
-/** The Value flow tab: the tree of classes and links, ending at the Company level critical class, with the selected class edited in a sheet. */
+/** The Flow tab: the tree of classes and links, ending at the Company level critical class, with the selected class edited in a sheet. */
 export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const { open } = state;

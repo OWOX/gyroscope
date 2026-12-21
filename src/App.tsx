@@ -188,7 +188,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   }, [setup.props.dirty, leaving]);
   // the host warns on its own exits (sidebar, Back, closing the tab) once it offers setUnsaved
   const changes = setup.props.dirty;
-  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Value flow.` : null;
+  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Flow.` : null;
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (unsavedNote === told.current) return;

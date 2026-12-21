@@ -38,7 +38,7 @@ test('the unsaved guard counts flow edits', async () => {
   mount({ setUnsaved });
   await openSetup();
   await screen.findAllByText('Business Critical Number');
-  fireEvent.click(screen.getByRole('tab', { name: 'Value flow' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Flow' }));
   // one edit on the board, with no Setup pick staged: a new class from the only Data Mart
   const count = () => Number(/You have (\d+) unsaved/.exec(setUnsaved.mock.calls.at(-1)?.[1] as string)?.[1] ?? 0);
   const before = count();
@@ -48,7 +48,7 @@ test('the unsaved guard counts flow edits', async () => {
   const after = count();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(dialog()).toHaveAttribute('aria-modal', 'true');
-  expect(screen.getByText(`You have ${after} unsaved ${after === 1 ? 'change' : 'changes'} in Setup and Value flow.`)).toBeInTheDocument();
+  expect(screen.getByText(`You have ${after} unsaved ${after === 1 ? 'change' : 'changes'} in Setup and Flow.`)).toBeInTheDocument();
 });
 
 test('Back with nothing staged leaves at once', async () => {
@@ -67,7 +67,7 @@ test('Back with staged picks asks; Stay keeps them, Escape is Stay', async () =>
   fireEvent.click(back);
   expect(dialog()).toHaveAttribute('aria-modal', 'true');
   expect(screen.getByText('Leave without saving?')).toBeInTheDocument();
-  expect(screen.getByText('You have 1 unsaved change in Setup and Value flow.')).toBeInTheDocument();
+  expect(screen.getByText('You have 1 unsaved change in Setup and Flow.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus();
   fireEvent.keyDown(screen.getByRole('button', { name: 'Stay' }), { key: 'Tab' });
   expect(screen.getByRole('button', { name: 'Leave without saving' })).toHaveFocus();
@@ -131,11 +131,11 @@ test('setUnsaved follows the dirty count between 0 and above, and false on unmou
   expect(setUnsaved).not.toHaveBeenCalled();
   const radio = (await screen.findAllByRole('radio', { name: /Recommended/ }))[0]!;
   fireEvent.click(radio);
-  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Value flow.'));
+  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Flow.'));
   fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
   await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(false));
   fireEvent.click((await screen.findAllByRole('radio', { name: /Recommended/ }))[0]!);
-  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Value flow.'));
+  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Flow.'));
   cleanup();
   expect(setUnsaved).toHaveBeenLastCalledWith(false);
 });
@@ -145,11 +145,11 @@ test('a tab change with staged picks sets setUnsaved again after setRoute, which
   const setRoute = vi.fn();
   mount({ setUnsaved, setRoute });
   await stage();
-  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Value flow.'));
+  await waitFor(() => expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Flow.'));
   setUnsaved.mockClear();
   fireEvent.click(screen.getByRole('tab', { name: 'General' }));
   expect(setRoute).toHaveBeenLastCalledWith('/settings');
-  expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Value flow.');
+  expect(setUnsaved).toHaveBeenLastCalledWith(true, 'You have 1 unsaved change in Setup and Flow.');
   expect(setRoute.mock.invocationCallOrder.at(-1)!).toBeLessThan(setUnsaved.mock.invocationCallOrder.at(-1)!);
 });
 

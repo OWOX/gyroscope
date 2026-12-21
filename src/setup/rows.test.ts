@@ -81,7 +81,7 @@ const byId = (rows: ReturnType<typeof buildRows>, id: string) => rows.find((r) =
 describe('rows over a connected project', () => {
   const rows = (s = filled, over: Partial<RowsInput> = {}) => buildRows(input(s, [linked(), customers], over));
 
-  test('Setup has no core class or class metric rows and shows the Classes and metrics summary that opens Value flow', () => {
+  test('Setup has no core class or class metric rows and shows the Classes and metrics summary that opens Flow', () => {
     const a = rows({ ...filled, coreClasses: ['customers'] });
     expect(a.some((r) => r.id === 'core.classes' || r.id.startsWith('class:') || /^metric:.*\.(plan|format)$/.test(r.id))).toBe(false);
     const summary = a.find((r) => r.block === 'metrics')!;
@@ -90,7 +90,7 @@ describe('rows over a connected project', () => {
     expect(summary).toMatchObject({ id: 'valueflow.summary', title: 'Classes and metrics', state: 'done', dismissable: false });
     // no flow saved: it counts the proposal the tab shows
     expect(summary.current).toMatch(/^\d+ classes?, \d+ links?, \d+ metrics? without a plan$/);
-    expect(summary.options).toMatchObject([{ label: 'Open Value flow', action: { kind: 'tab', tab: 'value-flow' } }]);
+    expect(summary.options).toMatchObject([{ label: 'Open Flow', action: { kind: 'tab', tab: 'value-flow' } }]);
   });
 
   test('the summary counts the saved flow: classes, links and metrics with no plan', () => {
