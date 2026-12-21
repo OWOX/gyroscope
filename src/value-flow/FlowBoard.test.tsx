@@ -295,3 +295,159 @@ it('arrows into one class end in one shared arrowhead', () => {
   expect(document.querySelectorAll('[data-stub-to="visitors"]')).toHaveLength(1);
   expect(document.querySelectorAll('[data-stub-to]')).toHaveLength(3);
 });
+
+describe('arrow handles', () => {
+  const handle = (linkId: string, end: 'start' | 'end') => document.querySelector(`[data-link-id="${linkId}"] [data-handle="${end}"]`) as SVGElement;
+  const cardEl = (id: string) => document.querySelector(`[data-class-id="${id}"]`) as HTMLElement;
+  const real = document.elementFromPoint;
+  /** What the pointer is over, as the browser would say. */
+  const pointerOver = (target: Element | null) => { document.elementFromPoint = () => target; };
+  afterEach(() => { document.elementFromPoint = real; });
+  const grab = (linkId: string, end: 'start' | 'end') => fireEvent.pointerDown(handle(linkId, end), { button: 0, clientX: 5, clientY: 5, pointerId: 1 });
+  const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1 }); };
+  const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
+  const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+
+  it('an editor gets a handle at both ends of every arrow, a member none', () => {
+    setup();
+    expect(document.querySelectorAll('[data-handle="start"]')).toHaveLength(5);
+    expect(document.querySelectorAll('[data-handle="end"]')).toHaveLength(5);
+    cleanup();
+    setup({ readOnly: true });
+    expect(document.querySelectorAll('[data-handle]')).toHaveLength(0);
+  });
+
+  it('the end handle dropped on another placed card leads the class there, keeping the link', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(cardEl('visitors'));
+    expect(cardEl('visitors')).toHaveAttribute('data-drop');
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    const g = next(onChange);
+    expect(leadsTo(g, 'partners')).toMatchObject({ id: 'partners-revenue', to: { classId: 'visitors', metricId: null } });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('the beginning handle dropped on a free card makes that class take over and frees the old one', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('tickets'));
+    release();
+    const g = next(onChange);
+    expect(leadsTo(g, 'tickets')?.to.classId).toBe('visitors');
+    expect(leadsTo(g, 'ads')).toBeNull();
+    expect(unplaced(g, 'revenue').map((c) => c.id)).toContain('ads');
+  });
+
+  it('the beginning handle dropped on another placed card moves the arrow there', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('partners'));
+    release();
+    expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  });
+
+  it.each(['start', 'end'] as const)('the %s handle dropped on the empty canvas removes the link and frees the class', (end) => {
+    const { onChange } = setup();
+    grab('users-revenue', end);
+    move(canvas());
+    release();
+    const g = next(onChange);
+    expect(g.links.some((l) => l.id === 'users-revenue')).toBe(false);
+    expect(unplaced(g, 'revenue').map((c) => c.id)).toEqual(expect.arrayContaining(['users', 'visitors', 'ads', 'emails', 'tickets']));
+  });
+
+  it('a refused drop says why, dims the card while dragging and changes nothing', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(cardEl('ads'));
+    expect(cardEl('ads')).toHaveAttribute('data-dim');
+    expect(cardEl('ads')).not.toHaveAttribute('data-drop');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('This would make a loop');
+  });
+
+  it('the critical class can never take over a beginning', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('revenue'));
+    expect(cardEl('revenue')).toHaveAttribute('data-dim');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Holds the target metric');
+  });
+
+  it('a drop on the card the handle belongs to changes nothing', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('ads'));
+    release();
+    grab('ads-visitors', 'end');
+    move(cardEl('visitors'));
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('Escape and a pointer cancel end the drag with no change', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    grab('users-revenue', 'start');
+    move(canvas());
+    fireEvent.pointerCancel(document, { pointerId: 1 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a drop outside the canvas, or on the Add class card, changes nothing', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(document.body);
+    release();
+    grab('users-revenue', 'end');
+    move(document.querySelector('.gy-vf-add'));
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a drop on the + button of a card counts as that card, not as the empty canvas', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(document.querySelector('[data-class-id="visitors"]')!.parentElement!.querySelector('.gy-vf-plusbtn'));
+    release();
+    expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  });
+
+  it('an end handle dropped on a free card changes nothing, and free cards are dimmed meanwhile', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(cardEl('tickets'));
+    expect(cardEl('tickets')).toHaveAttribute('data-dim');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('only the primary button grabs a handle', () => {
+    setup();
+    fireEvent.pointerDown(handle('users-revenue', 'end'), { button: 2, clientX: 5, clientY: 5 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('keeps no listeners after the drag ends', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    release();
+    onChange.mockClear();
+    fireEvent.pointerUp(document, { clientX: 1, clientY: 1 });
+    move(canvas());
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

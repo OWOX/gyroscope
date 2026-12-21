@@ -158,7 +158,7 @@ test('the panel can close the sheet', () => {
 
 test('admins read the tree hint; members read the short one', () => {
   setup();
-  expect(screen.getByText('Drag a class onto the class it leads to. Click a card to edit its metrics.')).toBeInTheDocument();
+  expect(screen.getByText('Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it.')).toBeInTheDocument();
   expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
   cleanup();
   setup({ readOnly: true });
