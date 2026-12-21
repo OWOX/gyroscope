@@ -304,7 +304,7 @@ describe('arrow handles', () => {
   const pointerOver = (target: Element | null) => { document.elementFromPoint = () => target; };
   afterEach(() => { document.elementFromPoint = real; });
   const grab = (linkId: string, end: 'start' | 'end') => fireEvent.pointerDown(handle(linkId, end), { button: 0, clientX: 5, clientY: 5, pointerId: 1 });
-  const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1 }); };
+  const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1, buttons: 1 }); };
   const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
 
@@ -429,6 +429,82 @@ describe('arrow handles', () => {
     grab('partners-revenue', 'end');
     move(cardEl('tickets'));
     expect(cardEl('tickets')).toHaveAttribute('data-dim');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('grab, release at the same point, nothing changes', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    pointerOver(canvas());
+    fireEvent.pointerUp(document, { clientX: 5, clientY: 5, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('the drag starts only after the pointer moved 4 px', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas(), 7, 7);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    expect(document.querySelector('[data-dim]')).toBeNull();
+    fireEvent.pointerUp(document, { clientX: 7, clientY: 7, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    grab('users-revenue', 'end');
+    move(canvas(), 12, 5);
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('losing window focus, or a move with no button down, ends the drag with no change', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    fireEvent.blur(window);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    grab('users-revenue', 'end');
+    move(canvas());
+    pointerOver(canvas());
+    fireEvent.pointerMove(document, { clientX: 50, clientY: 50, pointerId: 1, buttons: 0 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores moves, releases and cancels from another pointer', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    pointerOver(canvas());
+    fireEvent.pointerMove(document, { clientX: 90, clientY: 90, pointerId: 2, buttons: 1 });
+    fireEvent.pointerCancel(document, { pointerId: 2 });
+    fireEvent.pointerUp(document, { clientX: 90, clientY: 90, pointerId: 2 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('captures the pointer on the handle', () => {
+    setup();
+    const h = handle('users-revenue', 'end');
+    const capture = vi.fn();
+    (h as unknown as { setPointerCapture: typeof capture }).setPointerCapture = capture;
+    grab('users-revenue', 'end');
+    expect(capture).toHaveBeenCalledWith(1);
+  });
+
+  it('a drag ends with no change when the board turns read only meanwhile', () => {
+    const onChange = vi.fn();
+    const props = { flow, target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange };
+    const { rerender } = render(<FlowBoard {...props} readOnly={false} />);
+    grab('users-revenue', 'end');
+    move(canvas());
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    rerender(<FlowBoard {...props} readOnly />);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
     release();
     expect(onChange).not.toHaveBeenCalled();
   });

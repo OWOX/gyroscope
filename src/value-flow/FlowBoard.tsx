@@ -40,10 +40,21 @@ const MEET = 16;
 const END_AT = 0.75;
 const bezier = (t: number, a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
 
-/** An arrow end being dragged: which arrow and end, and where the pointer is on the screen and over which card. */
-interface ArrowDrag { linkId: string; end: 'start' | 'end'; x: number; y: number; over: string | null }
+/** How far the pointer must move from the handle before a grab becomes a drag, so a plain click changes nothing. */
+const DRAG_FROM = 4;
+
+/**
+ * An arrow end being dragged: which arrow and end, which pointer holds it, where it is on the screen and over which card
+ * (`hot`, when a drop there would change something). `dim` is the cards the end cannot go to, worked out once at the grab.
+ * `from` is where the grab happened; the drag is `started` once the pointer left it by `DRAG_FROM`.
+ */
+interface ArrowDrag { linkId: string; end: 'start' | 'end'; pointerId: number; from: [number, number]; started: boolean; x: number; y: number; hot: string | null; dim: string[] }
 /** What lies under the pointer: a card, the open canvas, or nothing that takes a drop. */
 type Under = { kind: 'card'; id: string } | { kind: 'canvas' } | { kind: 'none' };
+/** The flow after dropping the dragged end on class `id`, or the reason it can't. An end can only lead to a class in the tree. */
+const dropResult = (flow: FlowSettings, criticalId: string | null, placed: Map<string, number>, d: Pick<ArrowDrag, 'linkId' | 'end'>, id: string) => (d.end === 'end'
+  ? (placed.has(id) ? moveLinkEnd(flow, d.linkId, id, criticalId) : 'Not in the tree')
+  : moveLinkStart(flow, d.linkId, id, criticalId));
 const under = (x: number, y: number): Under => {
   const hit = document.elementFromPoint(x, y);
   // the whole wrapper counts, so the + button and the padding of a card are that card
@@ -177,66 +188,72 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     if (result !== flow) onChange(result);
   };
   // an arrow end dragged by the pointer; the listeners read the latest board through this ref
-  const live = useRef({ flow, criticalId, depth, apply });
-  live.current = { flow, criticalId, depth, apply };
-  const result = (d: ArrowDrag, id: string) => (d.end === 'end'
-    // an arrow can only lead to a class in the tree
-    ? (depth.has(id) ? moveLinkEnd(flow, d.linkId, id, criticalId) : 'Not in the tree')
-    : moveLinkStart(flow, d.linkId, id, criticalId));
+  const live = useRef({ flow, criticalId, depth, apply, readOnly });
+  live.current = { flow, criticalId, depth, apply, readOnly };
   const endArrow = () => { arrowRef.current = null; setArrow(null); };
-  const grab = (linkId: string, end: 'start' | 'end') => (e: ReactPointerEvent) => {
+  const grab = (linkId: string, end: 'start' | 'end') => (e: ReactPointerEvent<SVGElement>) => {
     if (readOnly || e.button !== 0) return;
     e.preventDefault();
+    // the handle keeps the pointer, so the page under it never sees the drag
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is already gone */ }
     setProblem(null);
-    const d = { linkId, end, x: e.clientX, y: e.clientY, over: null };
+    const dim = flow.classes.filter((c) => typeof dropResult(flow, criticalId, depth, { linkId, end }, c.id) === 'string').map((c) => c.id);
+    const d: ArrowDrag = { linkId, end, pointerId: e.pointerId, from: [e.clientX, e.clientY], started: false, x: e.clientX, y: e.clientY, hot: null, dim };
     arrowRef.current = d;
     setArrow(d);
   };
-  const arrowing = arrow !== null;
+  const holding = arrow !== null;
   useEffect(() => {
-    if (!arrowing) return;
+    if (!holding) return;
     const move = (e: PointerEvent) => {
       const d = arrowRef.current;
-      if (!d) return;
+      if (!d || e.pointerId !== d.pointerId) return;
+      // the button was let go somewhere the page never heard of
+      if (e.buttons === 0) { endArrow(); return; }
+      if (!d.started && Math.hypot(e.clientX - d.from[0], e.clientY - d.from[1]) < DRAG_FROM) return;
       const at = under(e.clientX, e.clientY);
-      const next = { ...d, x: e.clientX, y: e.clientY, over: at.kind === 'card' ? at.id : null };
+      const { flow: f, criticalId: crit, depth: dp } = live.current;
+      const hot = at.kind === 'card' && !d.dim.includes(at.id) && dropResult(f, crit, dp, d, at.id) !== f ? at.id : null;
+      const next = { ...d, started: true, x: e.clientX, y: e.clientY, hot };
       arrowRef.current = next;
       setArrow(next);
     };
     const drop = (e: PointerEvent) => {
       const d = arrowRef.current;
+      if (!d || e.pointerId !== d.pointerId) return;
       endArrow();
-      if (!d) return;
-      const { flow: f, criticalId: crit, depth: dp, apply: put } = live.current;
+      const { flow: f, criticalId: crit, depth: dp, apply: put, readOnly: ro } = live.current;
       const link = f.links.find((l) => l.id === d.linkId);
+      if (!d.started || ro || !link) return;
       const at = under(e.clientX, e.clientY);
-      if (!link || at.kind === 'none') return;
+      if (at.kind === 'none') return;
       if (at.kind === 'canvas') { put(setLeadsTo(f, link.from.classId, null, crit)); return; }
       // an end dropped on a card outside the tree changes nothing
-      if (d.end === 'end') { if (dp.has(at.id)) put(moveLinkEnd(f, d.linkId, at.id, crit)); return; }
-      put(moveLinkStart(f, d.linkId, at.id, crit));
+      if (d.end === 'end' && !dp.has(at.id)) return;
+      put(dropResult(f, crit, dp, d, at.id));
     };
+    const cancel = (e: PointerEvent) => { if (e.pointerId === arrowRef.current?.pointerId) endArrow(); };
     const key = (e: globalThis.KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); endArrow(); } };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', drop);
-    window.addEventListener('pointercancel', endArrow);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', endArrow);
     window.addEventListener('keydown', key, true);
     return () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', drop);
-      window.removeEventListener('pointercancel', endArrow);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', endArrow);
       window.removeEventListener('keydown', key, true);
     };
-  }, [arrowing]);
-  // cards the dragged end cannot go to are dimmed, the one under the pointer lights up when the drop would change something
-  const arrowDim = new Set<string>();
-  let arrowHot: string | null = null;
-  if (arrow) {
-    for (const c of flow.classes) if (typeof result(arrow, c.id) === 'string') arrowDim.add(c.id);
-    if (arrow.over && !arrowDim.has(arrow.over) && result(arrow, arrow.over) !== flow) arrowHot = arrow.over;
-  }
+  }, [holding]);
+  useEffect(() => { if (readOnly) endArrow(); }, [readOnly]);
+  // once the pointer has left the handle: the cards the end cannot go to are dimmed, the one under the pointer lights up
+  const dragged = arrow?.started ? arrow : null;
+  const arrowDim = new Set(dragged?.dim);
+  const arrowHot = dragged?.hot ?? null;
   const board = boardRef.current?.getBoundingClientRect();
-  const moving = arrow ? geo.links.find((g) => g.id === arrow.linkId) : undefined;
+  const moving = dragged ? geo.links.find((g) => g.id === dragged.linkId) : undefined;
 
   const addClass = (martId: string) => {
     const c = newClass(flow, graph, martId);
@@ -358,7 +375,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     <div className="gy-vf-board-wrap">
       <div className="gy-vf-bar">{children}</div>
       <p role="status" className="gy-vf-problem">{problem}</p>
-      <div className="gy-vf-canvas" data-arrowing={arrow !== null || undefined} {...canvasDrag}>
+      <div className="gy-vf-canvas" data-arrowing={dragged !== null || undefined} {...canvasDrag}>
         {showFree && (
           <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
             {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}
@@ -370,7 +387,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
       ) : (
         <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, minmax(200px, 1fr))`, gridAutoRows: HALF_ROW }}>
-          <svg className="gy-vf-links" aria-hidden="true" data-dragging={arrow !== null || undefined}>
+          <svg className="gy-vf-links" aria-hidden="true" data-dragging={dragged !== null || undefined}>
             <defs>
               <marker id="gy-vf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ah" /></marker>
               <marker id="gy-vf-ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ahs" /></marker>
@@ -379,7 +396,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
               const sel = selectedId !== null && (g.from === selectedId || g.to === selectedId);
               const w = g.name.length * 6.2 + 14;
               return (
-                <g key={g.id} data-link-id={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined} data-moving={arrow?.linkId === g.id || undefined}>
+                <g key={g.id} data-link-id={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined} data-moving={dragged?.linkId === g.id || undefined}>
                   <path d={g.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} />
                   {!readOnly && <path d={g.d} className="gy-vf-hit" />}
                   {g.name && <rect x={g.mx - w / 2} y={g.my - 10} width={w} height={20} rx={10} className="gy-vf-pill" />}
@@ -389,8 +406,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
                 </g>
               );
             })}
-            {arrow && moving && board && (
-              <line className="gy-vf-ghost" x1={arrow.end === 'end' ? moving.sx : moving.tipX} y1={arrow.end === 'end' ? moving.sy : moving.tipY} x2={arrow.x - board.left} y2={arrow.y - board.top} />
+            {dragged && moving && board && (
+              <line className="gy-vf-ghost" x1={dragged.end === 'end' ? moving.sx : moving.tipX} y1={dragged.end === 'end' ? moving.sy : moving.tipY} x2={dragged.x - board.left} y2={dragged.y - board.top} />
             )}
             {geo.stubs.map((st) => {
               const sel = selectedId !== null && (st.to === selectedId || st.from.includes(selectedId));

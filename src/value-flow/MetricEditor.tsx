@@ -2,6 +2,7 @@ import { dateCandidates, formatFor, kindFor, numericFields, planCandidates, type
 import type { MartNode } from '../model/graph';
 import type { AggFn, Measure, MetricFormat, PlanShape } from '../types';
 import { ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
+import { useId } from 'react';
 import { Select, optionText, type SelectOption } from '../ui/Select';
 
 export type Opt = SelectOption;
@@ -9,11 +10,14 @@ export type Opt = SelectOption;
 /** A labelled searchable dropdown; a member sees the chosen label as text. A disabled one reads as text too. */
 export function Pick({ label, value, options, onChange, readOnly, disabled, search = 'Search' }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; readOnly?: boolean; disabled?: boolean; search?: string }) {
   const at = options.find((o) => o.value === value);
+  const id = useId();
+  const text = readOnly || disabled;
   return (
-    <div className="gy-vf-f"><span className="gy-vf-fl">{label}</span>
-      {readOnly || disabled
+    <div className="gy-vf-f">
+      {text ? <span className="gy-vf-fl">{label}</span> : <label className="gy-vf-fl" htmlFor={id}>{label}</label>}
+      {text
         ? <span className="gy-vf-ft">{at ? optionText(at) : value}</span>
-        : <Select label={label} value={value} options={options} onChange={onChange} searchPlaceholder={search} />}
+        : <Select label={label} value={value} options={options} onChange={onChange} searchPlaceholder={search} controlId={id} />}
     </div>
   );
 }
@@ -60,7 +64,7 @@ function SeriesPicker({ fieldLabel, dateLabel, value, graphNodes, none, onChange
   return (
     <>
       <Pick label={fieldLabel} value={value ? fieldKey(value.martId, value.measure.field) : ''} readOnly={readOnly} onChange={pick} options={fields} search="Search fields" />
-      {value && node && <Pick label={dateLabel} value={value.dateField} readOnly={readOnly} options={dates} onChange={(d) => onChange({ ...value, dateField: d })} />}
+      {value && node && <Pick label={dateLabel} value={value.dateField} readOnly={readOnly} options={dates} onChange={(d) => onChange({ ...value, dateField: d })} search="Search fields" />}
     </>
   );
 }
@@ -113,7 +117,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
           options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
           onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
         <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={locked} options={[{ value: '', label: 'No date field' }, ...dates]}
-          onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} />
+          onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} search="Search fields" />
       </div>
       {isTarget && <p className="gy-vf-note"><button type="button" className="gy-btn" onClick={onOpenSetup} disabled={!onOpenSetup}>Set in Setup, Goal</button></p>}
       {joined && <p className="gy-vf-note">Shows on the main canvas once the flow view ships</p>}

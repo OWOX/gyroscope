@@ -341,6 +341,7 @@ test('read-only shows values as text', () => {
   setup('a', { readOnly: true });
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.getByText('Entity Data Mart').parentElement).toHaveTextContent('Users');
   expect(screen.queryByRole('button', { name: 'Remove class' })).toBeNull();
   expect(screen.getByText('Visit → buyer', { exact: false })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Move down' })).toBeNull();
@@ -462,9 +463,28 @@ describe('dropdowns that pick a Data Mart and a field together', () => {
     expect(ph('Leads to')).toBe('Search classes');
     expect(ph('Fact of Users')).toBe('Search fields');
     expect(ph('Plan of Users')).toBe('Search fields');
+    expect(ph('Fact date field of Users')).toBe('Search fields');
     expect(ph('Aggregation of Users')).toBe('Search');
     expect(ph('Format of Users')).toBe('Search');
     expect(document.querySelector('.gy-sheet-body select, form select, select')).toBeNull();
+  });
+
+  test('the dimensions search and the series date fields are field lists', () => {
+    live('a', noLinks());
+    choose('Plan of Users', 'Users · ltv');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Plan date field of Users' }));
+    expect(screen.getByRole('combobox', { name: 'Plan date field of Users' })).toHaveAttribute('placeholder', 'Search fields');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Plan date field of Users' }), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Recommended dimensions' }));
+    expect(screen.getByRole('combobox', { name: 'Recommended dimensions' })).toHaveAttribute('placeholder', 'Search fields');
+  });
+
+  test('clicking the visible label focuses its control', () => {
+    setup('a');
+    fireEvent.click(screen.getByText('Fact of Users'));
+    expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toHaveFocus();
+    fireEvent.click(screen.getByText('Entity Data Mart'));
+    expect(screen.getByRole('combobox', { name: 'Entity Data Mart' })).toHaveFocus();
   });
 
   test('typing a Data Mart name finds its fields', () => {

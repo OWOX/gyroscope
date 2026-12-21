@@ -12,9 +12,11 @@ export const optionText = (o: Pick<SelectOption, 'label' | 'group'>) => (o.group
  * group and keywords and Enter selects the highlighted result. An option with a `group` is drawn on two lines, the group
  * small and muted over the label, and the closed control reads "group · label". The current value is on `data-value`.
  */
-export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder }: {
+export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder, controlId }: {
   label: string; value: string; options: SelectOption[]; className?: string;
   invalid?: boolean; describedBy?: string; title?: string; searchPlaceholder?: string;
+  /** The DOM id of the control, so a `<label htmlFor>` can point at it. */
+  controlId?: string;
   onChange: (v: string) => void;
 }) {
   const id = useId();
@@ -79,7 +81,7 @@ export function Select({ label, value, options: allOptions, className = '', inva
     }
   };
   const control = {
-    role: 'combobox', 'aria-label': label, 'aria-haspopup': 'listbox' as const, 'aria-expanded': open,
+    id: controlId, role: 'combobox', 'aria-label': label, 'aria-haspopup': 'listbox' as const, 'aria-expanded': open,
     'aria-controls': open ? `${id}-list` : undefined, 'aria-activedescendant': open && active >= 0 ? optId(active) : undefined,
     'aria-invalid': invalid || undefined, 'aria-describedby': describedBy, title, 'data-value': value,
     onBlur: close, onKeyDown,

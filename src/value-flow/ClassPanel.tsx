@@ -177,7 +177,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
           <p className="gy-vf-note">{HINT}</p>
           {readOnly
             ? <span className="gy-vf-ft">{cls.dimensions.length ? cls.dimensions.map((p) => dimAll.find((o) => o.value === p)?.label ?? p).join(', ') : 'All dimensions'}</span>
-            : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" searchPlaceholder="Search" onChange={(next) => setClass({ dimensions: next })} />}
+            : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" searchPlaceholder="Search fields" onChange={(next) => setClass({ dimensions: next })} />}
         </div>
         {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}
       </div>
