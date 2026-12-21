@@ -19,6 +19,7 @@ import { metricOptions, stackOptions, stepMetricId } from './steps';
 import type { FlowPrefs, FlowRule, FlowStep } from './types';
 import { useFlowData, type FlowPlan } from './useFlowData';
 import type { addOptions } from './shown';
+import type { FlowClass } from '../value-flow/types';
 
 /** What a member does with the tree's classes: add one, remove a step, and the classes a saved choice lost. Every id is an entity Data Mart id. */
 export interface FlowTreeControls {
@@ -29,6 +30,8 @@ export interface FlowTreeControls {
   onRemove: (id: string) => void;
   /** Names of the saved classes that no longer hold. */
   dropped: string[];
+  /** The class of the saved value flow whose entity is this Data Mart; its Settings metrics and dimensions fill the step menus. */
+  classOf?: (martId: string) => FlowClass | undefined;
 }
 
 export interface FlowCanvasProps {
@@ -269,7 +272,7 @@ export function FlowCanvas({ owox, model, steps, tree, window: range, prefs, onP
   }, [shownId, width, cols]);
 
   const pickFor = (step: FlowStep): FlowCardPick => {
-    const { offered } = metricOptions(step.classId, model, details.get(step.classId));
+    const { offered } = metricOptions(step.classId, model, details.get(step.classId), tree.classOf?.(step.martId));
     const keyMetric = stepMetricId(step.classId, model, step.metric);
     return {
       ...(keyMetric !== undefined ? { keyMetric } : {}),
@@ -288,7 +291,7 @@ export function FlowCanvas({ owox, model, steps, tree, window: range, prefs, onP
     if (menu.kind === 'step') {
       const own = { metric: step.metric, ...(step.stack ? { stack: step.stack.path } : {}) };
       const remove = step.parent === null ? undefined : { problem: tree.removeProblem(step.classId), onSelect: () => tree.onRemove(step.classId) };
-      const items = stepMenuItems({ step, prefs: own, model, detail: details.get(step.classId), onChange: (next) => onPrefs(setStepPrefs(prefs, step.classId, next)), ...(remove ? { remove } : {}) });
+      const items = stepMenuItems({ step, prefs: own, model, detail: details.get(step.classId), cls: tree.classOf?.(step.martId), martTitle: (id) => marts?.get(id)?.title ?? details.get(id)?.title ?? id, onChange: (next) => onPrefs(setStepPrefs(prefs, step.classId, next)), ...(remove ? { remove } : {}) });
       return <FlowMenu anchor={menu.anchor} label={`${step.title} step`} items={items} onClose={close} />;
     }
     const items = nodeItems(menu.index, menu.key);

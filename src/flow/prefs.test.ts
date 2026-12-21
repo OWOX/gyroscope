@@ -1,5 +1,5 @@
 import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed } from './prefs';
-import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
+import { details, flowOf, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 import { memoryCollections } from '../store/collections';
 import { EMPTY_FLOW } from './types';
 import type { FlowPrefs } from './types';
@@ -44,6 +44,14 @@ describe('read, load and save', () => {
 });
 
 describe('cleanFlowPrefs', () => {
+  it('keeps a step on a metric that is in Settings but not on the card', () => {
+    const flow = flowOf(['O']);
+    const extra = { id: 'O:status:COUNT_DISTINCT', name: 'Statuses', fact: { martId: 'O', measure: { field: 'status', fn: 'COUNT_DISTINCT' as const }, dateField: 'date', kind: 'flow' as const, alias: 'Statuses' }, plan: null, forecast: null, format: 'number' as const, currency: null, onCard: false, recommended: false };
+    const withExtra = { ...flow, classes: flow.classes.map((c) => ({ ...c, metrics: [...c.metrics, extra] })) };
+    const p: FlowPrefs = { ...EMPTY_FLOW, selected: ['O'], steps: { O: { metric: { kind: 'metric', metricId: extra.id } } } };
+    expect(cleanFlowPrefs(p, model, details, withExtra)).toBe(p);
+    expect(cleanFlowPrefs(p, model, details).steps).toEqual({});
+  });
   it('drops a saved Count unique on a card without a unique-count metric', () => {
     const noCount = { ...model, classes: model.classes.map((c) => (c.id === 'O' ? { ...c, metricIds: [KEY_METRIC_OF_ORDERS] } : c)) } as typeof model;
     const p: FlowPrefs = { ...EMPTY_FLOW, selected: ['O'], steps: { O: { metric: { kind: 'uniqueCount' } } } };

@@ -40,7 +40,7 @@ function stepProblem(cls: FlowClass, ctx: ShownCtx, t: Tree): string | null {
   if (!t.depth.has(cls.id)) return `${cls.name} isn't in the tree`;
   if (!ctx.model.classes.some((c) => c.id === mart)) return `${cls.name} isn't on the canvas`;
   if ((ctx.visibleIds && !ctx.visibleIds.has(mart)) || (ctx.details && !ctx.details.has(mart))) return `You don't have access to ${cls.name}`;
-  if (ctx.details && defaultMetric(mart, ctx.model, ctx.details.get(mart)) === null) return `${cls.name} has no metric a flow can add up`;
+  if (ctx.details && defaultMetric(mart, ctx.model, ctx.details.get(mart), cls) === null) return `${cls.name} has no metric a flow can add up`;
   return null;
 }
 

@@ -4,6 +4,7 @@ import type { MartDetail } from '../owox/sources';
 import { EMPTY_FLOW, FLOW_MAX, type FlowMetric, type FlowPrefs, type FlowRule, type FlowStepPrefs, type RuleOperator } from './types';
 import { metricOptions, stackOptions } from './steps';
 import { sameRule } from './rules';
+import type { FlowSettings } from '../value-flow/types';
 
 export const FLOW_DOC = 'flow';
 const SELECTED_MAX = 20;
@@ -58,7 +59,7 @@ export async function saveFlowPrefs(store: CollectionsLike, p: FlowPrefs): Promi
 }
 
 /** Drops what the model or the live schema no longer has. Classes without a detail are kept. Returns `p` itself when nothing changed. */
-export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<string, MartDetail>): FlowPrefs {
+export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<string, MartDetail>, flow?: FlowSettings | null): FlowPrefs {
   const known = new Set(model.classes.map((c) => c.id));
   const stackPaths = (id: string) => (details.has(id) ? new Set(stackOptions(details.get(id)).map((f) => f.path)) : null);
   let changed = false;
@@ -71,7 +72,7 @@ export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<
     if (!known.has(id)) { changed = true; continue; }
     const detail = details.get(id);
     if (detail) {
-      const offered = metricOptions(id, model, detail).offered;
+      const offered = metricOptions(id, model, detail, flow?.classes.find((c) => c.entityMartId === id)).offered;
       const ok = offered.some((o) => o.metric.kind === s.metric.kind && (s.metric.kind !== 'metric' || (o.metric as { metricId: string }).metricId === s.metric.metricId));
       if (!ok) { changed = true; continue; }
       if (s.stack !== undefined && !stackPaths(id)!.has(s.stack)) { changed = true; steps[id] = { metric: s.metric }; continue; }

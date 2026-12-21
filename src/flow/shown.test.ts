@@ -8,7 +8,7 @@ const NAMES: Record<string, string> = { ads: 'Ad campaigns', emails: 'Emails', v
 const LINKS: [string, string][] = [['ads', 'visitors'], ['emails', 'visitors'], ['visitors', 'users'], ['users', 'revenue'], ['partners', 'revenue']];
 
 const flowOf = (ids: string[], links: [string, string][]): FlowSettings => ({
-  classes: ids.map((id, order) => ({ id, name: NAMES[id] ?? id, entityMartId: id, order, metrics: [{ id: `${id}:id:COUNT_DISTINCT` }], dimensions: [] })),
+  classes: ids.map((id, order) => ({ id, name: NAMES[id] ?? id, entityMartId: id, order, metrics: [{ id: `${id}:id:COUNT_DISTINCT`, name: id, fact: { martId: id, measure: { field: 'id', fn: 'COUNT_DISTINCT' }, dateField: 'date', kind: 'flow', alias: id }, recommended: false }], dimensions: [] })),
   links: links.map(([a, b], i) => ({ id: `l${i}`, from: { classId: a, metricId: null }, to: { classId: b, metricId: null }, name: '' })),
 }) as unknown as FlowSettings;
 
@@ -64,13 +64,19 @@ describe('shown classes', () => {
     const wide: ShownCtx = { ...ctx, flow: flowOf(ids, ids.slice(0, -1).map((id, i) => [id, ids[i + 1]!])), goal: { ...goal!, martId: 'c9', measure: goal!.measure }, model: modelOf(ids), details: detailsOf(ids), blendables: undefined };
     expect(addProblem(ids.slice(1), 'c1', wide)).toBe('A flow takes up to 8 classes');
   });
+  it('a class whose only addable metric is in Settings but not on the card can be a step', () => {
+    const sumFact = { martId: 'visitors', measure: { field: 'sessions', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Sessions' };
+    const flow = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'visitors' ? { ...c, metrics: [{ id: 'visitors:sessions:SUM', name: 'Sessions', fact: sumFact, recommended: false }] } : c)) } as unknown as FlowSettings;
+    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow, model: modelOf(IDS, ['visitors']) })).toBeNull();
+  });
   it('refuses the last removal', () => { expect(removeProblem(['revenue', 'users'], 'users', ctx)).toBe('A flow needs 2 or more classes'); });
   it('refuses a class that can not be a step, in order', () => {
     expect(addProblem(['revenue', 'users'], 'tickets', ctx)).toBe("Support tickets isn't in the tree");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, model: modelOf(IDS.filter((x) => x !== 'visitors')) })).toBe("Visitors isn't on the canvas");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, visibleIds: new Set(IDS.filter((x) => x !== 'visitors')) })).toBe("You don't have access to Visitors");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, details: detailsOf(IDS.filter((x) => x !== 'visitors')) })).toBe("You don't have access to Visitors");
-    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, model: modelOf(IDS, ['visitors']) })).toBe('Visitors has no metric a flow can add up');
+    const noMetrics = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'visitors' ? { ...c, metrics: [] } : c)) };
+    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow: noMetrics, model: modelOf(IDS, ['visitors']) })).toBe('Visitors has no metric a flow can add up');
   });
   it('addOptions lists the tree in board order with depth, never unplaced classes', () => {
     expect(addOptions(['revenue', 'users'], ctx).map((o) => [o.name, o.depth])).toEqual([['Visitors', 2], ['Ad campaigns', 3], ['Emails', 3], ['Partners', 1]]);
@@ -92,7 +98,8 @@ describe('shown classes', () => {
     expect(flowBlocker({ range: true, ctx: onlyRevenue })).toBe('Nothing leads to Revenue yet');
     const hiddenRevenue: ShownCtx = { ...ctx, visibleIds: new Set(IDS.filter((x) => x !== 'revenue')) };
     expect(flowBlocker({ range: true, ctx: hiddenRevenue })).toBe("You don't have access to Revenue");
-    expect(flowBlocker({ range: true, ctx: { ...ctx, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
+    const noUsersMetrics = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'users' ? { ...c, metrics: [] } : c)) };
+    expect(flowBlocker({ range: true, ctx: { ...ctx, flow: noUsersMetrics, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
     expect(flowBlocker({ range: true, ctx: { ...ctx, blendables: new Map() } })).toBe("Users and Revenue have no relationship, so the flow can't join them");
     expect(flowBlocker({ range: true, ctx })).toBeNull();
   });

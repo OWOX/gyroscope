@@ -1,5 +1,7 @@
 import type { Model } from '../types';
-import { defaultMetric, metricOptions, resolveStep, stackOptions, stepMetricId } from './steps';
+import type { MartDetail } from '../owox/sources';
+import type { FlowClass } from '../value-flow/types';
+import { defaultMetric, metricOptions, recommendedStacks, resolveStep, stackOptions, stepMetricId } from './steps';
 import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 
 describe('metrics', () => {
@@ -8,7 +10,7 @@ describe('metrics', () => {
     expect(o.offered.map((x) => [x.id, x.metric.kind, x.label])).toEqual([['O:revenue:SUM', 'metric', 'Revenue'], ['O:id:COUNT_DISTINCT', 'uniqueCount', 'Count']]);
     expect(o.offered[0]?.hint).toBe('Gross revenue');
     expect(metricOptions('S', model, details.get('S')).offered.map((x) => [x.metric.kind, x.label])).toEqual([['uniqueCount', 'Count']]);
-    expect(metricOptions('C', model, details.get('C'))).toEqual({ offered: [], others: [{ id: 'C:score:AVG', label: 'score' }] });
+    expect(metricOptions('C', model, details.get('C'))).toEqual({ offered: [], others: [{ id: 'C:score:AVG', label: 'score', hint: 'No Sum or Count unique' }] });
   });
   it('has no Count unique option when the card has no unique-count metric, even with a primary key', () => {
     const noCount = { ...model, classes: model.classes.map((c) => (c.id === 'O' ? { ...c, metricIds: [KEY_METRIC_OF_ORDERS] } : c)) } as Model;
@@ -53,5 +55,52 @@ describe('stackOptions', () => {
   it('drops a saved stack field that is gone, keeps one that exists', () => {
     expect(resolveStep('O', { metric: { kind: 'uniqueCount' }, stack: 'gone' }, model, details.get('O'))!.stack).toBeNull();
     expect(resolveStep('O', { metric: { kind: 'uniqueCount' }, stack: 'status' }, model, details.get('O'))!.stack?.path).toBe('status');
+  });
+});
+
+describe('class metrics from Settings', () => {
+  const countId = 'users:id:COUNT_DISTINCT';
+  const revenueId = 'users:revenue:SUM';
+  const signupsId = 'users:signups:SUM';
+  const rateId = 'users:rate:AVG';
+  const spendId = 'ads:spend:SUM';
+  const f = (name: string, type: string, extra: object = {}) => ({ name, type, isPrimaryKey: false, ...extra });
+  const def = (field: string, fn: 'SUM' | 'COUNT_DISTINCT' | 'AVG', extra: object = {}) => ({
+    id: `users:${field}:${fn}`, martId: 'users', alias: field, measure: { field, fn }, kind: 'flow', dateField: 'date', role: 'critical', source: 'project',
+    isUniqueCount: false, plan: null, shown: true, format: 'number', currency: null, forecast: null, ...extra,
+  });
+  const usersModel = {
+    ...model,
+    classes: [{ id: 'users', martId: 'users', title: 'Users', contexts: [], depth: 1, keyMetricId: revenueId, metricIds: [countId, revenueId], shown: true, core: false, inbound: 0 }],
+    metrics: [def('id', 'COUNT_DISTINCT', { id: countId, alias: 'Users', isUniqueCount: true }), def('revenue', 'SUM')],
+  } as unknown as Model;
+  const usersDetail = { id: 'users', title: 'Users', fields: [f('id', 'STRING', { isPrimaryKey: true }), f('revenue', 'FLOAT', { alias: 'Revenue' }), f('signups', 'FLOAT', { alias: 'Signups', description: 'New accounts' }), f('rate', 'FLOAT'), f('channel', 'STRING'), f('plan', 'STRING'), f('created_at', 'DATE')] } as unknown as MartDetail;
+  const fm = (id: string, name: string, martId: string, field: string, fn: string, recommended = false) => ({
+    id, name, fact: { martId, measure: { field, fn }, dateField: 'created_at', kind: 'flow', alias: name }, plan: null, forecast: null, format: 'number', currency: null, onCard: false, recommended,
+  });
+  const cls = {
+    id: 'c1', name: 'Users', entityMartId: 'users', order: 0, dimensions: ['channel', 'gone'],
+    metrics: [fm(countId, 'Users', 'users', 'id', 'COUNT_DISTINCT'), fm(revenueId, 'Revenue', 'users', 'revenue', 'SUM'), fm(signupsId, 'Signups', 'users', 'signups', 'SUM', true), fm(rateId, 'Rate', 'users', 'rate', 'AVG'), fm(spendId, 'Spend', 'ads', 'spend', 'SUM')],
+  } as unknown as FlowClass;
+  const title = (id: string) => (id === 'ads' ? 'Ad costs' : id);
+
+  it('lists the count, then every metric of the class from Settings', () => {
+    const o = metricOptions('users', usersModel, usersDetail, cls, title);
+    expect(o.offered.map((x) => [x.label, x.recommended])).toEqual([['Count', true], ['Revenue', false], ['Signups', true]]);
+    expect(o.others).toEqual([{ id: rateId, label: 'Rate', hint: 'No Sum or Count unique' }, { id: spendId, label: 'Spend', hint: 'Read from Ad costs, not available in the flow yet' }]);
+    expect(o.offered[2]!.hint).toBe('New accounts');
+  });
+  it('a step defaults to the first recommended metric', () => {
+    expect(defaultMetric('users', usersModel, usersDetail, cls)).toEqual({ kind: 'metric', metricId: signupsId });
+  });
+  it('resolves a step on a metric that is not on the card', () => {
+    expect(resolveStep('users', { metric: { kind: 'metric', metricId: signupsId } }, usersModel, usersDetail, cls)).toMatchObject({ measure: { field: 'signups', fn: 'SUM' }, dateField: 'created_at', metricLabel: 'Signups', unit: 'Signups' });
+  });
+  it('without a flow class it lists the card metrics as before', () => {
+    expect(metricOptions('users', usersModel, usersDetail).offered.map((x) => x.label)).toEqual(['Count', 'Revenue']);
+  });
+  it('recommendedStacks keeps the admin order and drops a field that is gone', () => {
+    expect(recommendedStacks(usersDetail, cls).map((x) => x.path)).toEqual(['channel']);
+    expect(recommendedStacks(usersDetail, undefined)).toEqual([]);
   });
 });

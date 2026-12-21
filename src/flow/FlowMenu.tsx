@@ -1,11 +1,13 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { Check, ChevronRight, CircleHelp, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, CircleHelp, type LucideIcon } from 'lucide-react';
 import { useBelow } from '../ui/anchor';
 
 export type FlowMenuItem =
   | { kind: 'action'; label: string; icon: LucideIcon; hint?: string; disabled?: boolean; indent?: number; onSelect: () => void }
   | { kind: 'radio'; label: string; checked: boolean; disabled?: boolean; hint?: string; separatorBefore?: boolean; onSelect: () => void }
-  | { kind: 'group'; label: string; icon: LucideIcon; items: FlowMenuItem[] };
+  | { kind: 'group'; label: string; icon: LucideIcon; items: FlowMenuItem[] }
+  /** Replaces itself with `items`, after a separator, in the same list. */
+  | { kind: 'expand'; label: string; items: FlowMenuItem[] };
 
 /** The hover icon is for sighted users; screen readers get the same text from a description beside the item. */
 const Hint = ({ text }: { text: string }) => (
@@ -17,14 +19,26 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
   const list = useRef<HTMLDivElement>(null);
   const uid = useId();
   const [open, setOpen] = useState<{ at: number; focus: boolean } | null>(null);
+  // an expand item, once opened, is replaced by a separator and its items; the list is then the flat result
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [focusAt, setFocusAt] = useState<number | null>(null);
+  const shownItems = items.flatMap((item, i): { item: FlowMenuItem; sep: boolean }[] =>
+    (item.kind === 'expand' && expanded.has(`${i}|${item.label}`) ? item.items.map((x, j) => ({ item: x, sep: j === 0 })) : [{ item, sep: false }]));
+  const expand = (i: number) => {
+    const at = items[i];
+    if (at?.kind !== 'expand') return;
+    setFocusAt(shownItems.findIndex((x) => x.item === at));
+    setExpanded(new Set([...expanded, `${i}|${at.label}`]));
+  };
   const els = () => [...(list.current?.querySelectorAll<HTMLElement>(':scope > [role="none"] > [role^="menuitem"]') ?? [])];
   useEffect(() => { if (focusFirst) els()[0]?.focus(); }, [focusFirst]);
+  useEffect(() => { if (focusAt !== null) { els()[focusAt]?.focus(); setFocusAt(null); } }, [focusAt]);
 
   const onKey = (e: KeyboardEvent) => {
     const all = els();
     const at = all.indexOf(document.activeElement as HTMLElement);
     const go = (i: number) => { e.preventDefault(); e.stopPropagation(); all[(i + all.length) % all.length]?.focus(); };
-    const item = at >= 0 ? items[at] : undefined;
+    const item = at >= 0 ? shownItems[at]?.item : undefined;
     if (e.key === 'ArrowDown') go(at + 1);
     else if (e.key === 'ArrowUp') go(at - 1);
     else if (e.key === 'Home') go(0);
@@ -37,7 +51,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
 
   return (
     <div ref={list} role="menu" aria-label={label} className={top ? undefined : 'gy-menu gy-flow-sub'} onKeyDown={onKey}>
-      {items.map((item, i) => {
+      {shownItems.map(({ item, sep }, i) => {
         const key = `${i}|${item.label}`;
         const close = () => setOpen(null);
         if (item.kind === 'group') {
@@ -60,10 +74,20 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
             </div>
           );
         }
+        if (item.kind === 'expand') {
+          const own = items.indexOf(item);
+          return (
+            <div key={key} role="none">
+              <button type="button" role="menuitem" tabIndex={-1} className="gy-menu-item" aria-expanded="false" onMouseEnter={close} onClick={() => expand(own)}>
+                {item.label}<ChevronDown size={14} aria-hidden="true" className="gy-flow-chev" />
+              </button>
+            </div>
+          );
+        }
         const dim = item.disabled;
         return (
           <div key={key} role="none">
-            {item.kind === 'radio' && item.separatorBefore && <div className="gy-menu-sep" role="separator" />}
+            {((item.kind === 'radio' && item.separatorBefore) || sep) && <div className="gy-menu-sep" role="separator" />}
             <button
               type="button" tabIndex={-1} className="gy-menu-item" aria-describedby={item.hint ? `${uid}-hint-${i}` : undefined}
               role={item.kind === 'radio' ? 'menuitemradio' : 'menuitem'}

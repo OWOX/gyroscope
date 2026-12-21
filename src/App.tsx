@@ -254,8 +254,9 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
 
   // what the model or the live schema no longer has leaves the flow
   useEffect(() => {
-    if (model && detailsNow) setFlowPrefs((p) => cleanFlowPrefs(p, model, detailsNow));
-  }, [model, detailsNow]);
+    // waits for the settings: a step on a Settings metric would look gone against an unread flow
+    if (model && detailsNow && setup.settings) setFlowPrefs((p) => cleanFlowPrefs(p, model, detailsNow, setup.settings?.flow ?? null));
+  }, [model, detailsNow, setup.settings]);
   // saved after 400 ms of quiet; a failed save is ignored, as the compare choice's is
   const changeFlow = (next: FlowPrefs) => {
     setFlowPrefs(next);
@@ -289,7 +290,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (!model || !detailsNow || !shownCtx) return null;
     const placed = arrange(shown.ids, shownCtx);
     const steps = placed.ids.map((id, i): FlowStep | null => {
-      const step = resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id));
+      const step = resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id), shownCtx.flow.classes.find((c) => c.entityMartId === id));
       return step && { ...step, parent: placed.parent[i] ?? null, col: placed.col[i]! };
     });
     return steps.every((s): s is FlowStep => s !== null) ? steps : null;
@@ -303,6 +304,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
       removeProblem: (id: string) => removeProblem(ids, id, shownCtx),
       onRemove: (id: string) => changeFlow({ ...flowPrefs, shown: ids.filter((x) => x !== id) }),
       dropped: shown.dropped,
+      classOf: (martId: string) => shownCtx.flow.classes.find((c) => c.entityMartId === martId),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shownCtx, shown, flowPrefs]);
