@@ -64,3 +64,10 @@ export function newId(prefix: string): string {
   while (s.length < 8) s += Math.random().toString(36).slice(2);
   return prefix + s.slice(0, 8);
 }
+
+/** The flow with each class named after its entity Data Mart's current title. A class whose Data Mart `titleOf` doesn't know keeps its stored name. Returns `flow` itself when no name changes. */
+export function titleClasses<T extends FlowSettings | null | undefined>(flow: T, titleOf: (martId: string) => string | undefined): T | FlowSettings {
+  if (!flow) return flow;
+  const classes = flow.classes.map((c) => { const t = titleOf(c.entityMartId); return t && t !== c.name ? { ...c, name: t } : c; });
+  return classes.some((c, i) => c !== flow.classes[i]) ? { ...flow, classes } : flow;
+}

@@ -1,4 +1,4 @@
-import { readFlow, newId } from './store';
+import { readFlow, newId, titleClasses } from './store';
 import type { FlowSettings } from './types';
 
 const fact = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'Revenue' };
@@ -72,4 +72,21 @@ test('a class on an entity Data Mart an earlier class already has is dropped, wi
   const out = readFlow(dup)!;
   expect(out.classes.map((c) => c.id)).toEqual(['c1', 'c2']);
   expect(out.links.map((l) => l.id)).toEqual(['l1']);
+});
+
+describe('titleClasses', () => {
+  const titles: Record<string, string> = { ads: 'Ad spend', orders: 'Orders' };
+  const titleOf = (id: string) => titles[id];
+
+  test('a class takes its Data Mart title, and one whose Data Mart is not in the graph keeps its name', () => {
+    const flow = { ...valid, classes: [...valid.classes.map((c) => (c.id === 'c1' ? { ...c, name: 'Custom' } : c)), { ...valid.classes[1]!, id: 'c9', name: 'Gone', entityMartId: 'deleted' }] };
+    const out = titleClasses(flow, titleOf)!;
+    expect(out.classes.map((c) => c.name)).toEqual(['Ad spend', 'Orders', 'Gone']);
+    expect(out.links).toBe(flow.links);
+  });
+
+  test('returns the very same flow when every name is already right, and null for no flow', () => {
+    expect(titleClasses(valid, (id) => ({ ads: 'Spend', orders: 'Orders' })[id])).toBe(valid);
+    expect(titleClasses(null, titleOf)).toBeNull();
+  });
 });

@@ -42,6 +42,10 @@ const END_BACK = 5;
 /** How long an arrow's handles stay after the pointer leaves the arrows and handles, so it can cross a gap between them. */
 const HOVER_LINGER = 200;
 
+/** How close to the canvas's left or right edge a dragged card or arrow end makes it scroll, and how far it scrolls each frame. */
+const EDGE = 48;
+const STEP = 12;
+
 /** How far the pointer must move from the handle before a grab becomes a drag, so a plain click changes nothing. */
 const DRAG_FROM = 4;
 
@@ -125,6 +129,7 @@ export function newClass(flow: FlowSettings, graph: Graph, martId: string): Flow
 
 export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange, children }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
   const [geo, setGeo] = useState<{ links: Geo[]; stubs: Stub[] }>({ links: [], stubs: [] });
   const [dragId, setDragId] = useState<string | null>(null);
@@ -196,9 +201,46 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     if (result !== flow) onChange(result);
   };
   // an arrow end dragged by the pointer; the listeners read the latest board through this ref
-  const live = useRef({ flow, criticalId, depth, apply, readOnly });
-  live.current = { flow, criticalId, depth, apply, readOnly };
-  const endArrow = () => { arrowRef.current = null; setArrow(null); };
+  const live = useRef({ flow, criticalId, depth, apply, readOnly, track: (_x: number, _y: number) => {}, afterScroll: () => {} });
+  // the pointer, as a drag sees it: where it is and which card a drop would land on
+  const track = (x: number, y: number) => {
+    const d = arrowRef.current;
+    if (!d) return;
+    const at = under(x, y);
+    const { flow: f, criticalId: crit, depth: dp } = live.current;
+    const hot = at.kind === 'card' && !d.dim.includes(at.id) && dropResult(f, crit, dp, d, at.id) !== f ? at.id : null;
+    const next = { ...d, started: true, x, y, hot };
+    arrowRef.current = next;
+    setArrow(next);
+  };
+  // the canvas scrolls toward an edge while a drag is held within EDGE px of it, until it leaves the zone, the drag ends or the scroll runs out
+  const edgeX = useRef<number | null>(null);
+  const frameId = useRef(0);
+  const dirOf = () => {
+    const c = canvasRef.current; const x = edgeX.current;
+    if (!c || x === null) return 0;
+    const r = c.getBoundingClientRect();
+    return x < r.left + EDGE ? -1 : x > r.right - EDGE ? 1 : 0;
+  };
+  const tick = () => {
+    frameId.current = 0;
+    const c = canvasRef.current; const dir = dirOf();
+    if (!c || !dir) return;
+    const before = c.scrollLeft;
+    c.scrollLeft = before + dir * STEP;
+    if (c.scrollLeft === before) return;
+    // the cards moved under a still pointer
+    live.current.afterScroll();
+    frameId.current = window.requestAnimationFrame(tick);
+  };
+  const edge = (x: number | null) => {
+    edgeX.current = x;
+    if (x === null) { if (frameId.current) { window.cancelAnimationFrame(frameId.current); frameId.current = 0; } return; }
+    if (!frameId.current && dirOf()) frameId.current = window.requestAnimationFrame(tick);
+  };
+  useEffect(() => () => edge(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  live.current = { flow, criticalId, depth, apply, readOnly, track, afterScroll: () => { const d = arrowRef.current; if (d?.started) track(d.x, d.y); } };
+  const endArrow = () => { arrowRef.current = null; setArrow(null); edge(null); };
   const grab = (linkId: string, end: 'start' | 'end') => (e: ReactPointerEvent<SVGElement>) => {
     if (readOnly || e.button !== 0) return;
     e.preventDefault();
@@ -219,12 +261,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       // the button was let go somewhere the page never heard of
       if (e.buttons === 0) { endArrow(); return; }
       if (!d.started && Math.hypot(e.clientX - d.from[0], e.clientY - d.from[1]) < DRAG_FROM) return;
-      const at = under(e.clientX, e.clientY);
-      const { flow: f, criticalId: crit, depth: dp } = live.current;
-      const hot = at.kind === 'card' && !d.dim.includes(at.id) && dropResult(f, crit, dp, d, at.id) !== f ? at.id : null;
-      const next = { ...d, started: true, x: e.clientX, y: e.clientY, hot };
-      arrowRef.current = next;
-      setArrow(next);
+      live.current.track(e.clientX, e.clientY);
+      edge(e.clientX);
     };
     const drop = (e: PointerEvent) => {
       const d = arrowRef.current;
@@ -285,7 +323,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const f = (e.clientY - r.top) / r.height;
     return f < 1 / 3 ? 'before' : f > 2 / 3 ? 'after' : 'into';
   };
-  const endDrag = () => { setDragId(null); setOver(null); setCanvasOver(false); };
+  const endDrag = () => { setDragId(null); setOver(null); setCanvasOver(false); edge(null); };
   const dropOnCard = (e: DragEvent, targetId: string) => {
     e.preventDefault();
     const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
@@ -383,7 +421,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     <div className="gy-vf-board-wrap">
       <div className="gy-vf-bar">{children}</div>
       <p role="status" className="gy-vf-problem">{problem}</p>
-      <div className="gy-vf-canvas" data-arrowing={dragged !== null || undefined} {...canvasDrag}>
+      <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} {...canvasDrag}>
         {showFree && (
           <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
             {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}

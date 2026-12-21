@@ -677,6 +677,33 @@ describe('value flow', () => {
     expect(result.current.props.dirty).toBeGreaterThan(0);
   });
 
+  test('a class shows its Data Mart title, and that alone is not an unsaved change', async () => {
+    const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
+    const store = memoryCollections(); await seed(store);
+    const first = await start(store);
+    await act(async () => first.result.current.valueFlow!.open());
+    await act(async () => first.result.current.props.onSave());
+    await waitFor(() => expect(first.result.current.props.dirty).toBe(0));
+    // saved earlier under a custom name
+    const stored = (await loadSetup(store)).settings;
+    await saveSetup(store, stored, { ...stored, flow: { ...stored.flow!, classes: stored.flow!.classes.map((c) => ({ ...c, name: 'Old name' })) } }, 'Ann', new Date());
+    const { result } = await start(store);
+    const names = (f: { classes: { name: string }[] }) => f.classes.map((c) => c.name);
+    expect(names(result.current.valueFlow!.draft.flow)).toContain('Orders');
+    expect(names(result.current.valueFlow!.draft.flow)).not.toContain('Old name');
+    expect(names(result.current.valueFlow!.saved!)).not.toContain('Old name');
+    expect(names(result.current.settings!.flow!)).not.toContain('Old name');
+    await act(async () => result.current.valueFlow!.open());
+    expect(result.current.props.dirty).toBe(0);
+    // a real edit counts alone, and the next save stores the corrected names
+    const d = result.current.valueFlow!.draft;
+    await act(async () => result.current.valueFlow!.edit({ ...d, flow: { ...d.flow, classes: d.flow.classes.map((c, i) => (i === 0 ? { ...c, dimensions: ['x'] } : c)) } }));
+    expect(result.current.props.dirty).toBe(1);
+    await act(async () => result.current.props.onSave());
+    await waitFor(() => expect(result.current.props.dirty).toBe(0));
+    expect(names((await loadSetup(store)).settings.flow!)).not.toContain('Old name');
+  });
+
   test('a flow edit counts in dirty and Discard drops it', async () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store);

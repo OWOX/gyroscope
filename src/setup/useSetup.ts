@@ -16,6 +16,7 @@ import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
+import { titleClasses } from '../value-flow/store';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
 import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
@@ -188,7 +189,10 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     setNotice(null);
     setLoading(true);
     try {
-      const [{ settings }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      const [{ settings: stored }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
+      const flow = titleClasses(stored.flow, (martId) => graph.nodes.find((n) => n.id === martId)?.title);
+      const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
       const hash = factsHash(graph);

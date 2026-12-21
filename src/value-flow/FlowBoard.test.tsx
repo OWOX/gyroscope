@@ -602,3 +602,108 @@ describe('arrow handles', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('the canvas scrolls by itself while something is dragged to its edge', () => {
+  let frames: FrameRequestCallback[] = [];
+  const cancelled = vi.fn();
+  const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+  /** Runs the queued animation frames once, as the browser would on its next frame. */
+  const frame = () => { const run = frames; frames = []; act(() => { run.forEach((cb) => cb(0)); }); };
+  /** A canvas 500 px wide, at x 0, that can scroll to 100, with the tree sliding left as it scrolls. */
+  const roomy = (start = 0) => {
+    const c = canvas();
+    let left = start;
+    Object.defineProperty(c, 'scrollLeft', { get: () => left, set: (v: number) => { left = Math.max(0, Math.min(100, v)); }, configurable: true });
+    c.getBoundingClientRect = () => ({ left: 0, right: 500, top: 0, bottom: 300, width: 500, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    (document.querySelector('.gy-vf-cols') as HTMLElement).getBoundingClientRect = () => ({ left: -left, right: 800 - left, top: 0, bottom: 300, width: 800, height: 300, x: -left, y: 0, toJSON: () => ({}) });
+    return c;
+  };
+  const real = document.elementFromPoint;
+  beforeEach(() => {
+    frames = [];
+    cancelled.mockClear();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { cancelled(id); frames = []; });
+  });
+  afterEach(() => { vi.restoreAllMocks(); document.elementFromPoint = real; });
+  const grab = () => fireEvent.pointerDown(document.querySelector('[data-link-id="users-revenue"] [data-handle="end"]')!, { button: 0, clientX: 300, clientY: 100, pointerId: 1 });
+  const at = (x: number) => { document.elementFromPoint = () => canvas(); fireEvent.pointerMove(document, { clientX: x, clientY: 100, pointerId: 1, buttons: 1 }); };
+
+  it('an arrow end near the right edge scrolls the canvas 12 px a frame, and stops when the pointer leaves the zone', () => {
+    setup();
+    const c = roomy();
+    grab();
+    at(470);
+    frame(); expect(c.scrollLeft).toBe(12);
+    frame(); expect(c.scrollLeft).toBe(24);
+    at(250);
+    frame(); expect(c.scrollLeft).toBe(24);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('near the left edge it scrolls back, and stops at the limit', () => {
+    setup();
+    const c = roomy(30);
+    grab();
+    at(20);
+    frame(); expect(c.scrollLeft).toBe(18);
+    frame(); expect(c.scrollLeft).toBe(6);
+    frame(); expect(c.scrollLeft).toBe(0);
+    frame();
+    expect(c.scrollLeft).toBe(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('does not scroll before the grab has become a drag, and stops when the drag ends', () => {
+    setup();
+    const c = roomy();
+    grab();
+    at(303);
+    expect(frames).toHaveLength(0);
+    at(480);
+    frame(); expect(c.scrollLeft).toBe(12);
+    fireEvent.pointerUp(document, { clientX: 480, clientY: 100, pointerId: 1 });
+    frame(); expect(c.scrollLeft).toBe(12);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('the ghost line and the card under the pointer follow the scroll', () => {
+    setup();
+    roomy();
+    grab();
+    at(480);
+    const x2 = () => Number(document.querySelector('.gy-vf-ghost')!.getAttribute('x2'));
+    const first = x2();
+    frame();
+    expect(x2()).toBe(first + 12);
+  });
+
+  it('a card dragged by HTML5 drag scrolls the canvas too, and stops at dragend', () => {
+    setup();
+    const c = roomy(50);
+    const tickets = document.querySelector('[data-class-id="tickets"]') as HTMLElement;
+    fireEvent.dragStart(tickets, { dataTransfer: dataTransfer() });
+    const over = createEvent.dragOver(document.querySelector('[data-class-id="users"]')!, { dataTransfer: dataTransfer() });
+    Object.defineProperty(over, 'clientX', { value: 10 });
+    fireEvent(document.querySelector('[data-class-id="users"]')!, over);
+    frame(); expect(c.scrollLeft).toBe(38);
+    fireEvent.dragEnd(tickets, { dataTransfer: dataTransfer() });
+    frame(); expect(c.scrollLeft).toBe(38);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('cancels its animation frame on Escape and on unmount', () => {
+    const { unmount } = render(<FlowBoard flow={flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+    roomy();
+    grab();
+    at(480);
+    expect(frames).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(frames).toHaveLength(0);
+    grab();
+    at(480);
+    unmount();
+    expect(cancelled).toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+  });
+});
