@@ -71,16 +71,16 @@ test('classes with no path to the critical class sit in the tray, and the ones t
     links: [...flow.links, { id: 'l3', from: { classId: 'd', metricId: null }, to: { classId: 'e', metricId: null }, name: '' }],
   };
   setup({}, loose);
-  expect(screen.getByRole('heading', { name: 'Not in the tree yet (2)' })).toBeInTheDocument();
   const section = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Tickets']);
+  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Tickets', '+ Add class']);
   expect(within(section).getByText('+1 cause')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
 test('with no critical class every class is not in the tree yet', () => {
   setup({ goal: null, target: null });
-  expect(screen.getByRole('heading', { name: 'Not in the tree yet (3)' })).toBeInTheDocument();
+  expect(within(screen.getByRole('list', { name: 'Not in the tree yet' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
+  expect(screen.getByText('+2 causes')).toBeInTheDocument();
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
@@ -125,14 +125,35 @@ test('adding a class from a candidate adds it unplaced, with its unique count', 
   expect(next.links).toEqual([]);
 });
 
-test('clicking a card opens the panel and Escape closes it', () => {
+test('clicking a card opens the class in a sheet titled with its name, and Escape closes it', () => {
   setup();
   fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
-  expect(screen.getByText('panel b')).toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Buyers' }), { key: 'Escape' });
-  expect(screen.queryByText('panel b')).toBeNull();
+  const sheet = screen.getByRole('dialog', { name: 'Buyers' });
+  expect(within(sheet).getByText('Class of the value tree')).toBeInTheDocument();
+  expect(within(sheet).getByText('panel b')).toBeInTheDocument();
+  expect(document.querySelector('aside')).toBeNull();
+  fireEvent.keyDown(sheet, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Deals' }), { key: 'Enter' });
-  expect(screen.getByText('panel c')).toBeInTheDocument();
+  const critical = screen.getByRole('dialog', { name: 'Deals' });
+  expect(within(critical).getByText('Company level critical class')).toBeInTheDocument();
+});
+
+test('the sheet closes from its X, and focus goes back to the card', () => {
+  setup();
+  const card = screen.getByRole('treeitem', { name: 'Buyers' });
+  card.focus();
+  fireEvent.click(card);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(card).toHaveFocus();
+});
+
+test('the panel can close the sheet', () => {
+  setup();
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
+  fireEvent.click(screen.getByRole('button', { name: 'close panel' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('admins read the tree hint; members read the short one', () => {

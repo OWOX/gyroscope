@@ -21,7 +21,7 @@ interface Props {
   martIcons: Record<string, string | null>;
   onSelect: (id: string) => void;
   onChange: (flow: FlowSettings) => void;
-  /** Shown in the toolbar beside "+ Add class". */
+  /** Shown in the toolbar above the canvas. */
   children?: ReactNode;
 }
 
@@ -48,8 +48,8 @@ function Dots({ m }: { m: FlowMetric }) {
   );
 }
 
-/** A "+ Add class" button that opens the Data Marts able to define a class. */
-export function AddClass({ flow, graph, onPick, primary, plus }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; primary?: boolean; plus?: { label: string } }) {
+/** A dashed "+ Add class" card, or the small "+" on a placed card, that opens the Data Marts able to define a class. */
+export function AddClass({ flow, graph, onPick, plus }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string } }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -63,7 +63,7 @@ export function AddClass({ flow, graph, onPick, primary, plus }: { flow: FlowSet
     <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
       {plus
         ? <button type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
-        : <button type="button" className={primary ? 'gy-btn' : 'gy-vf-add'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
+        : <button type="button" className="gy-vf-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
       {open && (
         <div role="menu" aria-label="Pick a Data Mart" className="gy-menu gy-vf-picker">
           {candidates.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
@@ -95,13 +95,13 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const [geo, setGeo] = useState<{ links: Geo[]; stubs: Stub[] }>({ links: [], stubs: [] });
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; zone: Zone } | null>(null);
-  const [trayOver, setTrayOver] = useState(false);
+  const [canvasOver, setCanvasOver] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const layout = boardLayout(flow, criticalId);
   const depth = depths(flow, criticalId);
   const loose = unplaced(flow, criticalId);
   const classIds = new Set(flow.classes.map((c) => c.id));
-  // a tray card is a class with no outgoing link; the classes that lead to it ride along in its count
+  // a free card is a class with no outgoing link; the classes that lead to it ride along in its count
   const trayCards = loose.filter((c) => { const to = leadsTo(flow, c.id)?.to.classId; return to === undefined || !classIds.has(to); });
   const dragging = !readOnly && dragId !== null;
   const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
@@ -172,7 +172,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const f = (e.clientY - r.top) / r.height;
     return f < 1 / 3 ? 'before' : f > 2 / 3 ? 'after' : 'into';
   };
-  const endDrag = () => { setDragId(null); setOver(null); setTrayOver(false); };
+  const endDrag = () => { setDragId(null); setOver(null); setCanvasOver(false); };
   const dropOnCard = (e: DragEvent, targetId: string) => {
     e.preventDefault();
     const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
@@ -184,7 +184,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const after = siblings.slice(siblings.findIndex((s) => s.id === targetId) + 1).find((s) => s.id !== id);
     apply(reorder(flow, id, zone === 'before' ? targetId : after?.id ?? null, criticalId));
   };
-  const dropOnTray = (e: DragEvent) => {
+  // a drop that no placed card took lands here and takes the class out of the tree
+  const dropOnCanvas = (e: DragEvent) => {
     e.preventDefault();
     const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
     endDrag();
@@ -216,6 +217,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         if (dragId === null) return;
         e.preventDefault();
         e.stopPropagation();
+        setCanvasOver(false);
         const zone = zoneOf(e, c.id);
         setOver((o) => (o?.id === c.id && o.zone === zone ? o : { id: c.id, zone }));
       } : undefined,
@@ -253,19 +255,29 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     );
   };
 
-  const showTray = loose.length > 0 || dragging;
+  const showFree = !readOnly || loose.length > 0;
+  const canvasDrag = readOnly ? {} : {
+    onDragOver: (e: DragEvent) => { if (dragId === null) return; e.preventDefault(); setCanvasOver(true); },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCanvasOver(false); },
+    onDrop: dropOnCanvas,
+  };
   return (
     <div className="gy-vf-board-wrap">
-      <div className="gy-vf-bar">
-        {!readOnly && <AddClass primary flow={flow} graph={graph} onPick={addClass} />}
-        {children}
-      </div>
-      <div className="gy-vf-dir">
-        <span className="gy-vf-dirend">Starts here</span>
-        <span className="gy-vf-dirline" aria-hidden="true" />
-        <span className="gy-vf-dirend gy-vf-dirname">{criticalName}</span>
-      </div>
+      <div className="gy-vf-bar">{children}</div>
       <p role="status" className="gy-vf-problem">{problem}</p>
+      <div className="gy-vf-canvas" {...canvasDrag}>
+        {showFree && (
+          <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver) || undefined}>
+            {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" aria-label="Not in the tree yet">{trayCards.map((c) => card(c, false))}</div>}
+            {!readOnly && <AddClass flow={flow} graph={graph} onPick={addClass} />}
+          </section>
+        )}
+        <div className="gy-vf-tree">
+          <div className="gy-vf-dir">
+            <span className="gy-vf-dirend">Starts here</span>
+            <span className="gy-vf-dirline" aria-hidden="true" />
+            <span className="gy-vf-dirend gy-vf-dirname">{criticalName}</span>
+          </div>
       {criticalId === null ? (
         <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
       ) : (
@@ -294,19 +306,8 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
           {layout.cells.map((cell) => { const c = flow.classes.find((x) => x.id === cell.id); return c ? card(c, true, cell) : null; })}
         </div>
       )}
-      {showTray && (
-        <section
-          className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && trayOver) || undefined}
-          onDragOver={readOnly ? undefined : (e) => { if (dragId === null) return; e.preventDefault(); setTrayOver(true); }}
-          onDragLeave={readOnly ? undefined : () => setTrayOver(false)}
-          onDrop={readOnly ? undefined : dropOnTray}
-        >
-          <h4>{`Not in the tree yet (${loose.length})`}</h4>
-          {trayCards.length > 0
-            ? <div className="gy-vf-looserow" role="list" aria-label="Not in the tree yet">{trayCards.map((c) => card(c, false))}</div>
-            : <p className="gy-vf-empty">Drag a class onto the class it leads to</p>}
-        </section>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

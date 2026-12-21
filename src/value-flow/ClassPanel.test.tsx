@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
+import { Sheet } from '../ui/Sheet';
 import { ClassPanel } from './ClassPanel';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 import type { FlowDraft } from './writeBack';
@@ -37,13 +38,14 @@ const flow = (): FlowSettings => ({
 });
 const noLinks = (): FlowSettings => ({ ...flow(), links: [] });
 
-const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSettings = flow(), target: string | null = null) => {
+const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSettings = flow(), target: string | null = null, inSheet = false) => {
   const edit = vi.fn<(d: FlowDraft) => void>();
   const onClose = vi.fn();
   const setTarget = vi.fn<(id: string) => void>();
   const onOpenSetup = vi.fn();
   const state: ValueFlowState = { draft: { flow: f }, target, goal: null, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, setTarget, open: vi.fn(), notice: null, ...over };
-  render(<ClassPanel state={state} classId={classId} onClose={onClose} onOpenSetup={onOpenSetup} />);
+  const panel = <ClassPanel state={state} classId={classId} onClose={onClose} onOpenSetup={onOpenSetup} />;
+  render(inSheet ? <Sheet title="Sheet" description="Class of the value tree" onClose={onClose}>{panel}</Sheet> : panel);
   return { edit, onClose, setTarget, onOpenSetup };
 };
 const last = (edit: ReturnType<typeof setup>['edit']) => edit.mock.calls.at(-1)![0];
@@ -326,4 +328,88 @@ test("the star metric shows the goal's alias, date and plan, and an edit never w
   expect(m.name).toBe('Users');
   expect(m.fact.dateField).toBe('created_at');
   expect(m.onCard).toBe(!flow().classes[0]!.metrics[0]!.onCard);
+});
+
+test('the panel has no header or Close of its own; the footer holds Done and the draft note', () => {
+  const { onClose } = setup('a');
+  expect(screen.queryByRole('heading', { name: 'Visitors' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+  expect(screen.getByText('Changes are kept as a draft until you save Settings')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('a member gets Close and no draft note', () => {
+  const { onClose } = setup('a', { readOnly: true });
+  expect(screen.queryByText('Changes are kept as a draft until you save Settings')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+test('fields sit in cards: identity and links, metrics, recommended dimensions', () => {
+  setup('a');
+  const cards = [...document.querySelectorAll('.gy-sheet-body > .gy-vf-sec')];
+  expect(cards).toHaveLength(3);
+  expect(within(cards[0] as HTMLElement).getByLabelText('Class name')).toBeInTheDocument();
+  expect(within(cards[0] as HTMLElement).getByLabelText('Leads to')).toBeInTheDocument();
+  expect(within(cards[1] as HTMLElement).getByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
+  expect(within(cards[2] as HTMLElement).getByRole('heading', { name: 'Recommended dimensions' })).toBeInTheDocument();
+});
+
+describe('inside the sheet', () => {
+  const withDims = () => { const f = flow(); f.classes[0]!.dimensions = []; return f; };
+
+  test('the confirm dialog is reachable, takes Tab and Escape itself, and leaves the sheet open', () => {
+    const { edit } = setup('b', { goal: dealsGoal }, flow(), DID, true);
+    const remove = screen.getByRole('button', { name: 'Remove class' });
+    remove.focus();
+    fireEvent.click(remove);
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.closest('[inert]')).toBeNull();
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    const confirm = within(dialog).getByRole('button', { name: 'Remove class' });
+    expect(cancel).toHaveFocus();
+    // the sheet's body and footer are behind the dialog
+    expect(document.querySelector('.gy-sheet-body[inert]')).not.toBeNull();
+    fireEvent.keyDown(cancel, { key: 'Tab' });
+    expect(confirm).toHaveFocus();
+    fireEvent.keyDown(confirm, { key: 'Tab' });
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
+    expect(document.querySelector('.gy-sheet-body[inert]')).toBeNull();
+    expect(remove).toHaveFocus();
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  test('confirming in the dialog by pointer removes the class and closes the sheet', () => {
+    const { edit, onClose } = setup('b', { goal: dealsGoal }, flow(), DID, true);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+    fireEvent.mouseDown(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    expect(last(edit).flow.classes.map((c) => c.id)).toEqual(['a', 'c']);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  test('the dimensions list opens, picks by keyboard and pointer, and Escape closes only the list', () => {
+    const { edit, onClose } = setup('a', {}, withDims(), null, true);
+    const box = screen.getByRole('combobox', { name: 'Recommended dimensions' });
+    box.focus();
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    const list = screen.getByRole('listbox', { name: 'Recommended dimensions' });
+    expect(list.closest('[inert]')).toBeNull();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
+    edit.mockClear();
+    fireEvent.click(within(list).getByRole('option', { name: /channel/i }));
+    expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

@@ -17,7 +17,7 @@ const KEEP_TARGET = 'The business needs a target metric. Star another metric to 
 
 type Ask = { title: string; text: string; confirm: string; run: () => void };
 
-/** The side panel of one class: its entity Data Mart, what it leads to, metrics and recommended dimensions. Every change stages the whole next draft. */
+/** The body and footer of the class sheet: its entity Data Mart, what it leads to, metrics and recommended dimensions. Every change stages the whole next draft. */
 export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: ValueFlowState; classId: string; onClose: () => void; onOpenSetup?: () => void }) {
   const { draft, graph, readOnly } = state;
   const { flow } = draft;
@@ -135,50 +135,59 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   });
 
   return (
-    <section className="gy-vf-cp" aria-label={`Class ${cls.name}`}>
-      <div className="gy-vf-cph">
-        <h3>{cls.name}</h3>
-        <button type="button" className="gy-btn" onClick={onClose}>Close</button>
-      </div>
-      <p role="status" className="gy-vf-problem">{problem}</p>
-      <label className="gy-vf-f"><span className="gy-vf-fl">Class name</span>
-        {readOnly ? <span className="gy-vf-ft">{cls.name}</span> : <input className="gy-input" aria-label="Class name" value={cls.name} onChange={(e) => setClass({ name: e.target.value })} />}
-      </label>
-      <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity}
-        options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
-      {isCritical
-        ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Holds the target metric</span></label>
-        : <Pick label="Leads to" value={link?.to.classId ?? ''} readOnly={readOnly} options={leadsOptions} onChange={changeLeadsTo} />}
-      {!readOnly && link && !isCritical && (
-        <div className="gy-vf-mrow">
-          <button type="button" className="gy-btn" disabled={pos <= 0} onClick={() => nudge(-1)}>Move up</button>
-          <button type="button" className="gy-btn" disabled={pos < 0 || pos >= siblings.length - 1} onClick={() => nudge(1)}>Move down</button>
+    <div className="gy-sheet-form">
+      <div className="gy-sheet-body gy-vf-cp">
+        <p role="status" className="gy-vf-problem">{problem}</p>
+        <div className="gy-vf-sec">
+          <label className="gy-vf-f"><span className="gy-vf-fl">Class name</span>
+            {readOnly ? <span className="gy-vf-ft">{cls.name}</span> : <input className="gy-input" aria-label="Class name" value={cls.name} onChange={(e) => setClass({ name: e.target.value })} />}
+          </label>
+          <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity}
+            options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
+          {isCritical
+            ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Holds the target metric</span></label>
+            : <Pick label="Leads to" value={link?.to.classId ?? ''} readOnly={readOnly} options={leadsOptions} onChange={changeLeadsTo} />}
+          {!readOnly && link && !isCritical && (
+            <div className="gy-vf-mrow">
+              <button type="button" className="gy-btn" disabled={pos <= 0} onClick={() => nudge(-1)}>Move up</button>
+              <button type="button" className="gy-btn" disabled={pos < 0 || pos >= siblings.length - 1} onClick={() => nudge(1)}>Move down</button>
+            </div>
+          )}
+          {link && to && !isCritical && (
+            <div className="gy-vf-link">
+              <Pick label={`From metric to ${to.name}`} value={link.from.metricId ?? ''} readOnly={readOnly} options={metricOpts(cls)} onChange={(v) => patchLink(link.id, { from: { ...link.from, metricId: v || null } })} />
+              <Pick label={`To metric of ${to.name}`} value={link.to.metricId ?? ''} readOnly={readOnly} options={metricOpts(to)} onChange={(v) => patchLink(link.id, { to: { ...link.to, metricId: v || null } })} />
+              {readOnly
+                ? <span className="gy-vf-ft">{link.name}</span>
+                : <input className="gy-input" aria-label={`Name of link to ${to.name}`} placeholder="Link name" value={link.name} onChange={(e) => patchLink(link.id, { name: e.target.value })} />}
+            </div>
+          )}
         </div>
-      )}
-      {link && to && !isCritical && (
-        <div className="gy-vf-link">
-          <Pick label={`From metric to ${to.name}`} value={link.from.metricId ?? ''} readOnly={readOnly} options={metricOpts(cls)} onChange={(v) => patchLink(link.id, { from: { ...link.from, metricId: v || null } })} />
-          <Pick label={`To metric of ${to.name}`} value={link.to.metricId ?? ''} readOnly={readOnly} options={metricOpts(to)} onChange={(v) => patchLink(link.id, { to: { ...link.to, metricId: v || null } })} />
-          {readOnly
-            ? <span className="gy-vf-ft">{link.name}</span>
-            : <input className="gy-input" aria-label={`Name of link to ${to.name}`} placeholder="Link name" value={link.name} onChange={(e) => patchLink(link.id, { name: e.target.value })} />}
-        </div>
-      )}
 
-      <h4>Metrics</h4>
-      <p className="gy-vf-note">{HINT}</p>
-      {cls.metrics.map((m, i) => (
-        <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
-          onChange={(next) => editMetric(m, next)} onTarget={() => starred(m)} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
-      ))}
-      {!readOnly && <button type="button" className="gy-btn" onClick={addMetric}>+ Add metric</button>}
-      <h4>Recommended dimensions</h4>
-      <p className="gy-vf-note">{HINT}</p>
-      {readOnly
-        ? <span className="gy-vf-ft">{cls.dimensions.length ? cls.dimensions.map((p) => dimAll.find((o) => o.value === p)?.label ?? p).join(', ') : 'All dimensions'}</span>
-        : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" onChange={(next) => setClass({ dimensions: next })} />}
-      {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}
+        <div className="gy-vf-sec">
+          <h4>Metrics</h4>
+          <p className="gy-vf-note">{HINT}</p>
+          {cls.metrics.map((m, i) => (
+            <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
+              onChange={(next) => editMetric(m, next)} onTarget={() => starred(m)} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
+          ))}
+          {!readOnly && <button type="button" className="gy-btn gy-vf-self" onClick={addMetric}>+ Add metric</button>}
+        </div>
+
+        <div className="gy-vf-sec">
+          <h4>Recommended dimensions</h4>
+          <p className="gy-vf-note">{HINT}</p>
+          {readOnly
+            ? <span className="gy-vf-ft">{cls.dimensions.length ? cls.dimensions.map((p) => dimAll.find((o) => o.value === p)?.label ?? p).join(', ') : 'All dimensions'}</span>
+            : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" onChange={(next) => setClass({ dimensions: next })} />}
+        </div>
+        {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}
+      </div>
+      <div className="gy-sheet-footer">
+        <button type="button" className="gy-btn gy-btn-primary gy-btn-block" onClick={onClose}>{readOnly ? 'Close' : 'Done'}</button>
+        {!readOnly && <p className="gy-vf-draft">Changes are kept as a draft until you save Settings</p>}
+      </div>
       {ask && <ConfirmDialog title={ask.title} description={ask.text} cancelLabel="Cancel" confirmLabel={ask.confirm} onCancel={() => setAsk(null)} onConfirm={() => { const run = ask.run; setAsk(null); run(); }} />}
-    </section>
+    </div>
   );
 }

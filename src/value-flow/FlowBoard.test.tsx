@@ -106,13 +106,15 @@ it('the critical class card cannot be dragged', () => {
   expect(el('Users')).toHaveAttribute('draggable', 'true');
 });
 
-it('dropping on the tray takes the class and its causes out of the tree', () => {
+const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+
+it('dropping on the free zone takes the class and its causes out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  const tray = screen.getByRole('region', { name: 'Not in the tree yet' });
-  fireEvent.dragOver(tray, { dataTransfer: dt });
-  fireEvent.drop(tray, { dataTransfer: dt });
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  fireEvent.dragOver(zone, { dataTransfer: dt });
+  fireEvent.drop(zone, { dataTransfer: dt });
   const out = next(onChange);
   expect(unplaced(out, 'revenue').map((c) => c.id).sort()).toEqual(['ads', 'emails', 'tickets', 'visitors']);
   expect(out.links.map((l) => l.id)).toContain('ads-visitors');
@@ -120,13 +122,60 @@ it('dropping on the tray takes the class and its causes out of the tree', () => 
   expect(depths(out, 'revenue').has('users')).toBe(true);
 });
 
-it('the tray is there to drop on while dragging, even when empty', () => {
+it('a drop anywhere on the canvas outside a placed card takes the class out of the tree', () => {
+  const { onChange } = setup();
+  const dt = dataTransfer();
+  fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
+  fireEvent.dragOver(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
+  fireEvent.drop(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'visitors')).toBeNull();
+});
+
+it('a drop on a placed card links it and does not also unlink it from the canvas', () => {
+  const { onChange } = setup();
+  drag(el('Partners'), el('Visitors'));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+});
+
+it('the critical class is never unlinked by a drop on the canvas', () => {
+  const { onChange } = setup();
+  fireEvent.drop(canvas(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('the free zone shows a dashed outline while a drop on the canvas is possible and the pointer is off the cards', () => {
+  setup();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  const dt = dataTransfer();
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(canvas(), { dataTransfer: dt });
+  expect(zone).toHaveAttribute('data-drop');
+  fireEvent.dragOver(el('Users'), { dataTransfer: dt });
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragEnd(el('Visitors'));
+  expect(zone).not.toHaveAttribute('data-drop');
+});
+
+it('the free zone holds the dashed Add class card, and the toolbar has no Add class button', () => {
+  setup();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  expect(within(zone).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
+  expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
+  expect(document.querySelector('.gy-vf-bar')!.querySelector('.gy-vf-addwrap')).toBeNull();
+  expect(zone.querySelector('h4')).toBeNull();
+  expect(canvas()).toContainElement(zone);
+});
+
+it('the free zone is there for an editor even when every class is placed', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all });
-  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
-  fireEvent.dragStart(el('Emails'), { dataTransfer: dataTransfer() });
-  const tray = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(tray).getByText('Drag a class onto the class it leads to')).toBeInTheDocument();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  expect(screen.queryByRole('list', { name: 'Not in the tree yet' })).toBeNull();
+  expect(within(zone).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
 });
 
 it('a tray card counts the classes that come with it', () => {
@@ -177,7 +226,8 @@ it('shows the slot and no tree when there is no critical class', () => {
   setup({ criticalId: null });
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
-  expect(screen.getByRole('heading', { name: 'Not in the tree yet (7)' })).toBeInTheDocument();
+  expect(screen.getByRole('list', { name: 'Not in the tree yet' })).toBeInTheDocument();
+  expect(within(screen.getByRole('list', { name: 'Not in the tree yet' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -204,6 +254,12 @@ it('a member cannot drag or add', () => {
   fireEvent.dragStart(el('Users'), { dataTransfer: dataTransfer() });
   expect(el('Users')).not.toHaveAttribute('data-dim');
   expect(screen.getByRole('region', { name: 'Not in the tree yet' })).toBeInTheDocument();
+});
+
+it('a member with nothing unplaced sees no free zone', () => {
+  const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
+  setup({ flow: all, readOnly: true });
+  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
 });
 
 it('is a tree for assistive technology', () => {
