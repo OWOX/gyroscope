@@ -917,7 +917,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-dot.gy-vf-fc.gy-vf-no { background: transparent; border: 1.5px solid var(--no-plan); }
 .gy-vf-star { color: var(--orange); }
 .gy-vf-wtxt { font-size: 0.75rem; color: var(--orange); margin-top: 0.375rem; }
-.gy-vf-cardwrap:hover .gy-vf-addwrap { position: relative; }
+.gy-vf-addwrap { position: relative; }
 .gy-vf-add { width: 100%; border: 1.5px dashed var(--border); border-radius: 0.625rem; padding: 0.625rem; text-align: center; color: var(--muted-foreground); font: inherit; font-size: 0.8125rem; background: transparent; cursor: pointer; }
 .gy-vf-add:hover { border-color: var(--muted-foreground); }
 .gy-vf-picker { position: absolute; top: 100%; left: 0; margin-top: 0.25rem; min-width: 14rem; max-height: 16rem; overflow-y: auto; }

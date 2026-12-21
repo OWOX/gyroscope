@@ -28,7 +28,7 @@ interface Props {
 interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number }
 
 /** A grid row is half a board row, so a card spans two and a class centred between its causes sits on the line between them. */
-const HALF_ROW = '4.75rem';
+const HALF_ROW = 'minmax(4.75rem, auto)';
 
 /** The metric's three dots: fact, plan, forecast; hollow when unset. */
 function Dots({ m }: { m: FlowMetric }) {
