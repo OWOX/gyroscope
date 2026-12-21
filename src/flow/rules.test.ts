@@ -2,8 +2,8 @@ import { excludeRule, includeRule, ruleFilter, ruleText, sameRule } from './rule
 import { BLANK_KEY } from './keys';
 import type { FlowStep } from './types';
 
-const text: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
-const bool: FlowStep = { ...text, stack: { path: 'paid', label: 'Paid', boolean: true } };
+const text: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false }, parent: null, col: 0 };
+const bool: FlowStep = { ...text, stack: { path: 'paid', label: 'Paid', boolean: true }, parent: null, col: 0 };
 
 describe('rules', () => {
   it('includes and excludes text, booleans and the blank node', () => {

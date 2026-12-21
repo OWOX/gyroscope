@@ -85,8 +85,11 @@ export function resolveStep(classId: string, prefs: FlowStepPrefs | undefined, m
   const name = def ? metricName(def, detail) : '';
   const unit = !def ? cls.title : def.measure.fn === 'SUM' ? name : `unique ${name}`;
   const stack = prefs?.stack ? stackOptions(detail).find((f) => f.path === prefs.stack) ?? null : null;
-  return { classId, martId: cls.martId, title: cls.title, metric, measure: def ? def.measure : null, metricLabel: chosen.label, unit, dateField, stack };
+  return { classId, martId: cls.martId, title: cls.title, metric, measure: def ? def.measure : null, metricLabel: chosen.label, unit, dateField, stack, parent: null, col: 0 };
 }
+
+/** The default path: each step leads to the next, one column each, and the last is the critical class. */
+export const asChain = (steps: FlowStep[]): FlowStep[] => steps.map((s, i) => ({ ...s, parent: i + 1 < steps.length ? i + 1 : null, col: i }));
 
 /** Why the Flow button is off, or null. Checks run in a fixed order and the first failure wins. */
 export function flowBlocker(a: {

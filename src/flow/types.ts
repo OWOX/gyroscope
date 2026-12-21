@@ -41,11 +41,15 @@ export interface FlowStep {
   unit: string;
   dateField: string | null;
   stack: StackField | null;
+  /** Index in the steps array of the step this step's ribbons go to; null for the critical class. */
+  parent: number | null;
+  /** 0 is the leftmost column. */
+  col: number;
 }
 
 /** A read on one step's own Data Mart. `value` and `stack` are the row keys of its number and its group. */
 export interface NodeRead { martId: string; options: Record<string, unknown>; value: string; stack: string | null }
-/** A read for the ribbons between two steps: `from` and `to` are the row keys of the earlier and later step's numbers. */
+/** A read for the ribbons between a step and its parent: `from` and `to` are the row keys of the step's and its parent's numbers. */
 export interface LinkRead { martId: string; options: Record<string, unknown>; from: string; to: string; sourceStack: string | null; targetStack: string | null }
 
 export type Row = Record<string, unknown>;

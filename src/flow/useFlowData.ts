@@ -6,8 +6,11 @@ import type { OwoxLike } from '../owox/sources';
 import { foldFlow, type FlowData } from './fold';
 import type { LinkRead, NodeRead, Row } from './types';
 
-/** `error` is a step that cannot be read at all: nothing is sent and it shows as the flow's error. */
-export interface FlowPlan { nodes: NodeRead[]; links: (LinkRead | null)[]; error?: string }
+/**
+ * `links[i]` is the read for step `i` and its parent; null for the critical class and when neither is stacked. `parents` defaults to a chain: each step to the next.
+ * `error` is a step that cannot be read at all: nothing is sent and it shows as the flow's error.
+ */
+export interface FlowPlan { nodes: NodeRead[]; links: (LinkRead | null)[]; parents?: (number | null)[]; error?: string }
 export interface FlowRead { data: FlowData | null; loading: boolean; error: string | null; progress: { done: number; total: number } | null; retry: () => void }
 
 const POOL = 4;
@@ -70,7 +73,8 @@ export function useFlowData(owox: OwoxLike, plan: FlowPlan | null, version: numb
     () => (ready
       ? foldFlow(
         plan.nodes.map((read) => ({ read, rows: rows.current.get(keyOf(read))! })),
-        plan.links.map((read) => (read ? { read, rows: rows.current.get(keyOf(read))! } : null)),
+        plan.nodes.map((_, i) => { const read = plan.links[i]; return read ? { read, rows: rows.current.get(keyOf(read))! } : null; }),
+        plan.parents ?? plan.nodes.map((_, i) => (i + 1 < plan.nodes.length ? i + 1 : null)),
       )
       : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps

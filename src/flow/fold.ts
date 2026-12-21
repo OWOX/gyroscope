@@ -1,4 +1,4 @@
-// Folds the flow's reads into nodes per step and links per pair. The plugin only maps rows to nodes and adds up the rows that land on
+// Folds the flow's reads into nodes per step and links per step (its ribbons to its parent). The plugin only maps rows to nodes and adds up the rows that land on
 // the same (source, target) once the top values, Other and (blank) are applied.
 import { BLANK_KEY, OTHER_KEY, TOTAL_KEY, cell, keyOf, toNumber } from './keys';
 import { LINK_LIMIT, NODE_LIMIT, TOP_N, type LinkRead, type NodeRead, type Row } from './types';
@@ -38,14 +38,19 @@ function foldStep(read: NodeRead, rows: Row[]): Folded {
   return { nodes: v > 0 ? [{ key: TOTAL_KEY, value: v }] : [], listed: null, negative: v < 0, capped: false };
 }
 
-/** `links[i]` is null when neither step `i` nor `i + 1` is stacked: the one ribbon is the two totals. */
-export function foldFlow(nodes: { read: NodeRead; rows: Row[] }[], links: ({ read: LinkRead; rows: Row[] } | null)[]): FlowData {
+/**
+ * `links[i]` is the read for step `i` and its parent `parents[i]`; null for the critical class and when neither is stacked: the one ribbon is the two totals.
+ * `FlowData.links[i]` are step `i`'s ribbons to its parent, and `[]` for the critical class.
+ */
+export function foldFlow(nodes: { read: NodeRead; rows: Row[] }[], links: ({ read: LinkRead; rows: Row[] } | null)[], parents: (number | null)[]): FlowData {
   const folded = nodes.map((n) => foldStep(n.read, n.rows));
   let negative = folded.some((f) => f.negative);
   let capped = folded.some((f) => f.capped);
-  const out = nodes.slice(1).map((_, i): FlowLink[] => {
+  const out = nodes.map((_, i): FlowLink[] => {
+    const parent = parents[i] ?? null;
+    if (parent === null) return [];
     const fa = folded[i]!;
-    const fb = folded[i + 1]!;
+    const fb = folded[parent]!;
     const link = links[i];
     if (!link) {
       const from = fa.nodes[0]?.value ?? 0;

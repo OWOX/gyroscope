@@ -7,8 +7,8 @@ import { excludeRule, includeRule } from './rules';
 import type { FlowMenuItem } from './FlowMenu';
 import type { FlowStep, FlowStepPrefs } from './types';
 
-const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
-const unstacked: FlowStep = { ...orders, stack: null };
+const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false }, parent: null, col: 0 };
+const unstacked: FlowStep = { ...orders, stack: null, parent: null, col: 0 };
 const group = (items: FlowMenuItem[], label: string) => { const g = items.find((i) => i.label === label); if (g?.kind !== 'group') throw new Error(`no group ${label}`); return g; };
 
 describe('stepMenuItems', () => {
@@ -62,14 +62,14 @@ describe('stepMenuItems', () => {
 describe('nodeMenuItems', () => {
   const run = (over: Partial<Parameters<typeof nodeMenuItems>[0]> = {}) => {
     const onRule = vi.fn(); const onCollapse = vi.fn();
-    const items = nodeMenuItems({ step: orders, index: 0, last: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
+    const items = nodeMenuItems({ step: orders, index: 0, root: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
     return { items, onRule, onCollapse };
   };
 
   it('offers Collapse or Expand, not on the last step', () => {
     expect(run().items[0]).toMatchObject({ kind: 'action', label: 'Collapse' });
     expect(run({ collapsed: true }).items[0]).toMatchObject({ label: 'Expand' });
-    expect(run({ last: true }).items.map((i) => i.label)).not.toContain('Collapse');
+    expect(run({ root: true }).items.map((i) => i.label)).not.toContain('Collapse');
   });
 
   it('offers no Include or Exclude on Other, Total or an unstacked step', () => {

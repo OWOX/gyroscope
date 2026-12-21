@@ -1,19 +1,21 @@
-import { useEffect, useId, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useState, type PointerEvent, type ReactNode } from 'react';
 import { compact } from '../lib/format';
 import type { FlowData } from './fold';
 import { labelOf } from './keys';
-import { layoutFlow, nodeId, type Tone } from './layout';
+import { layoutFlow, nodeId, type FlowBlock, type Tone } from './layout';
 import type { FlowStep } from './types';
 
 const fillOf = (t: Tone): string => (t.kind === 'blank' ? 'var(--gy-blank)' : t.kind === 'other' ? 'var(--gy-other)' : t.color);
 type Tip = { text: string; x: number; y: number };
 
 /**
- * The flow: one column of nodes per step, each on its own scale, joined by tapered ribbons. The cards above are the step headers, so the plot has no titles.
+ * The flow: one block of nodes per step, each on its own scale, joined to its parent step by tapered ribbons. The step headers sit above their blocks (the canvas draws them), so the plot has no titles.
  * A node tells its value on hover and opens its menu on click, Enter or Space; a collapsed node is a hatched square and its ribbons onward are hidden.
  */
-export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen }: {
-  data: FlowData; steps: FlowStep[]; xs: number[]; width: number; collapsed: ReadonlySet<string>;
+export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen, onLayout }: {
+  data: FlowData; steps: FlowStep[]; /** One x per column. */ xs: number[]; width: number; collapsed: ReadonlySet<string>;
+  /** Gets the blocks of each layout, so the step headers can sit above them. */
+  onLayout?: (blocks: FlowBlock[]) => void;
   /** Without it the nodes are inert and only tell their value. */
   onNode?: (step: number, key: string, anchor: Element) => void;
   /** False for a node whose menu would be empty; it then keeps its hover text but is not a button. */
@@ -23,10 +25,13 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen }
   // keyed by the values of `xs` and `collapsed`, so a parent that rebuilds them on every render does not redraw the layout or close the hover box
   const xKey = xs.join(',');
   const collapsedKey = [...collapsed].sort().join('\u0001');
+  const parentsKey = steps.map((s) => s.parent ?? '-').join(',');
+  const colsKey = steps.map((s) => s.col).join(',');
   const layout = useMemo(
-    () => layoutFlow({ steps: data.steps, links: data.links, collapsed: new Set(collapsedKey ? collapsedKey.split('\u0001') : []), xs: xKey ? xKey.split(',').map(Number) : [] }),
-    [data, collapsedKey, xKey],
+    () => layoutFlow({ steps: data.steps, links: data.links, parents: parentsKey.split(',').map((p) => (p === '-' ? null : Number(p))), cols: colsKey.split(',').map(Number), collapsed: new Set(collapsedKey ? collapsedKey.split('\u0001') : []), xs: xKey ? xKey.split(',').map(Number) : [] }),
+    [data, collapsedKey, xKey, parentsKey, colsKey],
   );
+  useLayoutEffect(() => onLayout?.(layout.blocks), [layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tip, setTip] = useState<Tip | null>(null);
   // a hover box closes when the layout under it changes
   useEffect(() => setTip(null), [layout]);
@@ -45,9 +50,9 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen }
           </pattern>
         </defs>
         {layout.ribbons.map((r) => {
-          const text = `${labelOf(r.source, steps[r.pair]?.title)} → ${labelOf(r.target, steps[r.pair + 1]?.title)}: ${unit(r.pair, r.from)} · ${unit(r.pair + 1, r.to)}`;
+          const text = `${labelOf(r.source, steps[r.step]?.title)} → ${labelOf(r.target, steps[r.parent]?.title)}: ${unit(r.step, r.from)} · ${unit(r.parent, r.to)}`;
           return (
-            <path key={`${r.pair}|${r.source}|${r.target}`} className="gy-flow-link" data-flow-link={`${r.pair}|${r.source}|${r.target}`} d={r.path} aria-hidden="true"
+            <path key={`${r.step}|${r.source}|${r.target}`} className="gy-flow-link" data-flow-link={`${r.step}|${r.source}|${r.target}`} d={r.path} aria-hidden="true"
               fill={r.tone.kind === 'blank' ? 'var(--muted-foreground)' : fillOf(r.tone)} fillOpacity={0.4}
               onPointerEnter={show(text)} onPointerMove={show(text)} onPointerLeave={hide} />
           );
@@ -81,9 +86,9 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen }
         <thead><tr><th>Steps</th><th>From</th><th>To</th><th>Value from</th><th>Value to</th></tr></thead>
         <tbody>
           {layout.ribbons.map((r) => (
-            <tr key={`${r.pair}|${r.source}|${r.target}`}>
-              <td>{r.pair + 1} → {r.pair + 2}</td><td>{labelOf(r.source, steps[r.pair]?.title)}</td><td>{labelOf(r.target, steps[r.pair + 1]?.title)}</td>
-              <td>{unit(r.pair, r.from)}</td><td>{unit(r.pair + 1, r.to)}</td>
+            <tr key={`${r.step}|${r.source}|${r.target}`}>
+              <td>{steps[r.step]?.title} → {steps[r.parent]?.title}</td><td>{labelOf(r.source, steps[r.step]?.title)}</td><td>{labelOf(r.target, steps[r.parent]?.title)}</td>
+              <td>{unit(r.step, r.from)}</td><td>{unit(r.parent, r.to)}</td>
             </tr>
           ))}
         </tbody>

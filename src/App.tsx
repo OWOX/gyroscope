@@ -26,7 +26,7 @@ import { LeaveDialog } from './ui/LeaveDialog';
 import { ClassPanel } from './value-flow/ClassPanel';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
 import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn } from './flow/prefs';
-import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
+import { asChain, flowBlocker, resolveStep, stepOrder } from './flow/steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
 export interface AppDeps {
@@ -283,7 +283,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   const flowSteps = useMemo<FlowStep[] | null>(() => {
     if (!model || !detailsNow) return null;
     const steps = flowIds.map((id) => resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id)));
-    return steps.every((s): s is FlowStep => s !== null) ? steps : null;
+    return steps.every((s): s is FlowStep => s !== null) ? asChain(steps) : null;
   }, [model, detailsNow, flowIds, flowPrefs.steps]);
 
   const refresh = useCallback(async (force: boolean): Promise<boolean> => {

@@ -31,11 +31,11 @@ export function stepMenuItems(a: { step: FlowStep; prefs: FlowStepPrefs; model: 
 const FILTER_HINT = 'Keeps only the rows that match';
 const SLICE_HINT = 'Keeps every row and narrows this Data Mart before the join';
 
-/** A node's Collapse or Expand, and Include and Exclude for a stacked value. */
-export function nodeMenuItems(a: { step: FlowStep; index: number; last: boolean; key: string; joined: boolean; collapsed: boolean; onCollapse: () => void; onRule: (r: FlowRule) => void }): FlowMenuItem[] {
-  const { step, last, key, joined, collapsed, onCollapse, onRule } = a;
+/** A node's Collapse or Expand (not for the critical class, whose ribbons go nowhere), and Include and Exclude for a stacked value. */
+export function nodeMenuItems(a: { step: FlowStep; index: number; root: boolean; key: string; joined: boolean; collapsed: boolean; onCollapse: () => void; onRule: (r: FlowRule) => void }): FlowMenuItem[] {
+  const { step, root, key, joined, collapsed, onCollapse, onRule } = a;
   const items: FlowMenuItem[] = [];
-  if (!last) items.push({ kind: 'action', label: collapsed ? 'Expand' : 'Collapse', icon: SquareStack, onSelect: onCollapse });
+  if (!root) items.push({ kind: 'action', label: collapsed ? 'Expand' : 'Collapse', icon: SquareStack, onSelect: onCollapse });
   if (step.stack && key !== OTHER_KEY && key !== TOTAL_KEY) {
     const name = labelOf(key);
     const rule = (label: string, icon: typeof Funnel, make: (slice: boolean) => FlowRule): FlowMenuItem => (joined

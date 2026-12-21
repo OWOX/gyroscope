@@ -4,8 +4,8 @@ import type { Blendable } from '../owox/sources';
 import type { FlowStep } from './types';
 
 const w = { from: '2026-10-01', to: '2026-10-31' };
-const sessions: FlowStep = { classId: 'S', martId: 'S', title: 'Sessions', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Sessions', dateField: 'date', stack: { path: 'source', label: 'Source', boolean: false } };
-const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'metric', metricId: 'O:revenue:SUM' }, measure: { field: 'revenue', fn: 'SUM' }, metricLabel: 'Sum of Revenue', unit: 'Revenue', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
+const sessions: FlowStep = { classId: 'S', martId: 'S', title: 'Sessions', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Sessions', dateField: 'date', stack: { path: 'source', label: 'Source', boolean: false }, parent: null, col: 0 };
+const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'metric', metricId: 'O:revenue:SUM' }, measure: { field: 'revenue', fn: 'SUM' }, metricLabel: 'Sum of Revenue', unit: 'Revenue', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false }, parent: null, col: 0 };
 const bf = (aliasPath: string, ...names: string[]) => names.map((n) => ({ name: `${aliasPath}__${n}`, aliasPath, originalFieldName: n }));
 const blend = (fields: ReturnType<typeof bf>): Blendable => ({ availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: fields });
 const bl = new Map<string, Blendable>([
@@ -74,8 +74,8 @@ describe('flow reads', () => {
     expect(linkRead({ ...sessions, stack: null }, { ...orders, stack: null }, { root: 'O', joined: 'S', alias: 'sessions' }, w, [], bl)).toBeNull();
   });
   describe('joined columns use the blended field names', () => {
-    const contact: FlowStep = { classId: 'C', martId: 'C', title: 'Contact', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Contacts', dateField: 'lastInCommunicationDateTime', stack: { path: 'acquisitionTouchpoint', label: 'Touchpoint', boolean: false } };
-    const user: FlowStep = { classId: 'U', martId: 'U', title: 'User', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Users', dateField: null, stack: { path: 'status', label: 'Status', boolean: false } };
+    const contact: FlowStep = { classId: 'C', martId: 'C', title: 'Contact', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Contacts', dateField: 'lastInCommunicationDateTime', stack: { path: 'acquisitionTouchpoint', label: 'Touchpoint', boolean: false }, parent: null, col: 0 };
+    const user: FlowStep = { classId: 'U', martId: 'U', title: 'User', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Users', dateField: null, stack: { path: 'status', label: 'Status', boolean: false }, parent: null, col: 0 };
     const join = { root: 'U', joined: 'C', alias: 'contact_entity' };
     const maps = new Map<string, Blendable>([['U', blend(bf('contact_entity', 'acquisitionTouchpoint', 'lastInCommunicationDateTime'))]]);
     it('joined stack, measure and date columns use the blended field names', () => {

@@ -39,7 +39,7 @@ export function nodeRead(step: FlowStep, w: DateWindow, rules: FlowRule[]): Node
 }
 
 /**
- * The read for the ribbons between two neighbouring steps, rooted at `join.root`; null when neither step is stacked.
+ * The read for the ribbons between a step (`a`) and its parent (`b`), rooted at `join.root`; null when neither step is stacked.
  * A joined field is named by the root's blended field (the API knows no other name); throws when it has none.
  */
 export function linkRead(a: FlowStep, b: FlowStep, join: Join, w: DateWindow, rules: FlowRule[], blendables: ReadonlyMap<string, Blendable>): LinkRead | null {

@@ -5,7 +5,7 @@ import { blendables, details, flowOf, goalFor, model } from './fixtures.test-uti
 import { Card } from '../ui/Card';
 import type { CardCache, MetricResult } from '../types';
 import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
-import { stepOrder, resolveStep } from './steps';
+import { asChain, stepOrder, resolveStep } from './steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowRule, type FlowStep, type Row } from './types';
 
 const WINDOW = { from: '2026-10-01', to: '2026-10-24' } as const;
@@ -13,7 +13,7 @@ const sessionsStack = { metric: { kind: 'uniqueCount' as const }, stack: 'source
 const ordersMetric = { kind: 'metric' as const, metricId: 'O:revenue:SUM' };
 
 const stepsFor = (prefs: FlowPrefs): FlowStep[] =>
-  stepOrder(model, flowOf(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id))), goalFor(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)).pop() ?? 'O')).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
+  asChain(stepOrder(model, flowOf(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id))), goalFor(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)).pop() ?? 'O')).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!));
 const base: FlowPrefs = { ...EMPTY_FLOW, on: true, selected: ['O', 'S'], steps: { S: sessionsStack, O: { metric: ordersMetric } } };
 
 type Reads = { id: string; options: Record<string, unknown> }[];
@@ -264,7 +264,7 @@ describe('FlowCanvas', () => {
       const spy = wide();
       try {
         const [sess, ord] = stepsFor(base);
-        const steps = [sess!, ord!, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null }];
+        const steps = asChain([sess!, ord!, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null }]);
         const more = new Map(blendables).set('O', { availableSources: [
           { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
           { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
@@ -556,7 +556,41 @@ describe('FlowCanvas', () => {
   it('draws no chart when every step folds to nothing', async () => {
     render(view({ prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } }, owox: stub((id) => (id === 'O' ? [{ 'revenue | SUM': 0 }] : [{ 'Unique Count': 0 }])) }));
     await screen.findByText('A step has no positive values to draw.');
-    expect(document.querySelector('.gy-flow-plot svg')).toBeNull();
+    expect(document.querySelector('.gy-flow-plot svg[role="group"]')).toBeNull();
+  });
+
+  describe('a tree of steps', () => {
+    const [sess, ord] = stepsFor(base);
+    const custStep: FlowStep = { ...sess!, classId: 'C', martId: 'C', title: 'Customers', dateField: null, stack: { path: 'name', label: 'Name', boolean: false } };
+    const tree = [{ ...sess!, parent: 2, col: 0 }, { ...custStep, parent: 2, col: 0 }, { ...ord!, parent: null, col: 1 }];
+    const both = new Map(blendables).set('O', { availableSources: [
+      { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
+      { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
+    ], mainUniqueCountKeyFields: ['id'], blendedFields: [...blendables.get('O')!.blendedFields, { name: 'customers__name', aliasPath: 'customers', originalFieldName: 'name' }] });
+
+    it('reads one link per step and its parent', async () => {
+      const reads: Reads = [];
+      render(view({ steps: tree, blendables: both, owox: stub(answers, reads) }));
+      await waitFor(() => expect(reads).toHaveLength(5));
+      const columns = (r: Reads[number]) => JSON.stringify(r.options.column ?? []);
+      const links = reads.filter((r) => columns(r).includes('__'));
+      expect(reads.filter((r) => !columns(r).includes('__'))).toHaveLength(3);
+      expect(links).toHaveLength(2);
+      expect(links.some((r) => columns(r).includes('sessions__source') && columns(r).includes('customers__name'))).toBe(false);
+      expect(links.some((r) => columns(r).includes('customers__name'))).toBe(true);
+    });
+
+    it('the critical class has no Collapse', async () => {
+      const stacked: FlowPrefs = { ...base, steps: { S: sessionsStack, O: { metric: ordersMetric, stack: 'status' } } };
+      const rows = (id: string, o: Record<string, unknown>): Row[] => (id === 'O' && o.column
+        ? ((o.uniqueCount as string[] | undefined)?.includes('sessions') ? [{ sessions__source: 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }] : [{ status: 'paid', 'revenue | SUM': 90 }])
+        : answers(id, o));
+      render(view({ prefs: stacked, owox: stub(rows) }));
+      await screen.findByRole('group', { name: 'Flow' });
+      fireEvent.click(await screen.findByLabelText(/Orders · Revenue by status: paid/));
+      expect(screen.getByRole('menuitem', { name: 'Exclude paid' })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: 'Collapse' })).toBeNull();
+    });
   });
 
   it('makes the last step\'s node inert: no menu to open', async () => {
