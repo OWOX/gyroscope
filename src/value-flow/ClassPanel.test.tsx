@@ -51,10 +51,9 @@ const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSetti
 const last = (edit: ReturnType<typeof setup>['edit']) => edit.mock.calls.at(-1)![0];
 const opts = (el: HTMLElement) => within(el).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
 
-test('renaming the class edits the draft', () => {
-  const { edit } = setup('a');
-  fireEvent.change(screen.getByLabelText('Class name'), { target: { value: 'Site visitors' } });
-  expect(last(edit).flow.classes.find((c) => c.id === 'a')!.name).toBe('Site visitors');
+test('the class has no name field, it carries its Data Mart name', () => {
+  setup('a');
+  expect(screen.queryByLabelText('Class name')).not.toBeInTheDocument();
 });
 
 test('fact Data Mart options are the entity mart and its joined marts only', () => {
@@ -316,7 +315,6 @@ test('read-only shows values as text', () => {
   expect(screen.queryByRole('button', { name: 'Remove class' })).toBeNull();
   expect(screen.getByText('Visit → buyer', { exact: false })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Move down' })).toBeNull();
-  expect(screen.getAllByText('Visitors').length).toBeGreaterThan(0);
 });
 
 test("the star metric shows the goal's alias, date and plan, and an edit never writes them back into the flow", () => {
@@ -351,7 +349,7 @@ test('fields sit in cards: identity and links, metrics, recommended dimensions',
   setup('a');
   const cards = [...document.querySelectorAll('.gy-sheet-body > .gy-vf-sec')];
   expect(cards).toHaveLength(3);
-  expect(within(cards[0] as HTMLElement).getByLabelText('Class name')).toBeInTheDocument();
+  expect(within(cards[0] as HTMLElement).getByLabelText('Entity Data Mart')).toBeInTheDocument();
   expect(within(cards[0] as HTMLElement).getByLabelText('Leads to')).toBeInTheDocument();
   expect(within(cards[1] as HTMLElement).getByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
   expect(within(cards[2] as HTMLElement).getByRole('heading', { name: 'Recommended dimensions' })).toBeInTheDocument();

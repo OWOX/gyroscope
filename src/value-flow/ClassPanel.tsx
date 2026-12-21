@@ -50,7 +50,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
     const lost = cls.metrics.filter((m) => !reach.has(m.fact.martId));
     const apply = () => {
       const base = dropMetrics(lost.map((m) => m.id));
-      commit({ ...base, flow: { ...base.flow, classes: base.flow.classes.map((c) => (c.id === classId ? { ...c, entityMartId: id } : c)) } });
+      commit({ ...base, flow: { ...base.flow, classes: base.flow.classes.map((c) => (c.id === classId ? { ...c, entityMartId: id, name: graph.nodes.find((n) => n.id === id)?.title ?? c.name } : c)) } });
     };
     if (lost.length === 0) return apply();
     const one = lost.length === 1;
@@ -139,9 +139,6 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
       <div className="gy-sheet-body gy-vf-cp">
         <p role="status" className="gy-vf-problem">{problem}</p>
         <div className="gy-sched-box gy-vf-sec">
-          <label className="gy-vf-f"><span className="gy-vf-fl">Class name</span>
-            {readOnly ? <span className="gy-vf-ft">{cls.name}</span> : <input className="gy-input" aria-label="Class name" value={cls.name} onChange={(e) => setClass({ name: e.target.value })} />}
-          </label>
           <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity}
             options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
           {isCritical
