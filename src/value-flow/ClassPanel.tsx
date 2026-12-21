@@ -11,13 +11,13 @@ import { causesOf, leadsTo, reorder, setLeadsTo } from './tree';
 import { ON_CARD_MAX, type FlowClass, type FlowLink, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
-const HINT = 'Shown first in the Flow view. Leave empty to show all.';
+const HINT = 'Shown first when Flow is on, on the main canvas. Leave empty to show all.';
 const MOVE_TARGET = 'Move the target metric first';
 const KEEP_TARGET = 'The business needs a target metric. Star another metric to move it.';
 
 type Ask = { title: string; text: string; confirm: string; run: () => void };
 
-/** The side panel of one class: its entity Data Mart, what it leads to, metrics and recommended dimensions. Every change stages the whole next draft. */
+/** The body and footer of the class sheet: its entity Data Mart, what it leads to, metrics and recommended dimensions. Every change stages the whole next draft. */
 export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: ValueFlowState; classId: string; onClose: () => void; onOpenSetup?: () => void }) {
   const { draft, graph, readOnly } = state;
   const { flow } = draft;
@@ -50,7 +50,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
     const lost = cls.metrics.filter((m) => !reach.has(m.fact.martId));
     const apply = () => {
       const base = dropMetrics(lost.map((m) => m.id));
-      commit({ ...base, flow: { ...base.flow, classes: base.flow.classes.map((c) => (c.id === classId ? { ...c, entityMartId: id } : c)) } });
+      commit({ ...base, flow: { ...base.flow, classes: base.flow.classes.map((c) => (c.id === classId ? { ...c, entityMartId: id, name: graph.nodes.find((n) => n.id === id)?.title ?? c.name } : c)) } });
     };
     if (lost.length === 0) return apply();
     const one = lost.length === 1;
@@ -78,7 +78,8 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
     commit({ flow: next });
   };
   const patchLink = (id: string, patch: Partial<FlowLink>) => commit({ flow: { ...flow, links: flow.links.map((l) => (l.id === id ? { ...l, ...patch } : l)) } });
-  const metricOpts = (c: FlowClass | undefined) => [{ value: '', label: 'Pick the metrics' }, ...(c?.metrics ?? []).map((m) => ({ value: m.id, label: m.name }))];
+  const martTitle = (id: string) => graph.nodes.find((n) => n.id === id)?.title ?? id;
+  const metricOpts = (c: FlowClass | undefined) => [{ value: '', label: 'Pick the metrics' }, ...(c?.metrics ?? []).map((m) => ({ value: m.id, label: m.name, group: martTitle(m.fact.martId) }))];
 
   // metrics
   const reach = factMarts(cls.entityMartId, graph);
@@ -120,8 +121,8 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
 
   // recommended dimensions: the entity Data Mart's own text and boolean fields
   const entity = graph.nodes.find((n) => n.id === cls.entityMartId);
-  const dimOptions = stackOptions(entity?.detail).map((f) => ({ value: f.path, label: f.label }));
-  const dimAll = [...dimOptions, ...cls.dimensions.filter((p) => !dimOptions.some((o) => o.value === p)).map((p) => ({ value: p, label: p }))];
+  const dimOptions = stackOptions(entity?.detail).map((f) => ({ value: f.path, label: f.label, caption: entity?.title }));
+  const dimAll = [...dimOptions, ...cls.dimensions.filter((p) => !dimOptions.some((o) => o.value === p)).map((p) => ({ value: p, label: p, caption: entity?.title }))];
 
   const hasCauses = causesOf(flow, classId, criticalId).length > 0;
   const removeClass = () => holdsTarget ? setProblem(MOVE_TARGET) : setAsk({
@@ -135,50 +136,56 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   });
 
   return (
-    <section className="gy-vf-cp" aria-label={`Class ${cls.name}`}>
-      <div className="gy-vf-cph">
-        <h3>{cls.name}</h3>
-        <button type="button" className="gy-btn" onClick={onClose}>Close</button>
-      </div>
-      <p role="status" className="gy-vf-problem">{problem}</p>
-      <label className="gy-vf-f"><span className="gy-vf-fl">Class name</span>
-        {readOnly ? <span className="gy-vf-ft">{cls.name}</span> : <input className="gy-input" aria-label="Class name" value={cls.name} onChange={(e) => setClass({ name: e.target.value })} />}
-      </label>
-      <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity}
-        options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
-      {isCritical
-        ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Holds the target metric</span></label>
-        : <Pick label="Leads to" value={link?.to.classId ?? ''} readOnly={readOnly} options={leadsOptions} onChange={changeLeadsTo} />}
-      {!readOnly && link && !isCritical && (
-        <div className="gy-vf-mrow">
-          <button type="button" className="gy-btn" disabled={pos <= 0} onClick={() => nudge(-1)}>Move up</button>
-          <button type="button" className="gy-btn" disabled={pos < 0 || pos >= siblings.length - 1} onClick={() => nudge(1)}>Move down</button>
+    <div className="gy-sheet-form gy-vf-form">
+      <div className="gy-sheet-body gy-vf-cp">
+        <p role="status" className="gy-vf-problem">{problem}</p>
+        <div className="gy-sched-box gy-vf-sec">
+          <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity} search="Search Data Marts"
+            options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
+          {isCritical
+            ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Holds the target metric</span></label>
+            : <Pick label="Leads to" value={link?.to.classId ?? ''} readOnly={readOnly} options={leadsOptions} onChange={changeLeadsTo} search="Search classes" />}
+          {!readOnly && link && !isCritical && (
+            <div className="gy-vf-mrow">
+              <button type="button" className="gy-btn" disabled={pos <= 0} onClick={() => nudge(-1)}>Move up</button>
+              <button type="button" className="gy-btn" disabled={pos < 0 || pos >= siblings.length - 1} onClick={() => nudge(1)}>Move down</button>
+            </div>
+          )}
+          {link && to && !isCritical && (
+            <div className="gy-vf-link">
+              <Pick label={`From metric to ${to.name}`} value={link.from.metricId ?? ''} readOnly={readOnly} options={metricOpts(cls)} onChange={(v) => patchLink(link.id, { from: { ...link.from, metricId: v || null } })} />
+              <Pick label={`To metric of ${to.name}`} value={link.to.metricId ?? ''} readOnly={readOnly} options={metricOpts(to)} onChange={(v) => patchLink(link.id, { to: { ...link.to, metricId: v || null } })} />
+              {readOnly
+                ? <span className="gy-vf-ft">{link.name}</span>
+                : <input className="gy-input" aria-label={`Name of link to ${to.name}`} placeholder="Link name" value={link.name} onChange={(e) => patchLink(link.id, { name: e.target.value })} />}
+            </div>
+          )}
         </div>
-      )}
-      {link && to && !isCritical && (
-        <div className="gy-vf-link">
-          <Pick label={`From metric to ${to.name}`} value={link.from.metricId ?? ''} readOnly={readOnly} options={metricOpts(cls)} onChange={(v) => patchLink(link.id, { from: { ...link.from, metricId: v || null } })} />
-          <Pick label={`To metric of ${to.name}`} value={link.to.metricId ?? ''} readOnly={readOnly} options={metricOpts(to)} onChange={(v) => patchLink(link.id, { to: { ...link.to, metricId: v || null } })} />
-          {readOnly
-            ? <span className="gy-vf-ft">{link.name}</span>
-            : <input className="gy-input" aria-label={`Name of link to ${to.name}`} placeholder="Link name" value={link.name} onChange={(e) => patchLink(link.id, { name: e.target.value })} />}
-        </div>
-      )}
 
-      <h4>Metrics</h4>
-      <p className="gy-vf-note">{HINT}</p>
-      {cls.metrics.map((m, i) => (
-        <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
-          onChange={(next) => editMetric(m, next)} onTarget={() => starred(m)} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
-      ))}
-      {!readOnly && <button type="button" className="gy-btn" onClick={addMetric}>+ Add metric</button>}
-      <h4>Recommended dimensions</h4>
-      <p className="gy-vf-note">{HINT}</p>
-      {readOnly
-        ? <span className="gy-vf-ft">{cls.dimensions.length ? cls.dimensions.map((p) => dimAll.find((o) => o.value === p)?.label ?? p).join(', ') : 'All dimensions'}</span>
-        : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" onChange={(next) => setClass({ dimensions: next })} />}
-      {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}
+        <div className="gy-sched-box gy-vf-sec">
+          <h4>Metrics</h4>
+          <p className="gy-vf-note">{HINT}</p>
+          {cls.metrics.map((m, i) => (
+            <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
+              onChange={(next) => editMetric(m, next)} onTarget={() => starred(m)} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
+          ))}
+          {!readOnly && <button type="button" className="gy-btn gy-vf-self" onClick={addMetric}>+ Add metric</button>}
+        </div>
+
+        <div className="gy-sched-box gy-vf-sec">
+          <h4>Recommended dimensions</h4>
+          <p className="gy-vf-note">{HINT}</p>
+          {readOnly
+            ? <span className="gy-vf-ft">{cls.dimensions.length ? cls.dimensions.map((p) => dimAll.find((o) => o.value === p)?.label ?? p).join(', ') : 'All dimensions'}</span>
+            : <MultiSelect label="Recommended dimensions" value={cls.dimensions} options={dimAll} placeholder="All dimensions" searchPlaceholder="Search fields" onChange={(next) => setClass({ dimensions: next })} />}
+        </div>
+        {!readOnly && <button type="button" className="gy-btn gy-vf-danger" onClick={removeClass}>Remove class</button>}
+      </div>
+      <div className="gy-sheet-footer">
+        <button type="button" className="gy-btn gy-btn-primary gy-btn-block" onClick={onClose}>{readOnly ? 'Close' : 'Done'}</button>
+        {!readOnly && <p className="gy-vf-draft">Changes are kept as a draft until you save Settings</p>}
+      </div>
       {ask && <ConfirmDialog title={ask.title} description={ask.text} cancelLabel="Cancel" confirmLabel={ask.confirm} onCancel={() => setAsk(null)} onConfirm={() => { const run = ask.run; setAsk(null); run(); }} />}
-    </section>
+    </div>
   );
 }

@@ -24,7 +24,7 @@ export const COPY: Record<string, Copy> = {
   'team.metric': c('{Team} Critical Number', 'Which number shows whether {Team} moves the needle?', 'To judge each context on its own number.', 'warning'),
   'team.plan': c('{Team} Plan', "What should {Team}'s number be?", 'To show whether the context is on track.', 'notice'),
   'team.description': c('{Team} Number in Context Description', 'Does the context description name its number?', 'So the context and OWOX AI read the same number.', 'notice'),
-  'valueflow.summary': c('Classes and metrics', 'Are the classes, links and plans in place?', 'They are set on the Value flow tab, where the flow from cost to profit is drawn.', 'notice'),
+  'valueflow.summary': c('Classes and metrics', 'Are the classes, links and plans in place?', 'They are set on the Flow tab, where the flow from cost to profit is drawn.', 'notice'),
   ratio: c('{A} per {B}', 'Should the canvas show {A} per {B}, for example Orders per Session?', 'It shows how well one step turns into the next.', 'notice'),
   'check.goal.access': c('Goal Data Mart Access', 'Is the goal Data Mart published and can you access it?', 'Without it the canvas has no number to show.', 'error'),
   'check.goal.pk': c('Goal Data Mart Primary Key', 'Does the goal Data Mart have a primary key?', 'Without a key its rows cannot be counted or joined.', 'error'),

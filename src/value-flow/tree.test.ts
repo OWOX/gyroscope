@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlowSettings } from './types';
-import { boardLayout, boardOrder, branchOf, causesOf, defaultPath, depths, leadsTo, reorder, setLeadsTo, unplaced } from './tree';
+import { boardLayout, boardOrder, branchOf, causesOf, defaultPath, depths, leadsTo, moveLinkEnd, moveLinkStart, reorder, setLeadsTo, unplaced } from './tree';
 
 function flowOf(links: [string, string][], orders: Record<string, number> = {}, extra: string[] = []): FlowSettings {
   const ids: string[] = [];
@@ -91,5 +91,59 @@ describe('tree helpers', () => {
     expect(causesOf(r, 'users', 'revenue').map((c) => c.id)).toEqual(['emails', 'ads']);
     expect(r.classes.find((c) => c.id === 'emails')!.order).toBe(0);
     expect(r.classes.find((c) => c.id === 'ads')!.order).toBe(1);
+  });
+});
+
+describe('moving the ends of a link', () => {
+  const named = (): FlowSettings => ({
+    ...f,
+    links: f.links.map((l) => (l.id === 'l0' ? { ...l, name: 'Clicks to visits', from: { classId: 'ads', metricId: 'm-from' }, to: { classId: 'visitors', metricId: 'm-to' } } : l)),
+  });
+
+  it('moveLinkStart gives the arrow to another class, keeping its name and to metric and clearing the from metric', () => {
+    const g = moveLinkStart(named(), 'l0', 'tickets', 'revenue') as FlowSettings;
+    const l = g.links.find((x) => x.id === 'l0')!;
+    expect(l).toEqual({ id: 'l0', name: 'Clicks to visits', from: { classId: 'tickets', metricId: null }, to: { classId: 'visitors', metricId: 'm-to' } });
+    expect(leadsTo(g, 'ads')).toBeNull();
+    expect(depths(g, 'revenue').has('tickets')).toBe(true);
+    expect(depths(g, 'revenue').has('ads')).toBe(false);
+  });
+
+  it('moveLinkStart replaces the link the new class had, and the old class keeps its causes', () => {
+    const g = moveLinkStart(f, 'l2', 'partners', 'revenue') as FlowSettings;
+    expect(g.links.filter((l) => l.from.classId === 'partners').map((l) => l.to.classId)).toEqual(['users']);
+    expect(g.links.some((l) => l.id === 'l4')).toBe(false);
+    expect(leadsTo(g, 'visitors')).toBeNull();
+    expect(causesOf(g, 'visitors').map((c) => c.id)).toEqual(['ads', 'emails']);
+    expect(unplaced(g, 'revenue').map((c) => c.id).sort()).toEqual(['ads', 'emails', 'tickets', 'visitors']);
+    expect(causesOf(g, 'users', 'revenue').map((c) => c.id)).toEqual(['partners']);
+  });
+
+  it('moveLinkStart puts the new class where the old one stood among its siblings', () => {
+    const g = moveLinkStart(flowOf([['ads', 'visitors'], ['emails', 'visitors'], ['visitors', 'users']], { ads: 0, emails: 1 }, ['tickets']), 'l0', 'tickets', 'users') as FlowSettings;
+    expect(causesOf(g, 'visitors').map((c) => c.id)).toEqual(['tickets', 'emails']);
+  });
+
+  it('moveLinkStart refuses the critical class and a loop', () => {
+    expect(moveLinkStart(f, 'l0', 'revenue', 'revenue')).toBe('Holds the target metric');
+    expect(moveLinkStart(f, 'l0', 'users', 'revenue')).toBe('This would make a loop');
+    expect(moveLinkStart(f, 'l0', 'visitors', 'revenue')).toBe('This would make a loop');
+  });
+
+  it('moveLinkStart to the class the arrow already comes from, or an unknown link, changes nothing', () => {
+    expect(moveLinkStart(f, 'l0', 'ads', 'revenue')).toBe(f);
+    expect(moveLinkStart(f, 'nope', 'tickets', 'revenue')).toBe(f);
+  });
+
+  it('moveLinkEnd leads the class to another, keeping its name and from metric and clearing the to metric', () => {
+    const g = moveLinkEnd(named(), 'l0', 'users', 'revenue') as FlowSettings;
+    expect(g.links.find((x) => x.id === 'l0')).toEqual({ id: 'l0', name: 'Clicks to visits', from: { classId: 'ads', metricId: 'm-from' }, to: { classId: 'users', metricId: null } });
+    expect(g.links.filter((l) => l.from.classId === 'ads')).toHaveLength(1);
+  });
+
+  it('moveLinkEnd refuses a loop and keeps the same flow for the same target', () => {
+    expect(moveLinkEnd(f, 'l2', 'ads', 'revenue')).toBe('This would make a loop');
+    expect(moveLinkEnd(f, 'l0', 'visitors', 'revenue')).toBe(f);
+    expect(moveLinkEnd(f, 'nope', 'users', 'revenue')).toBe(f);
   });
 });

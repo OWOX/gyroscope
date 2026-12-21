@@ -16,6 +16,7 @@ import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
+import { titleClasses } from '../value-flow/store';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
 import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
@@ -25,7 +26,7 @@ export interface UseSetupArgs {
   now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
 }
 
-/** What the Value flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
+/** What the Flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
 export interface ValueFlowState {
   /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
@@ -84,7 +85,7 @@ const goalMetricIn = (flow: () => FlowSettings | null | undefined): FindMetric =
 };
 
 const actionOf = (row: Row | undefined, optionId: string, find: FindMetric): Action | undefined => {
-  // a ★ click on the Value flow tab: the goal becomes that metric, with its own plan
+  // a ★ click on the Flow tab: the goal becomes that metric, with its own plan
   if (optionId.startsWith('flow:')) {
     const m = row && find(optionId.slice(5));
     return m ? { kind: 'set', next: (s) => undismiss({ ...s, goal: { ...m.fact, alias: m.name, plan: m.plan } }, row.id) } : undefined;
@@ -188,7 +189,11 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     setNotice(null);
     setLoading(true);
     try {
-      const [{ settings }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      const [{ settings: stored }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
+      // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
+      const titleOf = (martId: string) => graph.nodes.find((n) => n.id === martId)?.title;
+      const flow = titleClasses(stored.flow, titleOf);
+      const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
       const hash = factsHash(graph);
@@ -198,6 +203,9 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       setCached(cachedNow.current);
       setPending(new Set());
       if (refresh) { setMessage(null); refreshed.current = true; }
+      // a staged draft is retitled too, so a Refresh after a rename adds no change and never shows the old title
+      const staged = flowDraftNow.current;
+      if (staged) { const named = titleClasses(staged.flow, titleOf); if (named !== staged.flow) setFlowDraft({ ...staged, flow: named }); }
       hold(l);
       onModel(derived, graph);
       setLoading(false);

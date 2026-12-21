@@ -8,10 +8,10 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * A modal panel on the right edge, drawn like OWOX's Sheet: title and description over a rule, the body, then the footer.
  * It makes the rest of the page inert while open, so focus stays inside; Tab also wraps at the ends. Escape closes it unless a
  * control inside already used the key (an open list), a click on the dim area closes it, and when it goes away focus
- * returns to `returnTo`, or to whatever had focus when it opened.
+ * returns to `returnTo` (a function is called as the sheet closes, for an element that was replaced meanwhile), or to whatever had focus when it opened.
  */
 export function Sheet({ title, description, onClose, returnTo, children }: {
-  title: string; description: string; onClose: () => void; returnTo?: HTMLElement | null; children: ReactNode;
+  title: string; description: string; onClose: () => void; returnTo?: HTMLElement | null | (() => HTMLElement | null); children: ReactNode;
 }) {
   const titleId = useId();
   const descId = useId();
@@ -20,15 +20,15 @@ export function Sheet({ title, description, onClose, returnTo, children }: {
   // the slide-in animation holds a transform, which would make fixed popups inside measure against the panel; drop it when done
   const [settled, setSettled] = useState(false);
   // the opener is read once, on the first render, before the sheet takes focus
-  const opener = useRef<HTMLElement | null>(returnTo ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  const opener = useRef<HTMLElement | null>((typeof returnTo === 'function' ? null : returnTo) ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null));
 
   useEffect(() => {
     const dimmed = [...document.body.children].filter((el): el is HTMLElement => el instanceof HTMLElement && el !== overlay.current && !el.inert);
     for (const el of dimmed) el.inert = true;
     const first = panel.current?.querySelector<HTMLElement>('.gy-sheet-body input, .gy-sheet-body [tabindex="0"], .gy-sheet-body button') ?? panel.current;
     first?.focus();
-    const back = opener.current;
     return () => {
+      const back = (typeof returnTo === 'function' ? returnTo() : null) ?? opener.current;
       for (const el of dimmed) el.inert = false;
       if (back?.isConnected) back.focus();
     };

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { criticalClass } from './rules';
 import { unplaced } from './tree';
 import type { ValueFlowState } from '../setup/useSetup';
+import { Sheet } from '../ui/Sheet';
 import { FlowBoard } from './FlowBoard';
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
   onOpenSetup?: () => void;
 }
 
-/** The Value flow tab: the tree of classes and links, ending at the Company level critical class, with the selected class's panel on the right. */
+/** The Flow tab: the tree of classes and links, ending at the Company level critical class, with the selected class edited in a sheet. */
 export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const { open } = state;
@@ -26,7 +27,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const flowWarnings = state.warnings.filter((w) => w.classId === null);
 
   return (
-    <div className={`gy-vf${current ? ' gy-vf-has-panel' : ''}`} onKeyDown={(e) => { if (e.key === 'Escape' && current) setSelected(null); }}>
+    <div className="gy-vf">
       <div className="gy-vf-main">
         {state.notice && <p className="gy-vf-note">{state.notice}</p>}
         {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no single primary key</p>)}
@@ -36,7 +37,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
           flow={flow} target={target} criticalId={criticalId} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
           onSelect={setSelected} onChange={(next) => state.edit({ flow: next })}
         >
-          <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : 'Drag a class onto the class it leads to. Click a card to edit its metrics.'}</span>
+          <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : 'Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it.'}</span>
           <div className="gy-vf-legend">
             <span>Dots per metric: <i className="gy-vf-dot" />Fact <i className="gy-vf-dot" />Plan <i className="gy-vf-dot gy-vf-fc" />Forecast</span>
             <span><i className="gy-vf-dot gy-vf-no" />Not set</span>
@@ -44,7 +45,17 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
           </div>
         </FlowBoard>
       </div>
-      {current && <aside className="gy-vf-panel">{panel(current, () => setSelected(null), onOpenSetup)}</aside>}
+      {current && (
+        <Sheet
+          title={flow.classes.find((c) => c.id === current)?.name ?? ''}
+          description={current === criticalId ? 'Company level critical class' : 'Class of the value tree'}
+          // the card may have moved between the free zone and the tree meanwhile, or be gone after Remove class
+          returnTo={() => document.querySelector<HTMLElement>(`[data-class-id="${current}"]`) ?? document.querySelector<HTMLElement>('.gy-vf-loose .gy-vf-add')}
+          onClose={() => setSelected(null)}
+        >
+          {panel(current, () => setSelected(null), onOpenSetup)}
+        </Sheet>
+      )}
     </div>
   );
 }

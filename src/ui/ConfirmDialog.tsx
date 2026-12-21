@@ -33,6 +33,8 @@ export function ConfirmDialog({ title, description, cancelLabel, confirmLabel, o
       return;
     }
     if (event.key !== 'Tab') return;
+    // an enclosing sheet traps Tab too; the dialog's own wrap is the only one that applies
+    event.stopPropagation();
     const active = document.activeElement;
     const next = event.shiftKey
       ? (active === cancel.current ? confirm.current : cancel.current)

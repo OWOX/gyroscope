@@ -81,6 +81,34 @@ export function setLeadsTo(flow: FlowSettings, classId: string, toId: string | n
   return { ...flow, links: [...links, link], classes: flow.classes.map((c) => (c.id === classId ? { ...c, order } : c)) };
 }
 
+/** The flow with the arrow `linkId` leading to another class, keeping its name and from metric and clearing its to metric, or the reason it can't. */
+export function moveLinkEnd(flow: FlowSettings, linkId: string, newToId: string, criticalId: string | null): FlowSettings | string {
+  const link = flow.links.find((l) => l.id === linkId);
+  if (!link) return flow;
+  const next = setLeadsTo(flow, link.from.classId, newToId, criticalId);
+  if (typeof next === 'string' || next === flow) return next;
+  return { ...next, links: next.links.map((l) => (l.from.classId === link.from.classId ? { ...link, to: { classId: newToId, metricId: null } } : l)) };
+}
+
+/**
+ * The flow with the arrow `linkId` coming from another class. That class now leads to the arrow's target and any link it had
+ * before is gone; the class the arrow came from has no link and so is free, its causes still leading to it. The link keeps its
+ * name and to metric and loses its from metric. Returns the reason when the critical class would take over or it would make a loop.
+ */
+export function moveLinkStart(flow: FlowSettings, linkId: string, newFromId: string, criticalId: string | null): FlowSettings | string {
+  const link = flow.links.find((l) => l.id === linkId);
+  if (!link || link.from.classId === newFromId) return flow;
+  if (newFromId === criticalId) return 'Holds the target metric';
+  // the new class would lead to the target, so the target must not already lead to it
+  if (newFromId === link.to.classId || branchOf(flow, newFromId, criticalId).has(link.to.classId)) return 'This would make a loop';
+  const taken = flow.classes.find((c) => c.id === link.from.classId);
+  const links = flow.links.filter((l) => l.from.classId !== newFromId && l.id !== linkId);
+  const moved: FlowLink = { ...link, from: { classId: newFromId, metricId: null } };
+  const at = flow.links.findIndex((l) => l.id === linkId);
+  links.splice(Math.min(at, links.length), 0, moved);
+  return { ...flow, links, classes: flow.classes.map((c) => (c.id === newFromId && taken ? { ...c, order: taken.order } : c)) };
+}
+
 /** classId placed before beforeId among the classes that lead to the same class (null: last). Orders renumbered 0, 1, 2. Pass criticalId so the siblings are the ones the board and the panel list. */
 export function reorder(flow: FlowSettings, classId: string, beforeId: string | null, criticalId: string | null = null): FlowSettings {
   const target = leadsTo(flow, classId)?.to.classId;

@@ -1,4 +1,4 @@
-import { cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import { FlowBoard } from './FlowBoard';
@@ -65,12 +65,10 @@ it('places cards by distance from the critical class', () => {
   expect([col('Ad campaigns'), col('Visitors'), col('Users'), col('Revenue')]).toEqual(['1', '2', '3', '4']);
 });
 
-it('draws a direction bar from "Starts here" to the critical class', () => {
+it('has no direction bar above the tree', () => {
   setup();
-  const bar = document.querySelector('.gy-vf-dir') as HTMLElement;
-  expect(within(bar).getByText('Starts here')).toBeInTheDocument();
-  expect(within(bar).getByText('Revenue')).toBeInTheDocument();
-  expect(bar.querySelector('.gy-vf-dirline')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.queryByText('Starts here')).not.toBeInTheDocument();
+  expect(document.querySelector('.gy-vf-dir')).toBeNull();
 });
 
 it('dropping a card on another makes it lead there', () => {
@@ -106,13 +104,15 @@ it('the critical class card cannot be dragged', () => {
   expect(el('Users')).toHaveAttribute('draggable', 'true');
 });
 
-it('dropping on the tray takes the class and its causes out of the tree', () => {
+const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+
+it('dropping on the free zone takes the class and its causes out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  const tray = screen.getByRole('region', { name: 'Not in the tree yet' });
-  fireEvent.dragOver(tray, { dataTransfer: dt });
-  fireEvent.drop(tray, { dataTransfer: dt });
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  fireEvent.dragOver(zone, { dataTransfer: dt });
+  fireEvent.drop(zone, { dataTransfer: dt });
   const out = next(onChange);
   expect(unplaced(out, 'revenue').map((c) => c.id).sort()).toEqual(['ads', 'emails', 'tickets', 'visitors']);
   expect(out.links.map((l) => l.id)).toContain('ads-visitors');
@@ -120,13 +120,79 @@ it('dropping on the tray takes the class and its causes out of the tree', () => 
   expect(depths(out, 'revenue').has('users')).toBe(true);
 });
 
-it('the tray is there to drop on while dragging, even when empty', () => {
+it('a drop anywhere on the canvas outside a placed card takes the class out of the tree', () => {
+  const { onChange } = setup();
+  const dt = dataTransfer();
+  fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
+  fireEvent.dragOver(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
+  fireEvent.drop(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'visitors')).toBeNull();
+});
+
+it('a drop on a placed card links it and does not also unlink it from the canvas', () => {
+  const { onChange } = setup();
+  drag(el('Partners'), el('Visitors'));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+});
+
+it('the critical class is never unlinked by a drop on the canvas', () => {
+  const { onChange } = setup();
+  fireEvent.drop(canvas(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+it('the free zone shows a dashed outline while a drop on the canvas is possible and the pointer is off the cards', () => {
+  setup();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  const dt = dataTransfer();
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(canvas(), { dataTransfer: dt });
+  expect(zone).toHaveAttribute('data-drop');
+  fireEvent.dragOver(el('Users'), { dataTransfer: dt });
+  expect(zone).not.toHaveAttribute('data-drop');
+  fireEvent.dragEnd(el('Visitors'));
+  expect(zone).not.toHaveAttribute('data-drop');
+});
+
+it('the free zone shows no outline when the dragged class is already free', () => {
+  setup();
+  const dt = dataTransfer();
+  fireEvent.dragStart(screen.getByRole('button', { name: 'Support tickets' }), { dataTransfer: dt });
+  fireEvent.dragOver(canvas(), { dataTransfer: dt });
+  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).not.toHaveAttribute('data-drop');
+});
+
+it('a drop on a card\'s + button or on its wrapper links the class and does not unlink it', () => {
+  const { onChange } = setup();
+  drag(el('Partners'), screen.getByRole('button', { name: 'Add a class that leads to Visitors' }));
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  onChange.mockClear();
+  drag(el('Partners'), el('Users').parentElement as HTMLElement);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('users');
+});
+
+it('the free zone holds the dashed Add class card, and the toolbar has no Add class button', () => {
+  setup();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  expect(within(zone).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
+  expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
+  expect(document.querySelector('.gy-vf-bar')!.querySelector('.gy-vf-addwrap')).toBeNull();
+  expect(zone.querySelector('h4')).toBeNull();
+  expect(canvas()).toContainElement(zone);
+});
+
+it('the free zone is there for an editor even when every class is placed', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all });
-  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
-  fireEvent.dragStart(el('Emails'), { dataTransfer: dataTransfer() });
-  const tray = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(tray).getByText('Drag a class onto the class it leads to')).toBeInTheDocument();
+  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
+  expect(screen.queryByRole('list')).toBeNull();
+  expect(within(zone).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
 });
 
 it('a tray card counts the classes that come with it', () => {
@@ -136,7 +202,7 @@ it('a tray card counts the classes that come with it', () => {
   expect(out.links.find((l) => l.from.classId === 'visitors')).toBeUndefined();
   cleanup();
   setup({ flow: out });
-  const list = screen.getByRole('list', { name: 'Not in the tree yet' });
+  const list = screen.getByRole('list');
   const cards = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
   expect(cards).toEqual(['Visitors', 'Support tickets']);
   expect(within(list).getByText('+2 causes')).toBeInTheDocument();
@@ -177,7 +243,8 @@ it('shows the slot and no tree when there is no critical class', () => {
   setup({ criticalId: null });
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
-  expect(screen.getByRole('heading', { name: 'Not in the tree yet (7)' })).toBeInTheDocument();
+  expect(screen.getByRole('list')).toBeInTheDocument();
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -206,6 +273,12 @@ it('a member cannot drag or add', () => {
   expect(screen.getByRole('region', { name: 'Not in the tree yet' })).toBeInTheDocument();
 });
 
+it('a member with nothing unplaced sees no free zone', () => {
+  const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
+  setup({ flow: all, readOnly: true });
+  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
+});
+
 it('is a tree for assistive technology', () => {
   const { onSelect } = setup();
   expect(screen.getByRole('tree', { name: 'Value tree' })).toBeInTheDocument();
@@ -221,4 +294,454 @@ it('arrows into one class end in one shared arrowhead', () => {
   expect(document.querySelectorAll('[data-from]')).toHaveLength(5);
   expect(document.querySelectorAll('[data-stub-to="visitors"]')).toHaveLength(1);
   expect(document.querySelectorAll('[data-stub-to]')).toHaveLength(3);
+});
+
+describe('arrow handles', () => {
+  const handle = (linkId: string, end: 'start' | 'end') => document.querySelector(`[data-link-id="${linkId}"] [data-handle="${end}"]`) as SVGElement;
+  const cardEl = (id: string) => document.querySelector(`[data-class-id="${id}"]`) as HTMLElement;
+  const real = document.elementFromPoint;
+  /** What the pointer is over, as the browser would say. */
+  const pointerOver = (target: Element | null) => { document.elementFromPoint = () => target; };
+  afterEach(() => { document.elementFromPoint = real; });
+  const grab = (linkId: string, end: 'start' | 'end') => fireEvent.pointerDown(handle(linkId, end), { button: 0, clientX: 5, clientY: 5, pointerId: 1 });
+  const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1, buttons: 1 }); };
+  const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
+  const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+
+  it('an editor gets a handle at both ends of every arrow, a member none', () => {
+    setup();
+    expect(document.querySelectorAll('[data-handle="start"]')).toHaveLength(5);
+    expect(document.querySelectorAll('[data-handle="end"]')).toHaveLength(5);
+    cleanup();
+    setup({ readOnly: true });
+    expect(document.querySelectorAll('[data-handle]')).toHaveLength(0);
+  });
+
+  it('the end handle dropped on another placed card leads the class there, keeping the link', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(cardEl('visitors'));
+    expect(cardEl('visitors')).toHaveAttribute('data-drop');
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    const g = next(onChange);
+    expect(leadsTo(g, 'partners')).toMatchObject({ id: 'partners-revenue', to: { classId: 'visitors', metricId: null } });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('the beginning handle dropped on a free card makes that class take over and frees the old one', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('tickets'));
+    release();
+    const g = next(onChange);
+    expect(leadsTo(g, 'tickets')?.to.classId).toBe('visitors');
+    expect(leadsTo(g, 'ads')).toBeNull();
+    expect(unplaced(g, 'revenue').map((c) => c.id)).toContain('ads');
+  });
+
+  it('the beginning handle dropped on another placed card moves the arrow there', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('partners'));
+    release();
+    expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  });
+
+  it.each(['start', 'end'] as const)('the %s handle dropped on the empty canvas removes the link and frees the class', (end) => {
+    const { onChange } = setup();
+    grab('users-revenue', end);
+    move(canvas());
+    release();
+    const g = next(onChange);
+    expect(g.links.some((l) => l.id === 'users-revenue')).toBe(false);
+    expect(unplaced(g, 'revenue').map((c) => c.id)).toEqual(expect.arrayContaining(['users', 'visitors', 'ads', 'emails', 'tickets']));
+  });
+
+  it('a refused drop says why, dims the card while dragging and changes nothing', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(cardEl('ads'));
+    expect(cardEl('ads')).toHaveAttribute('data-dim');
+    expect(cardEl('ads')).not.toHaveAttribute('data-drop');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('This would make a loop');
+  });
+
+  it('the critical class can never take over a beginning', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('revenue'));
+    expect(cardEl('revenue')).toHaveAttribute('data-dim');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('status')).toHaveTextContent('Holds the target metric');
+  });
+
+  it('a drop on the card the handle belongs to changes nothing', () => {
+    const { onChange } = setup();
+    grab('ads-visitors', 'start');
+    move(cardEl('ads'));
+    release();
+    grab('ads-visitors', 'end');
+    move(cardEl('visitors'));
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('Escape and a pointer cancel end the drag with no change', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    grab('users-revenue', 'start');
+    move(canvas());
+    fireEvent.pointerCancel(document, { pointerId: 1 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a drop outside the canvas, or on the Add class card, changes nothing', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(document.body);
+    release();
+    grab('users-revenue', 'end');
+    move(document.querySelector('.gy-vf-add'));
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('a drop on the + button of a card counts as that card, not as the empty canvas', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(document.querySelector('[data-class-id="visitors"]')!.parentElement!.querySelector('.gy-vf-plusbtn'));
+    release();
+    expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
+  });
+
+  it('an end handle dropped on a free card changes nothing, and free cards are dimmed meanwhile', () => {
+    const { onChange } = setup();
+    grab('partners-revenue', 'end');
+    move(cardEl('tickets'));
+    expect(cardEl('tickets')).toHaveAttribute('data-dim');
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('grab, release at the same point, nothing changes', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    pointerOver(canvas());
+    fireEvent.pointerUp(document, { clientX: 5, clientY: 5, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('the drag starts only after the pointer moved 4 px', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas(), 7, 7);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    expect(document.querySelector('[data-dim]')).toBeNull();
+    fireEvent.pointerUp(document, { clientX: 7, clientY: 7, pointerId: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    grab('users-revenue', 'end');
+    move(canvas(), 12, 5);
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('losing window focus, or a move with no button down, ends the drag with no change', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    fireEvent.blur(window);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    grab('users-revenue', 'end');
+    move(canvas());
+    pointerOver(canvas());
+    fireEvent.pointerMove(document, { clientX: 50, clientY: 50, pointerId: 1, buttons: 0 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('ignores moves, releases and cancels from another pointer', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    pointerOver(canvas());
+    fireEvent.pointerMove(document, { clientX: 90, clientY: 90, pointerId: 2, buttons: 1 });
+    fireEvent.pointerCancel(document, { pointerId: 2 });
+    fireEvent.pointerUp(document, { clientX: 90, clientY: 90, pointerId: 2 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('captures the pointer on the handle', () => {
+    setup();
+    const h = handle('users-revenue', 'end');
+    const capture = vi.fn();
+    (h as unknown as { setPointerCapture: typeof capture }).setPointerCapture = capture;
+    grab('users-revenue', 'end');
+    expect(capture).toHaveBeenCalledWith(1);
+  });
+
+  it('a drag ends with no change when the board turns read only meanwhile', () => {
+    const onChange = vi.fn();
+    const props = { flow, target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange };
+    const { rerender } = render(<FlowBoard {...props} readOnly={false} />);
+    grab('users-revenue', 'end');
+    move(canvas());
+    expect(document.querySelector('.gy-vf-ghost')).not.toBeNull();
+    rerender(<FlowBoard {...props} readOnly />);
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  describe('hovering arrows that share an arrowhead', () => {
+    const own = (id: string) => document.querySelector(`[data-link-id="${id}"] > .gy-vf-hit`)!;
+    const stubHit = (to: string) => document.querySelector(`[data-stub-hit-to="${to}"]`)!;
+    const hovered = () => [...document.querySelectorAll('g[data-hover]')].map((g) => g.getAttribute('data-link-id'));
+
+    it.each([['ads-visitors', 'emails-visitors'], ['emails-visitors', 'ads-visitors']])('%s stays hovered over the shared stub and its end handle takes the grab; so does its sibling %s', (a, b) => {
+      const { onChange } = setup();
+      fireEvent.pointerEnter(own(a));
+      expect(hovered()).toEqual([a]);
+      fireEvent.pointerLeave(own(a));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual([a]);
+      grab(a, 'end');
+      move(cardEl('users'));
+      release();
+      expect(leadsTo(next(onChange), a.split('-')[0]!)?.to.classId).toBe('users');
+      // the sibling is only hovered by entering its own curve
+      cleanup();
+      setup();
+      fireEvent.pointerEnter(own(b));
+      fireEvent.pointerLeave(own(b));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual([b]);
+    });
+
+    it('the hovered arrow changes only when the pointer enters another arrow\'s own curve', () => {
+      setup();
+      fireEvent.pointerEnter(own('ads-visitors'));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual(['ads-visitors']);
+      fireEvent.pointerEnter(own('emails-visitors'));
+      expect(hovered()).toEqual(['emails-visitors']);
+    });
+
+    it('with nothing hovered the stub picks the first arrow into its class', () => {
+      setup();
+      fireEvent.pointerEnter(stubHit('revenue'));
+      expect(hovered()).toEqual(['users-revenue']);
+    });
+
+    it('the hovered arrow paints last, and clears a moment after the pointer leaves the arrows', () => {
+      vi.useFakeTimers();
+      try {
+        setup();
+        fireEvent.pointerEnter(own('ads-visitors'));
+        const order = [...document.querySelectorAll('g[data-link-id]')].map((g) => g.getAttribute('data-link-id'));
+        expect(order.at(-1)).toBe('ads-visitors');
+        fireEvent.pointerLeave(own('ads-visitors'), { pointerType: 'mouse' });
+        fireEvent.pointerEnter(handle('ads-visitors', 'end'));
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual(['ads-visitors']);
+        fireEvent.pointerLeave(handle('ads-visitors', 'end'), { pointerType: 'mouse' });
+        expect(hovered()).toEqual(['ads-visitors']);
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a touch hover survives the pointerleave that follows pointerup, and clears on a pointerdown elsewhere', () => {
+      vi.useFakeTimers();
+      try {
+        setup();
+        fireEvent.pointerDown(own('emails-visitors'), { pointerType: 'touch', button: 0 });
+        fireEvent.pointerUp(own('emails-visitors'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(own('emails-visitors'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(handle('emails-visitors', 'end'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(stubHit('visitors'), { pointerType: 'touch' });
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual(['emails-visitors']);
+        // a touch on the handle itself is not "elsewhere"
+        fireEvent.pointerDown(handle('emails-visitors', 'end'), { pointerType: 'touch', button: 0, pointerId: 3 });
+        fireEvent.pointerUp(document, { pointerType: 'touch', pointerId: 3 });
+        expect(hovered()).toEqual(['emails-visitors']);
+        fireEvent.pointerDown(document.querySelector('.gy-vf-canvas')!, { pointerType: 'touch', button: 0 });
+        expect(hovered()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a touch on an arrow hovers it, so the next touch can take a handle', () => {
+      setup();
+      fireEvent.pointerDown(own('emails-visitors'), { pointerType: 'touch', button: 0 });
+      expect(hovered()).toEqual(['emails-visitors']);
+    });
+
+    it('the end handle sits on the arrowhead, 5 px before the tip, and stubs paint before the arrows', () => {
+      setup();
+      const tip = Number(document.querySelector('[data-stub-to="visitors"]')!.getAttribute('d')!.match(/L(-?[\d.]+)/)![1]);
+      expect(Number(handle('ads-visitors', 'end').getAttribute('cx'))).toBe(tip - 5);
+      expect(Number(handle('emails-visitors', 'end').getAttribute('cx'))).toBe(tip - 5);
+      const all = [...document.querySelectorAll('[data-stub-to], g[data-link-id]')];
+      const lastStub = all.map((e) => e.hasAttribute('data-stub-to')).lastIndexOf(true);
+      expect(all.slice(0, lastStub + 1).every((e) => e.hasAttribute('data-stub-to'))).toBe(true);
+    });
+  });
+
+  it('only the primary button grabs a handle', () => {
+    setup();
+    fireEvent.pointerDown(handle('users-revenue', 'end'), { button: 2, clientX: 5, clientY: 5 });
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+  });
+
+  it('keeps no listeners after the drag ends', () => {
+    const { onChange } = setup();
+    grab('users-revenue', 'end');
+    move(canvas());
+    release();
+    onChange.mockClear();
+    fireEvent.pointerUp(document, { clientX: 1, clientY: 1 });
+    move(canvas());
+    expect(document.querySelector('.gy-vf-ghost')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('the canvas scrolls by itself while something is dragged to its edge', () => {
+  let frames: FrameRequestCallback[] = [];
+  const cancelled = vi.fn();
+  const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+  /** Runs the queued animation frames once, as the browser would on its next frame. */
+  const frame = () => { const run = frames; frames = []; act(() => { run.forEach((cb) => cb(0)); }); };
+  /** A canvas 500 px wide, at x 0, that can scroll to 100, with the tree sliding left as it scrolls. */
+  const roomy = (start = 0) => {
+    const c = canvas();
+    let left = start;
+    Object.defineProperty(c, 'scrollLeft', { get: () => left, set: (v: number) => { left = Math.max(0, Math.min(100, v)); }, configurable: true });
+    c.getBoundingClientRect = () => ({ left: 0, right: 500, top: 0, bottom: 300, width: 500, height: 300, x: 0, y: 0, toJSON: () => ({}) });
+    (document.querySelector('.gy-vf-cols') as HTMLElement).getBoundingClientRect = () => ({ left: -left, right: 800 - left, top: 0, bottom: 300, width: 800, height: 300, x: -left, y: 0, toJSON: () => ({}) });
+    return c;
+  };
+  const real = document.elementFromPoint;
+  beforeEach(() => {
+    frames = [];
+    cancelled.mockClear();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => { frames.push(cb); return frames.length; });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => { cancelled(id); frames = []; });
+  });
+  afterEach(() => { vi.restoreAllMocks(); document.elementFromPoint = real; });
+  const grab = () => fireEvent.pointerDown(document.querySelector('[data-link-id="users-revenue"] [data-handle="end"]')!, { button: 0, clientX: 300, clientY: 100, pointerId: 1 });
+  const at = (x: number) => { document.elementFromPoint = () => canvas(); fireEvent.pointerMove(document, { clientX: x, clientY: 100, pointerId: 1, buttons: 1 }); };
+
+  it('an arrow end near the right edge scrolls the canvas 12 px a frame, and stops when the pointer leaves the zone', () => {
+    setup();
+    const c = roomy();
+    grab();
+    at(470);
+    frame(); expect(c.scrollLeft).toBe(12);
+    frame(); expect(c.scrollLeft).toBe(24);
+    at(250);
+    frame(); expect(c.scrollLeft).toBe(24);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('near the left edge it scrolls back, and stops at the limit', () => {
+    setup();
+    const c = roomy(30);
+    grab();
+    at(20);
+    frame(); expect(c.scrollLeft).toBe(18);
+    frame(); expect(c.scrollLeft).toBe(6);
+    frame(); expect(c.scrollLeft).toBe(0);
+    frame();
+    expect(c.scrollLeft).toBe(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('does not scroll before the grab has become a drag, and stops when the drag ends', () => {
+    setup();
+    const c = roomy();
+    grab();
+    at(303);
+    expect(frames).toHaveLength(0);
+    at(480);
+    frame(); expect(c.scrollLeft).toBe(12);
+    fireEvent.pointerUp(document, { clientX: 480, clientY: 100, pointerId: 1 });
+    frame(); expect(c.scrollLeft).toBe(12);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('the ghost line and the card under the pointer follow the scroll', () => {
+    setup();
+    roomy();
+    grab();
+    at(480);
+    const x2 = () => Number(document.querySelector('.gy-vf-ghost')!.getAttribute('x2'));
+    const first = x2();
+    frame();
+    expect(x2()).toBe(first + 12);
+  });
+
+  it('a card dragged by HTML5 drag scrolls the canvas too, and stops at dragend', () => {
+    setup();
+    const c = roomy(50);
+    const tickets = document.querySelector('[data-class-id="tickets"]') as HTMLElement;
+    fireEvent.dragStart(tickets, { dataTransfer: dataTransfer() });
+    const over = createEvent.dragOver(document.querySelector('[data-class-id="users"]')!, { dataTransfer: dataTransfer() });
+    Object.defineProperty(over, 'clientX', { value: 10 });
+    fireEvent(document.querySelector('[data-class-id="users"]')!, over);
+    frame(); expect(c.scrollLeft).toBe(38);
+    fireEvent.dragEnd(tickets, { dataTransfer: dataTransfer() });
+    frame(); expect(c.scrollLeft).toBe(38);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('a card dragged out of the canvas stops the scroll', () => {
+    setup();
+    const c = roomy(50);
+    const tickets = document.querySelector('[data-class-id="tickets"]') as HTMLElement;
+    fireEvent.dragStart(tickets, { dataTransfer: dataTransfer() });
+    const over = createEvent.dragOver(document.querySelector('[data-class-id="users"]')!, { dataTransfer: dataTransfer() });
+    Object.defineProperty(over, 'clientX', { value: 10 });
+    fireEvent(document.querySelector('[data-class-id="users"]')!, over);
+    frame(); expect(c.scrollLeft).toBe(38);
+    // leaving to a card inside the canvas keeps it going; leaving the canvas stops it
+    const leave = (to: Element) => { const ev = createEvent.dragLeave(canvas()); Object.defineProperty(ev, 'relatedTarget', { value: to }); fireEvent(canvas(), ev); };
+    leave(document.querySelector('[data-class-id="users"]')!);
+    expect(frames).toHaveLength(1);
+    leave(document.body);
+    expect(frames).toHaveLength(0);
+    frame(); expect(c.scrollLeft).toBe(38);
+  });
+
+  it('cancels its animation frame on Escape and on unmount', () => {
+    const { unmount } = render(<FlowBoard flow={flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+    roomy();
+    grab();
+    at(480);
+    expect(frames).toHaveLength(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(frames).toHaveLength(0);
+    grab();
+    at(480);
+    unmount();
+    expect(cancelled).toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
+  });
 });
