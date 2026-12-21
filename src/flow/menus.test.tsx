@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Funnel } from 'lucide-react';
-import { details, model } from './fixtures.test-util';
+import { details, flowOf, model } from './fixtures.test-util';
 import { OTHER_KEY, TOTAL_KEY } from './keys';
 import { nodeMenuItems, stepMenuItems } from './menus';
 import { excludeRule, includeRule } from './rules';
 import type { FlowMenuItem } from './FlowMenu';
 import type { FlowStep, FlowStepPrefs } from './types';
+import type { FlowClass } from '../value-flow/types';
 
-const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false } };
-const unstacked: FlowStep = { ...orders, stack: null };
+const orders: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count', unit: 'Orders', dateField: 'date', stack: { path: 'status', label: 'Status', boolean: false }, parent: null, col: 0 };
+const unstacked: FlowStep = { ...orders, stack: null, parent: null, col: 0 };
 const group = (items: FlowMenuItem[], label: string) => { const g = items.find((i) => i.label === label); if (g?.kind !== 'group') throw new Error(`no group ${label}`); return g; };
 
 describe('stepMenuItems', () => {
@@ -26,6 +27,20 @@ describe('stepMenuItems', () => {
     const metric = group(items, 'Metric').items;
     expect(metric.map((i) => i.label)).toEqual(['Revenue', 'Count']);
     expect(metric.map((i) => i.kind === 'radio' && i.checked)).toEqual([false, true]);
+  });
+
+  it('ends with Remove from flow, dimmed with its reason', () => {
+    const onSelect = vi.fn();
+    const items = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: 'A flow needs 2 or more classes', onSelect } });
+    expect(items.at(-1)).toMatchObject({ kind: 'action', label: 'Remove from flow', disabled: true, hint: 'A flow needs 2 or more classes' });
+    const free = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: null, onSelect } }).at(-1)!;
+    expect(free).toMatchObject({ label: 'Remove from flow', disabled: false });
+    if (free.kind === 'action') free.onSelect();
+    expect(onSelect).toHaveBeenCalled();
+  });
+
+  it('the critical class has no Remove from flow', () => {
+    expect(build().items.map((i) => i.label)).not.toContain('Remove from flow');
   });
 
   it('lists No stacking, then the stack fields', () => {
@@ -59,17 +74,80 @@ describe('stepMenuItems', () => {
   });
 });
 
+describe('recommended first', () => {
+  const countId = 'O:id:COUNT_DISTINCT';
+  const fm = (id: string, name: string, martId: string, field: string, fn: string, recommended = false) => ({
+    id, name, fact: { martId, measure: { field, fn }, dateField: 'date', kind: 'flow', alias: name }, plan: null, forecast: null, format: 'number', currency: null, onCard: false, recommended,
+  });
+  const base = flowOf(['O']).classes[0]!;
+  const withClass = (over: object) => ({ ...base, ...over }) as unknown as FlowClass;
+  const rich = withClass({
+    dimensions: ['paid', 'gone'],
+    metrics: [fm(countId, 'Orders', 'O', 'id', 'COUNT_DISTINCT'), fm('O:revenue:SUM', 'Revenue', 'O', 'revenue', 'SUM'), fm('O:status:COUNT_DISTINCT', 'Statuses', 'O', 'status', 'COUNT_DISTINCT', true), fm('O:margin:AVG', 'Rate', 'O', 'margin', 'AVG'), fm('A:spend:SUM', 'Spend', 'A', 'spend', 'SUM')],
+  });
+  const items = (cls: FlowClass | undefined, prefs: FlowStepPrefs = { metric: { kind: 'uniqueCount' } }) =>
+    stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), cls, martTitle: (id) => `Mart ${id}` });
+  const labels = (list: FlowMenuItem[]) => list.map((i) => i.label);
+  const expand = (list: FlowMenuItem[]) => { const e = list.find((i) => i.kind === 'expand'); if (e?.kind !== 'expand') throw new Error('no expand'); return e; };
+
+  it('Metric lists recommended first, then Show all with the rest', () => {
+    const metric = group(items(rich), 'Metric').items;
+    expect(labels(metric)).toEqual(['Count', 'Statuses', 'Show all']);
+    expect(labels(expand(metric).items)).toEqual(['Revenue', 'Rate', 'Spend']);
+    expect(expand(metric).items.map((i) => i.kind === 'radio' && !!i.disabled)).toEqual([false, true, true]);
+    expect(expand(metric).items[2]).toMatchObject({ hint: 'Read from Mart A, not available in the flow yet' });
+  });
+
+  it('Metric keeps the current choice visible when it is not recommended', () => {
+    const metric = group(items(rich, { metric: { kind: 'metric', metricId: 'O:revenue:SUM' } }), 'Metric').items;
+    expect(labels(metric)).toEqual(['Count', 'Statuses', 'Revenue', 'Show all']);
+    expect(metric[2]).toMatchObject({ checked: true });
+    expect(labels(expand(metric).items)).toEqual(['Rate', 'Spend']);
+  });
+
+  it('Metric has no Show all when the class recommends nothing', () => {
+    const plain = withClass({ metrics: rich.metrics.map((m) => ({ ...m, recommended: false })) });
+    const metric = group(items(plain), 'Metric').items;
+    expect(labels(metric)).toEqual(['Count', 'Revenue', 'Statuses', 'Rate', 'Spend']);
+    expect(metric.some((i) => i.kind === 'expand')).toBe(false);
+  });
+
+  it('Metric has no Show all when every recommended metric is gone', () => {
+    const dead = withClass({ metrics: rich.metrics.map((m) => (m.recommended ? { ...m, fact: { ...m.fact, measure: { field: 'gone', fn: 'COUNT_DISTINCT' } } } : m)) });
+    const metric = group(items(dead), 'Metric').items;
+    expect(labels(metric)).toEqual(['Count', 'Revenue', 'Statuses', 'Rate', 'Spend']);
+    expect(metric.some((i) => i.kind === 'expand')).toBe(false);
+    expect(metric[2]).toMatchObject({ disabled: true, hint: "gone isn't in Mart O any more" });
+  });
+
+  it('Stack by lists recommended dimensions first, then Show all', () => {
+    const stack = group(items(rich), 'Stack by').items;
+    expect(labels(stack)).toEqual(['No stacking', 'paid', 'Show all']);
+    expect(labels(expand(stack).items)).toEqual(['status']);
+  });
+
+  it('Stack by keeps the current field visible when it is not recommended', () => {
+    const stack = group(items(rich, { metric: { kind: 'uniqueCount' }, stack: 'status' }), 'Stack by').items;
+    expect(labels(stack)).toEqual(['No stacking', 'paid', 'status']);
+  });
+
+  it('Stack by has no Show all when every recommended dimension is gone', () => {
+    const stack = group(items(withClass({ dimensions: ['gone'], metrics: rich.metrics })), 'Stack by').items;
+    expect(labels(stack)).toEqual(['No stacking', 'status', 'paid']);
+  });
+});
+
 describe('nodeMenuItems', () => {
   const run = (over: Partial<Parameters<typeof nodeMenuItems>[0]> = {}) => {
     const onRule = vi.fn(); const onCollapse = vi.fn();
-    const items = nodeMenuItems({ step: orders, index: 0, last: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
+    const items = nodeMenuItems({ step: orders, index: 0, critical: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
     return { items, onRule, onCollapse };
   };
 
-  it('offers Collapse or Expand, not on the last step', () => {
+  it('offers Collapse or Expand, not on the critical class', () => {
     expect(run().items[0]).toMatchObject({ kind: 'action', label: 'Collapse' });
     expect(run({ collapsed: true }).items[0]).toMatchObject({ label: 'Expand' });
-    expect(run({ last: true }).items.map((i) => i.label)).not.toContain('Collapse');
+    expect(run({ critical: true }).items.map((i) => i.label)).not.toContain('Collapse');
   });
 
   it('offers no Include or Exclude on Other, Total or an unstacked step', () => {

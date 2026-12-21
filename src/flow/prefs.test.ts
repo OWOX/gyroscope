@@ -1,5 +1,5 @@
-import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed, toggleSelected } from './prefs';
-import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
+import { addRule, cleanFlowPrefs, isCollapsed, loadFlowPrefs, readFlowPrefs, removeRule, saveFlowPrefs, setOn, setStepPrefs, toggleCollapsed } from './prefs';
+import { details, flowOf, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 import { memoryCollections } from '../store/collections';
 import { EMPTY_FLOW } from './types';
 import type { FlowPrefs } from './types';
@@ -8,9 +8,19 @@ const inc = { classId: 'O', field: 'status', operator: 'eq' as const, value: 'pa
 const exc = { ...inc, operator: 'neq' as const };
 
 describe('read, load and save', () => {
+  it('reads shown, and null when it is absent or malformed', () => {
+    expect(readFlowPrefs({ v: 1, shown: ['a', 'a', 3, 'b'] }).shown).toEqual(['a', 'b']);
+    expect(readFlowPrefs({ v: 1 }).shown).toBeNull();
+    expect(readFlowPrefs({ v: 1, shown: 'a' }).shown).toBeNull();
+    expect(readFlowPrefs({ v: 1, shown: Array.from({ length: 12 }, (_, i) => `m${i}`) }).shown).toHaveLength(8);
+  });
+  it('keeps the settings of a class that is not shown, and shown itself, when cleaning', () => {
+    const p: FlowPrefs = { ...EMPTY_FLOW, shown: ['O', 'gone'], steps: { S: { metric: { kind: 'uniqueCount' } } } };
+    expect(cleanFlowPrefs(p, model, details)).toBe(p);
+  });
   it('reads a v1 doc and drops what is malformed', () => {
     expect(readFlowPrefs({ v: 1, on: true, selected: ['O', 'O', 3], steps: { O: { metric: { kind: 'uniqueCount' }, stack: 'status' }, X: { metric: 'bad' } }, collapsed: [{ classId: 'O', key: 'paid' }, {}], rules: [{ classId: 'O', field: 'status', operator: 'eq', value: 'paid', slice: false }, { operator: 'drop' }] }))
-      .toEqual({ on: true, selected: ['O'], steps: { O: { metric: { kind: 'uniqueCount' }, stack: 'status' } }, collapsed: [{ classId: 'O', key: 'paid' }], rules: [{ classId: 'O', field: 'status', operator: 'eq', value: 'paid', slice: false }] });
+      .toEqual({ on: true, selected: ['O'], shown: null, steps: { O: { metric: { kind: 'uniqueCount' }, stack: 'status' } }, collapsed: [{ classId: 'O', key: 'paid' }], rules: [{ classId: 'O', field: 'status', operator: 'eq', value: 'paid', slice: false }] });
     expect(readFlowPrefs({ v: 1, rules: [{ classId: 'O', field: 'status', operator: 'eq', slice: false }, { classId: 'O', field: 'status', operator: 'neq', value: 3, slice: false }, { classId: 'O', field: 'paid', operator: 'is_true', slice: false }] }).rules)
       .toEqual([{ classId: 'O', field: 'paid', operator: 'is_true', slice: false }]);
     expect(readFlowPrefs({ on: true })).toEqual(EMPTY_FLOW);
@@ -34,6 +44,14 @@ describe('read, load and save', () => {
 });
 
 describe('cleanFlowPrefs', () => {
+  it('keeps a step on a metric that is in Settings but not on the card', () => {
+    const flow = flowOf(['O']);
+    const extra = { id: 'O:status:COUNT_DISTINCT', name: 'Statuses', fact: { martId: 'O', measure: { field: 'status', fn: 'COUNT_DISTINCT' as const }, dateField: 'date', kind: 'flow' as const, alias: 'Statuses' }, plan: null, forecast: null, format: 'number' as const, currency: null, onCard: false, recommended: false };
+    const withExtra = { ...flow, classes: flow.classes.map((c) => ({ ...c, metrics: [...c.metrics, extra] })) };
+    const p: FlowPrefs = { ...EMPTY_FLOW, selected: ['O'], steps: { O: { metric: { kind: 'metric', metricId: extra.id } } } };
+    expect(cleanFlowPrefs(p, model, details, withExtra)).toBe(p);
+    expect(cleanFlowPrefs(p, model, details).steps).toEqual({});
+  });
   it('drops a saved Count unique on a card without a unique-count metric', () => {
     const noCount = { ...model, classes: model.classes.map((c) => (c.id === 'O' ? { ...c, metricIds: [KEY_METRIC_OF_ORDERS] } : c)) } as typeof model;
     const p: FlowPrefs = { ...EMPTY_FLOW, selected: ['O'], steps: { O: { metric: { kind: 'uniqueCount' } } } };
@@ -44,6 +62,7 @@ describe('cleanFlowPrefs', () => {
     const p: FlowPrefs = {
       on: true,
       selected: ['O', 'gone', 'S'],
+      shown: null,
       steps: {
         O: { metric: { kind: 'metric', metricId: KEY_METRIC_OF_ORDERS }, stack: 'status' },
         S: { metric: { kind: 'uniqueCount' }, stack: 'gone' },
@@ -57,6 +76,7 @@ describe('cleanFlowPrefs', () => {
     expect(cleanFlowPrefs(p, model, details)).toEqual({
       on: true,
       selected: ['O', 'S'],
+      shown: null,
       steps: { O: { metric: { kind: 'metric', metricId: KEY_METRIC_OF_ORDERS }, stack: 'status' }, S: { metric: { kind: 'uniqueCount' } } },
       collapsed: [{ classId: 'O', key: 'paid' }],
       rules: [inc],
@@ -75,9 +95,7 @@ describe('cleanFlowPrefs', () => {
 });
 
 describe('edits', () => {
-  it('toggles the selection, and turns the flow on or off', () => {
-    expect(toggleSelected(EMPTY_FLOW, 'O').selected).toEqual(['O']);
-    expect(toggleSelected(toggleSelected(EMPTY_FLOW, 'O'), 'O').selected).toEqual([]);
+  it('turns the flow on or off', () => {
     expect(setOn(EMPTY_FLOW, true).on).toBe(true);
   });
   it('keeps one of Include and Exclude for the same value', () => {

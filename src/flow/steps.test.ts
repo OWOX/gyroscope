@@ -1,15 +1,8 @@
 import type { Model } from '../types';
-import { defaultMetric, flowBlocker, metricOptions, readingOrder, resolveStep, stackOptions, stepMetricId, stepOrder } from './steps';
-import { blendables, details, KEY_METRIC_OF_ORDERS, model, modelWith7 } from './fixtures.test-util';
-
-describe('stepOrder', () => {
-  it('moves the top selected card to the end and keeps reading order for the rest', () => {
-    expect(readingOrder(model)).toEqual(['O', 'S', 'C']);
-    expect(stepOrder(model, ['S', 'O'])).toEqual(['S', 'O']);
-    expect(stepOrder(model, ['O', 'S'])).toEqual(['S', 'O']);
-  });
-  it('drops ids that are not classes', () => { expect(stepOrder(model, ['gone', 'O', 'S'])).toEqual(['S', 'O']); });
-});
+import type { MartDetail } from '../owox/sources';
+import type { FlowClass } from '../value-flow/types';
+import { defaultMetric, metricOptions, recommendedStacks, resolveStep, stackOptions, stepMetricId } from './steps';
+import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 
 describe('metrics', () => {
   it('offers the card\'s own metrics a flow can add up, in card order, named as the card names them', () => {
@@ -17,7 +10,7 @@ describe('metrics', () => {
     expect(o.offered.map((x) => [x.id, x.metric.kind, x.label])).toEqual([['O:revenue:SUM', 'metric', 'Revenue'], ['O:id:COUNT_DISTINCT', 'uniqueCount', 'Count']]);
     expect(o.offered[0]?.hint).toBe('Gross revenue');
     expect(metricOptions('S', model, details.get('S')).offered.map((x) => [x.metric.kind, x.label])).toEqual([['uniqueCount', 'Count']]);
-    expect(metricOptions('C', model, details.get('C'))).toEqual({ offered: [], others: [{ id: 'C:score:AVG', label: 'score' }] });
+    expect(metricOptions('C', model, details.get('C'))).toEqual({ offered: [], others: [{ id: 'C:score:AVG', label: 'score', hint: 'No Sum or Count unique' }] });
   });
   it('has no Count unique option when the card has no unique-count metric, even with a primary key', () => {
     const noCount = { ...model, classes: model.classes.map((c) => (c.id === 'O' ? { ...c, metricIds: [KEY_METRIC_OF_ORDERS] } : c)) } as Model;
@@ -65,22 +58,67 @@ describe('stackOptions', () => {
   });
 });
 
-describe('flowBlocker', () => {
-  const base = { range: true, selected: ['O', 'S'], model, visibleIds: null, details, blendables };
-  it('passes a valid flow', () => { expect(flowBlocker(base)).toBeNull(); });
-  it('gives the first failing reason, in order', () => {
-    expect(flowBlocker({ ...base, range: false, selected: [] })).toBe('Pick a date range to see a flow');
-    expect(flowBlocker({ ...base, selected: ['O'] })).toBe('Select 2 or more cards to see a flow');
-    expect(flowBlocker({ ...base, selected: ['O', 'S', 'C', 'x1', 'x2', 'x3', 'x4'], model: modelWith7 })).toBe('A flow takes up to 6 cards');
-    expect(flowBlocker({ ...base, visibleIds: new Set(['O']) })).toBe("You don't have access to Sessions");
-    expect(flowBlocker({ ...base, selected: ['O', 'C'], blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
-    expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
+describe('class metrics from Settings', () => {
+  const countId = 'users:id:COUNT_DISTINCT';
+  const revenueId = 'users:revenue:SUM';
+  const signupsId = 'users:signups:SUM';
+  const rateId = 'users:rate:AVG';
+  const spendId = 'ads:spend:SUM';
+  const f = (name: string, type: string, extra: object = {}) => ({ name, type, isPrimaryKey: false, ...extra });
+  const def = (field: string, fn: 'SUM' | 'COUNT_DISTINCT' | 'AVG', extra: object = {}) => ({
+    id: `users:${field}:${fn}`, martId: 'users', alias: field, measure: { field, fn }, kind: 'flow', dateField: 'date', role: 'critical', source: 'project',
+    isUniqueCount: false, plan: null, shown: true, format: 'number', currency: null, forecast: null, ...extra,
   });
-  it('blocks a selected card whose details did not load, as no access', () => {
-    expect(flowBlocker({ ...base, details: new Map([...details].filter(([id]) => id !== 'S')) })).toBe("You don't have access to Sessions");
+  const usersModel = {
+    ...model,
+    classes: [{ id: 'users', martId: 'users', title: 'Users', contexts: [], depth: 1, keyMetricId: revenueId, metricIds: [countId, revenueId], shown: true, core: false, inbound: 0 }],
+    metrics: [def('id', 'COUNT_DISTINCT', { id: countId, alias: 'Users', isUniqueCount: true }), def('revenue', 'SUM')],
+  } as unknown as Model;
+  const usersDetail = { id: 'users', title: 'Users', fields: [f('id', 'STRING', { isPrimaryKey: true }), f('revenue', 'FLOAT', { alias: 'Revenue' }), f('signups', 'FLOAT', { alias: 'Signups', description: 'New accounts' }), f('rate', 'FLOAT'), f('channel', 'STRING'), f('plan', 'STRING'), f('created_at', 'DATE')] } as unknown as MartDetail;
+  const fm = (id: string, name: string, martId: string, field: string, fn: string, recommended = false) => ({
+    id, name, fact: { martId, measure: { field, fn }, dateField: 'created_at', kind: 'flow', alias: name }, plan: null, forecast: null, format: 'number', currency: null, onCard: false, recommended,
   });
-  it('skips the schema checks until details and blendables load', () => {
-    expect(flowBlocker({ ...base, details: undefined, blendables: undefined })).toBeNull();
+  const cls = {
+    id: 'c1', name: 'Users', entityMartId: 'users', order: 0, dimensions: ['channel', 'gone'],
+    metrics: [fm(countId, 'Users', 'users', 'id', 'COUNT_DISTINCT'), fm(revenueId, 'Revenue', 'users', 'revenue', 'SUM'), fm(signupsId, 'Signups', 'users', 'signups', 'SUM', true), fm(rateId, 'Rate', 'users', 'rate', 'AVG'), fm(spendId, 'Spend', 'ads', 'spend', 'SUM')],
+  } as unknown as FlowClass;
+  const title = (id: string) => (id === 'ads' ? 'Ad costs' : id);
+
+  it('lists the count, then every metric of the class from Settings', () => {
+    const o = metricOptions('users', usersModel, usersDetail, cls, title);
+    expect(o.offered.map((x) => [x.label, x.recommended])).toEqual([['Count', true], ['Revenue', false], ['Signups', true]]);
+    expect(o.others).toEqual([{ id: rateId, label: 'Rate', hint: 'No Sum or Count unique' }, { id: spendId, label: 'Spend', hint: 'Read from Ad costs, not available in the flow yet' }]);
+    expect(o.offered[2]!.hint).toBe('New accounts');
   });
-  it('counts a selected card that a chip hides', () => { expect(flowBlocker({ ...base, selected: ['O', 'S'] })).toBeNull(); });
+  it('puts a metric on a field the Data Mart no longer has among the dimmed ones, never recommended or the default', () => {
+    const dead = fm('users:dead:SUM', 'Dead', 'users', 'dead', 'SUM', true);
+    const goneDate = { ...fm('users:late:SUM', 'Late', 'users', 'signups', 'SUM', true), fact: { ...fm('x', 'x', 'users', 'signups', 'SUM').fact, dateField: 'old_date' } };
+    const withDead = { ...cls, metrics: [dead, goneDate, ...cls.metrics] } as unknown as FlowClass;
+    const o = metricOptions('users', usersModel, usersDetail, withDead, title);
+    expect(o.offered.map((x) => x.label)).toEqual(['Count', 'Revenue', 'Signups']);
+    expect(o.others).toContainEqual({ id: 'users:dead:SUM', label: 'Dead', hint: "dead isn't in users any more" });
+    expect(o.others).toContainEqual({ id: 'users:late:SUM', label: 'Late', hint: "old_date isn't in users any more" });
+    expect(defaultMetric('users', usersModel, usersDetail, withDead)).toEqual({ kind: 'metric', metricId: signupsId });
+    const onlyDead = { ...cls, metrics: [dead] } as unknown as FlowClass;
+    expect(defaultMetric('users', usersModel, usersDetail, onlyDead)).toEqual({ kind: 'uniqueCount' });
+    expect(resolveStep('users', { metric: { kind: 'metric', metricId: 'users:dead:SUM' } }, usersModel, usersDetail, withDead)!.metric).toEqual({ kind: 'metric', metricId: signupsId });
+  });
+  it('keeps offering every metric while the Data Mart is not loaded', () => {
+    const dead = fm('users:dead:SUM', 'Dead', 'users', 'dead', 'SUM', true);
+    const o = metricOptions('users', usersModel, undefined, { ...cls, metrics: [dead] } as unknown as FlowClass, title);
+    expect(o.offered.map((x) => x.label)).toEqual(['Count', 'Dead']);
+  });
+  it('a step defaults to the first recommended metric', () => {
+    expect(defaultMetric('users', usersModel, usersDetail, cls)).toEqual({ kind: 'metric', metricId: signupsId });
+  });
+  it('resolves a step on a metric that is not on the card', () => {
+    expect(resolveStep('users', { metric: { kind: 'metric', metricId: signupsId } }, usersModel, usersDetail, cls)).toMatchObject({ measure: { field: 'signups', fn: 'SUM' }, dateField: 'created_at', metricLabel: 'Signups', unit: 'Signups' });
+  });
+  it('without a flow class it lists the card metrics as before', () => {
+    expect(metricOptions('users', usersModel, usersDetail).offered.map((x) => x.label)).toEqual(['Count', 'Revenue']);
+  });
+  it('recommendedStacks keeps the admin order and drops a field that is gone', () => {
+    expect(recommendedStacks(usersDetail, cls).map((x) => x.path)).toEqual(['channel']);
+    expect(recommendedStacks(usersDetail, undefined)).toEqual([]);
+  });
 });

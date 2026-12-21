@@ -1,9 +1,10 @@
 import type { CollectionsLike } from '../store/collections';
 import type { Model } from '../types';
 import type { MartDetail } from '../owox/sources';
-import { EMPTY_FLOW, type FlowMetric, type FlowPrefs, type FlowRule, type FlowStepPrefs, type RuleOperator } from './types';
+import { EMPTY_FLOW, FLOW_MAX, type FlowMetric, type FlowPrefs, type FlowRule, type FlowStepPrefs, type RuleOperator } from './types';
 import { metricOptions, stackOptions } from './steps';
 import { sameRule } from './rules';
+import type { FlowSettings } from '../value-flow/types';
 
 export const FLOW_DOC = 'flow';
 const SELECTED_MAX = 20;
@@ -35,13 +36,14 @@ function ruleOf(v: unknown): FlowRule | null {
 export function readFlowPrefs(raw: unknown): FlowPrefs {
   if (!isRecord(raw) || raw.v !== 1) return EMPTY_FLOW;
   const selected = [...new Set((Array.isArray(raw.selected) ? raw.selected : []).filter((x): x is string => typeof x === 'string'))].slice(0, SELECTED_MAX);
+  const shown = Array.isArray(raw.shown) ? [...new Set(raw.shown.filter((x): x is string => typeof x === 'string'))].slice(0, FLOW_MAX) : null;
   const steps: Record<string, FlowStepPrefs> = {};
   if (isRecord(raw.steps)) for (const [id, s] of Object.entries(raw.steps)) { const step = stepOf(s); if (step) steps[id] = step; }
   const collapsed = (Array.isArray(raw.collapsed) ? raw.collapsed : [])
     .filter((c): c is { classId: string; key: string } => isRecord(c) && typeof c.classId === 'string' && typeof c.key === 'string')
     .map((c) => ({ classId: c.classId, key: c.key }));
   const rules = (Array.isArray(raw.rules) ? raw.rules : []).flatMap((r) => { const rule = ruleOf(r); return rule ? [rule] : []; });
-  return { on: raw.on === true, selected, steps, collapsed, rules };
+  return { on: raw.on === true, selected, shown, steps, collapsed, rules };
 }
 
 export async function loadFlowPrefs(store: CollectionsLike): Promise<FlowPrefs> {
@@ -57,7 +59,7 @@ export async function saveFlowPrefs(store: CollectionsLike, p: FlowPrefs): Promi
 }
 
 /** Drops what the model or the live schema no longer has. Classes without a detail are kept. Returns `p` itself when nothing changed. */
-export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<string, MartDetail>): FlowPrefs {
+export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<string, MartDetail>, flow?: FlowSettings | null): FlowPrefs {
   const known = new Set(model.classes.map((c) => c.id));
   const stackPaths = (id: string) => (details.has(id) ? new Set(stackOptions(details.get(id)).map((f) => f.path)) : null);
   let changed = false;
@@ -70,7 +72,7 @@ export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<
     if (!known.has(id)) { changed = true; continue; }
     const detail = details.get(id);
     if (detail) {
-      const offered = metricOptions(id, model, detail).offered;
+      const offered = metricOptions(id, model, detail, flow?.classes.find((c) => c.entityMartId === id)).offered;
       const ok = offered.some((o) => o.metric.kind === s.metric.kind && (s.metric.kind !== 'metric' || (o.metric as { metricId: string }).metricId === s.metric.metricId));
       if (!ok) { changed = true; continue; }
       if (s.stack !== undefined && !stackPaths(id)!.has(s.stack)) { changed = true; steps[id] = { metric: s.metric }; continue; }
@@ -86,7 +88,6 @@ export function cleanFlowPrefs(p: FlowPrefs, model: Model, details: ReadonlyMap<
   return changed ? { ...p, selected, steps, collapsed, rules } : p;
 }
 
-export const toggleSelected = (p: FlowPrefs, id: string): FlowPrefs => ({ ...p, selected: p.selected.includes(id) ? p.selected.filter((x) => x !== id) : [...p.selected, id] });
 export const setOn = (p: FlowPrefs, on: boolean): FlowPrefs => ({ ...p, on });
 
 /** A new Stack by makes other nodes, so the step's collapsed nodes go. */

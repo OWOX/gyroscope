@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { pickPrimaryKey, repick } from './fixes';
 import type { MartNode } from '../../model/graph';
 
-const node = (id: string, names: [string, string, string?][]): MartNode => ({ id, title: id, contexts: [], blendable: { availableSources: [], mainUniqueCountKeyFields: [] },
+const node = (id: string, names: [string, string, string?][]): MartNode => ({ id, title: id, contexts: [], blendable: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] },
   detail: { id, title: id, fields: names.map(([name, type, mode]) => ({ name, type, isPrimaryKey: false, ...(mode ? { mode } : {}) })) as never } });
 
 describe('fix recommenders', () => {

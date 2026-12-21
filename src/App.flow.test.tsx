@@ -5,6 +5,7 @@ import { loadFlowPrefs, saveFlowPrefs } from './flow/prefs';
 import { EMPTY_FLOW, type FlowPrefs } from './flow/types';
 import { memoryCollections, saveViewSettings } from './store/collections';
 import { EMPTY_SETUP, saveSetup } from './store/settings';
+import type { FlowSettings } from './value-flow/types';
 
 const OID = '11111111-1111-1111-1111-111111111111';
 const SID = 's';
@@ -13,12 +14,25 @@ const NOW = new Date('2026-10-24T10:00:00Z');
 const mart = (id: string, title: string) => ({ id, title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: 't' });
 const SESSIONS_STEP = { metric: { kind: 'uniqueCount' as const }, stack: 'source' };
 const ORDERS_STEP = { metric: { kind: 'metric' as const, metricId: `${OID}:revenue:SUM` }, stack: 'status' };
-/** Orders and Sessions selected, both stacked, Flow on. */
-const FLOW_ON: FlowPrefs = { ...EMPTY_FLOW, on: true, selected: [OID, SID], steps: { [SID]: SESSIONS_STEP, [OID]: ORDERS_STEP } };
+/** The saved value flow: Sessions leads to Orders, the critical class. */
+const VALUE_FLOW: FlowSettings = {
+  classes: [
+    { id: 'fc-s', name: 'Sessions', entityMartId: SID, order: 0, metrics: [], dimensions: [] },
+    { id: 'fc-o', name: 'Orders', entityMartId: OID, order: 0, dimensions: [], metrics: [{ id: `${OID}:revenue:SUM`, name: 'Revenue', fact: { martId: OID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue' }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }] },
+  ],
+  links: [{ id: 'fl-1', from: { classId: 'fc-s', metricId: null }, to: { classId: 'fc-o', metricId: null }, name: '' }],
+};
+/** Customers also lead to Orders: a second branch the member can add. */
+const TREE_FLOW: FlowSettings = {
+  classes: [...VALUE_FLOW.classes, { id: 'fc-c', name: 'Customers', entityMartId: CID, order: 1, metrics: [], dimensions: [] }],
+  links: [...VALUE_FLOW.links, { id: 'fl-2', from: { classId: 'fc-c', metricId: null }, to: { classId: 'fc-o', metricId: null }, name: '' }],
+};
+/** Both steps stacked, Flow on. */
+const FLOW_ON: FlowPrefs = { ...EMPTY_FLOW, on: true, steps: { [SID]: SESSIONS_STEP, [OID]: ORDERS_STEP } };
 
 type Read = { id: string; options: Record<string, unknown> };
 
-async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on: boolean } } = {}) {
+async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on: boolean }; flow?: FlowSettings | null } = {}) {
   const reads: Read[] = [];
   const d: FakeOwoxData = {
     projectDescription: null,
@@ -38,17 +52,18 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
       [OID]: { availableSources: [
         { aliasPath: 'sessions', dataMartId: SID, title: 'Sessions', isAccessibleForReporting: true },
         { aliasPath: 'customers', dataMartId: CID, title: 'Customers', isAccessibleForReporting: true },
-      ], mainUniqueCountKeyFields: ['id'] },
-      [SID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] },
-      [CID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] },
+      ], mainUniqueCountKeyFields: ['id'], blendedFields: [{ name: 'sessions__source', aliasPath: 'sessions', originalFieldName: 'source' }, { name: 'sessions__date', aliasPath: 'sessions', originalFieldName: 'date' }, { name: 'customers__created_at', aliasPath: 'customers', originalFieldName: 'created_at' }] },
+      [SID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
+      [CID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
     },
     rows: (id, options) => {
       reads.push({ id, options });
       const column = (options.column as string[] | undefined) ?? [];
       const unique = (options.uniqueCount as string[] | undefined) ?? [];
-      if (id === OID && (column.some((c) => c.includes('.')) || unique.includes('sessions'))) {
+      if (id === OID && unique.includes('customers')) return [{ status: 'paid', customers__unique_count: 20, 'revenue | SUM': 70 }];
+      if (id === OID && (column.some((c) => c.includes('__')) || unique.includes('sessions'))) {
         if (opts.failLink?.on) throw new Error('boom');
-        return [{ 'sessions.source': 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }];
+        return [{ 'sessions__source': 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }];
       }
       if (id === SID && column.includes('source')) return [{ source: 'google', 'Unique Count': 60 }, { source: 'bing', 'Unique Count': 40 }];
       if (id === OID && column.includes('status')) return [{ status: 'paid', 'revenue | SUM': 90 }];
@@ -57,7 +72,7 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
   };
   const owox = fakeOwox(d);
   const store = memoryCollections();
-  await saveSetup(store, EMPTY_SETUP, { ...EMPTY_SETUP, coreClasses: [SID], goal: { martId: OID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue', plan: null } }, 'Ann', NOW);
+  await saveSetup(store, EMPTY_SETUP, { ...EMPTY_SETUP, coreClasses: [SID], goal: { martId: OID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue', plan: null }, flow: opts.flow === undefined ? VALUE_FLOW : opts.flow }, 'Ann', NOW);
   if (opts.range !== false) await saveViewSettings(store, { defaultPreset: 'qtd', comparisonDefault: false, weekStart: 'monday' });
   if (opts.prefs) await saveFlowPrefs(store, opts.prefs);
   const deps: AppDeps = { owox, store, userId: 'u1', now: () => NOW };
@@ -73,15 +88,13 @@ const filterOf = (r: Read) => (r.options.filter as Record<string, unknown>[] | n
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('Flow on the canvas', () => {
-  it('selects two cards, turns Flow on, puts the top card last and hides the rest', async () => {
+  it('turns Flow on with the value flow\'s classes as steps, in flow order, and hides the rest', async () => {
     const { deps } = await setup();
     render(<App ctx={ctx()} deps={deps} />);
     await screen.findByRole('button', { name: 'Date range' });
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    fireEvent.click(card(OID));
-    fireEvent.click(card(SID));
     const flow = screen.getByRole('button', { name: 'Flow' });
-    expect(flow).toBeEnabled();
+    await waitFor(() => expect(flow).toBeEnabled());
     fireEvent.click(flow);
     await flowSvg();
     expect([...document.querySelectorAll('.gy-flow-step')].map((el) => el.getAttribute('aria-label'))).toEqual(['Sessions', 'Orders']);
@@ -91,27 +104,13 @@ describe('Flow on the canvas', () => {
     expect(screen.getByRole('button', { name: 'Flow' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('disables Flow with the first blocker as its tooltip', async () => {
-    const { deps } = await setup();
+  it('disables Flow and names the admin when no value flow is saved', async () => {
+    const { deps } = await setup({ flow: null });
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    fireEvent.click(card(OID));
     const flow = screen.getByRole('button', { name: 'Flow' });
+    await waitFor(() => expect(flow).toHaveAccessibleDescription("An admin hasn't set up the value flow yet"));
     expect(flow).toBeDisabled();
-    expect(flow).toHaveAccessibleDescription('Select 2 or more cards to see a flow');
-  });
-
-  it('turns Flow off when a card is unselected below 2, and keeps the selection', async () => {
-    const { deps } = await setup({ prefs: FLOW_ON });
-    render(<App ctx={ctx()} deps={deps} />);
-    await flowSvg();
-    // a card shown from an icon is not selectable: with Flow off, a click on a card unselects it
-    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
-    await waitFor(() => expect(document.querySelector('.gy-bands')).toBeTruthy());
-    fireEvent.click(card(SID));
-    await waitFor(() => expect(document.querySelector('.gy-bands')).toBeTruthy());
-    expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Flow' })).toBeDisabled();
   });
 
   it('turns Flow off when the range is cleared', async () => {
@@ -138,8 +137,8 @@ describe('Flow on the canvas', () => {
     expect(await screen.findByText('Sessions · Source is google')).toBeInTheDocument();
     const rule = { column: 'source', operator: 'eq', value: 'google' };
     await waitFor(() => expect(reads.some((r) => r.id === SID && filterOf(r).some((f) => f.column === rule.column && f.operator === rule.operator && f.value === rule.value))).toBe(true));
-    const link = reads.find((r) => r.id === OID && filterOf(r).some((f) => f.column === 'sessions.source'));
-    expect(filterOf(link!)).toContainEqual({ column: 'sessions.source', operator: 'eq', value: 'google' });
+    const link = reads.find((r) => r.id === OID && filterOf(r).some((f) => f.column === 'sessions__source'));
+    expect(filterOf(link!)).toContainEqual({ column: 'sessions__source', operator: 'eq', value: 'google' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove Sessions · Source is google' }));
     expect(screen.queryByText('Sessions · Source is google')).toBeNull();
   });
@@ -153,52 +152,43 @@ describe('Flow on the canvas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'This month' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     await flowSvg();
-    expect(await loadFlowPrefs(store)).toMatchObject({ on: true, selected: [OID, SID] });
+    expect(await loadFlowPrefs(store)).toMatchObject({ on: true });
   });
 
-  it('picking an ontology card with no range sets the last 28 days, opens metrics and selects the card', async () => {
-    const { deps } = await setup({ range: false });
+  it('picking an ontology card opens the last 28 days with no selection', async () => {
+    const { deps, store } = await setup({ range: false });
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
     fireEvent.click(card(SID));
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
     expect(screen.getByRole('button', { name: 'Date range' })).toHaveTextContent(/28/);
-    await waitFor(() => expect(card(SID)).toHaveAttribute('aria-pressed', 'true'));
-    expect(card(SID)).toHaveAttribute('data-selected', 'true');
+    await waitFor(() => expect(card(SID)).toBeTruthy());
+    expect(card(SID)).not.toHaveAttribute('aria-pressed');
+    expect(card(SID)).not.toHaveAttribute('role', 'button');
+    expect(await loadFlowPrefs(store)).toMatchObject({ selected: [] });
   });
 
-  it('keeps the focus on the card after an Enter pick opens the metrics view', async () => {
+  it('keeps the focus on the class after an Enter pick opens the metrics view', async () => {
     const { deps } = await setup({ range: false });
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
     card(SID).focus();
     fireEvent.keyDown(card(SID), { key: 'Enter' });
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
-    await waitFor(() => expect(document.activeElement).toBe(card(SID)));
-    expect(card(SID)).toHaveAttribute('role', 'button');
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(card(SID));
   });
 
-  it('picking an already selected ontology card keeps it selected', async () => {
-    const { deps } = await setup({ range: false, prefs: { ...EMPTY_FLOW, selected: [SID] } });
-    render(<App ctx={ctx()} deps={deps} />);
-    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
-    expect(card(SID)).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(card(SID));
-    await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeNull());
-    await waitFor(() => expect(card(SID)).toHaveAttribute('aria-pressed', 'true'));
-  });
-
-  it('saves the flow for the member and restores it on the next open', async () => {
+  it('saves the flow switch for the member and restores it on the next open', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { deps, store } = await setup();
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    fireEvent.click(card(OID));
-    fireEvent.click(card(SID));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Flow' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
     await flowSvg();
     await act(async () => { vi.advanceTimersByTime(400); });
-    await waitFor(async () => expect(await loadFlowPrefs(store)).toMatchObject({ on: true, selected: [OID, SID] }));
+    await waitFor(async () => expect(await loadFlowPrefs(store)).toMatchObject({ on: true }));
     cleanup();
     render(<App ctx={ctx()} deps={deps} />);
     await flowSvg();
@@ -240,5 +230,58 @@ describe('Flow on the canvas', () => {
     await flowSvg();
     expect(traversals() - before).toBe(1);
     expect(screen.queryByText(/Couldn't load the flow/)).toBeNull();
+  });
+
+  describe('choosing the shown classes', () => {
+    const titles = () => [...document.querySelectorAll('.gy-flow-step')].map((el) => el.getAttribute('aria-label'));
+
+    it('+ Add class adds a class from the tree and saves the member choice', async () => {
+      const { deps, store } = await setup({ prefs: FLOW_ON, flow: TREE_FLOW });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      await settled();
+      expect(titles()).toEqual(['Sessions', 'Orders']);
+      fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+      expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Customers']);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Customers' }));
+      await waitFor(() => expect(titles()).toEqual(['Sessions', 'Customers', 'Orders']));
+      await flowSvg();
+      await waitFor(async () => expect((await loadFlowPrefs(store)).shown).toEqual([OID, SID, CID]), { timeout: 2000 });
+      expect(screen.getByRole('button', { name: '+ Add class' })).toBeDisabled();
+    });
+
+    it('Remove from flow removes the step', async () => {
+      const { deps, store } = await setup({ prefs: { ...FLOW_ON, shown: [OID, SID, CID] }, flow: TREE_FLOW });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      await waitFor(() => expect(titles()).toEqual(['Sessions', 'Customers', 'Orders']));
+      fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from flow' }));
+      await waitFor(() => expect(titles()).toEqual(['Customers', 'Orders']));
+      await waitFor(async () => expect((await loadFlowPrefs(store)).shown).toEqual([OID, CID]), { timeout: 2000 });
+    });
+
+    it('a saved choice that no longer joins drops with a note', async () => {
+      const gone: FlowSettings = {
+        classes: [...VALUE_FLOW.classes, { id: 'fc-a', name: 'Ad campaigns', entityMartId: 'ads', order: 1, metrics: [], dimensions: [] }],
+        links: [...VALUE_FLOW.links, { id: 'fl-3', from: { classId: 'fc-a', metricId: null }, to: { classId: 'fc-s', metricId: null }, name: '' }],
+      };
+      const { deps } = await setup({ prefs: { ...FLOW_ON, shown: [OID, SID, 'ads'] }, flow: gone });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      expect(await screen.findByText('Not shown any more: Ad campaigns')).toBeInTheDocument();
+      expect(titles()).toEqual(['Sessions', 'Orders']);
+    });
+
+    it('the Flow button is off until a class leads to the critical class', async () => {
+      const alone: FlowSettings = { classes: VALUE_FLOW.classes, links: [] };
+      const { deps } = await setup({ flow: alone });
+      render(<App ctx={ctx()} deps={deps} />);
+      await waitFor(() => expect(card(OID)).toBeTruthy());
+      const flow = screen.getByRole('button', { name: 'Flow' });
+      await waitFor(() => expect(flow).toHaveAccessibleDescription('Nothing leads to Orders yet'));
+      expect(flow).toBeDisabled();
+    });
   });
 });

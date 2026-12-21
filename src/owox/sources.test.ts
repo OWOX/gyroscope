@@ -10,7 +10,7 @@ const owox = fakeOwox({
     { id: 'm3', title: 'Not for reporting', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: 't3', availableForReporting: false },
   ],
   details: { m1: { id: 'm1', title: 'Customers', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }] } },
-  blendables: { m1: { availableSources: [], mainUniqueCountKeyFields: ['id'] } },
+  blendables: { m1: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] } },
 });
 
 test('fetchInputs keeps published, reportable marts and normalises context descriptions', async () => {
@@ -69,4 +69,14 @@ test('martPath and contextPath build the usual path for a plain id and reject an
   await expect(fetchMartDetail(o, '../../plugins/x')).rejects.toThrow('Invalid Data Mart id');
   await expect(fetchBlendable(o, 'a/b')).rejects.toThrow('Invalid Data Mart id');
   expect(o.calls).toEqual([]);
+});
+
+test('fetchBlendable keeps visible blended fields and drops hidden ones', async () => {
+  const o = fakeOwox({ projectDescription: null, contexts: [], marts: [], details: {}, blendables: {
+    m1: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [
+      { name: 'c__a', aliasPath: 'c', originalFieldName: 'a', isHidden: false, type: 'STRING' },
+      { name: 'c__b', aliasPath: 'c', originalFieldName: 'b', isHidden: true },
+    ] as never },
+  } });
+  expect((await fetchBlendable(o, 'm1')).blendedFields).toEqual([{ name: 'c__a', aliasPath: 'c', originalFieldName: 'a' }]);
 });

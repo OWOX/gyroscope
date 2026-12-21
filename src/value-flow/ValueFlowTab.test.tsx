@@ -1,0 +1,160 @@
+import { cleanup, fireEvent, render, screen, within } from '../test-host';
+import { vi } from 'vitest';
+import { fxField, fxGraph, fxMart } from '../test/fixtures';
+import type { ValueFlowState } from '../setup/useSetup';
+import { ValueFlowTab } from './ValueFlowTab';
+import type { FlowClass, FlowMetric, FlowSettings } from './types';
+
+const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
+const users = fxMart('users', [pk('user_id'), fxField('created_at', 'DATE')], [], 'user_id');
+const orders = fxMart('orders', [pk('order_id'), fxField('date', 'DATE')], [], 'order_id');
+const deals = fxMart('deals', [pk('deal_id'), fxField('date', 'DATE')], [], 'deal_id');
+const noKey = fxMart('nokey', [fxField('x', 'STRING')]);
+const graph = fxGraph([users, orders, deals, noKey]);
+
+const fact = (martId: string, field: string) => ({ martId, measure: { field, fn: 'COUNT_DISTINCT' as const }, dateField: 'date', kind: 'flow' as const, alias: field });
+const metric = (martId: string, field: string, name: string, over: Partial<FlowMetric> = {}): FlowMetric => ({ id: `${martId}:${field}:COUNT_DISTINCT`, name, fact: fact(martId, field), plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false, ...over });
+const cls = (id: string, name: string, mart: string, order: number, metrics: FlowMetric[]): FlowClass => ({ id, name, entityMartId: mart, order, metrics, dimensions: [] });
+
+const DID = 'deals:deal_id:COUNT_DISTINCT';
+const dealsGoal = { ...fact('deals', 'deal_id'), plan: null };
+/** Visitors leads to Buyers, which leads to Deals; with `dealsGoal` Deals is the critical class. */
+const flow: FlowSettings = {
+  classes: [
+    cls('a', 'Visitors', 'users', 0, [metric('users', 'user_id', 'Visits')]),
+    cls('b', 'Buyers', 'orders', 0, [metric('orders', 'order_id', 'Orders', { plan: {} as never })]),
+    cls('c', 'Deals', 'deals', 0, [metric('deals', 'deal_id', 'Deals created')]),
+  ],
+  links: [
+    { id: 'l1', from: { classId: 'a', metricId: 'users:user_id:COUNT_DISTINCT' }, to: { classId: 'b', metricId: 'orders:order_id:COUNT_DISTINCT' }, name: 'Visit → buyer' },
+    { id: 'l2', from: { classId: 'b', metricId: null }, to: { classId: 'c', metricId: null }, name: '' },
+  ],
+};
+
+const setup = (over: Partial<ValueFlowState> = {}, f: FlowSettings = flow) => {
+  const edit = vi.fn();
+  const open = vi.fn();
+  const state: ValueFlowState = { draft: { flow: f }, target: DID, goal: dealsGoal, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit, open, notice: null, ...over };
+  render(<ValueFlowTab state={state} martIcons={{}} panel={(id, close) => <div><span>panel {id}</span><button onClick={close}>close panel</button></div>} />);
+  return { edit, open };
+};
+
+test('draws a card per class in the tree, with the target starred', () => {
+  const { open } = setup();
+  expect(open).toHaveBeenCalledTimes(1);
+  const cards = screen.getAllByRole('treeitem', { name: /^(Visitors|Buyers|Deals)$/ });
+  expect(cards.map((c) => c.getAttribute('aria-label')).sort()).toEqual(['Buyers', 'Deals', 'Visitors']);
+  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).getByText('★')).toBeInTheDocument();
+  expect(screen.queryByText(/Not in the tree yet/)).toBeNull();
+});
+
+test('places each card in the grid column of its distance from the critical class', () => {
+  setup();
+  const col = (id: string) => (document.querySelector(`[data-class-id="${id}"]`)!.parentElement as HTMLElement).style.gridColumnStart;
+  expect([col('a'), col('b'), col('c')]).toEqual(['1', '2', '3']);
+});
+
+test('draws one arrow per link between placed classes, with its name when set', () => {
+  setup();
+  expect(screen.getByText('Visit → buyer')).toBeInTheDocument();
+  expect(document.querySelector('[data-from="a"][data-to="b"]')).not.toBeNull();
+  expect(document.querySelector('[data-from="b"][data-to="c"]')).not.toBeNull();
+  expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
+  expect(document.querySelectorAll('.gy-vf-pill')).toHaveLength(1);
+});
+
+test('classes with no path to the critical class sit in the tray, and the ones that lead to a tray class ride in its count', () => {
+  const loose: FlowSettings = {
+    ...flow,
+    classes: [...flow.classes, cls('d', 'Leads', 'orders2', 0, []), cls('e', 'Tickets', 'tickets', 1, [])],
+    links: [...flow.links, { id: 'l3', from: { classId: 'd', metricId: null }, to: { classId: 'e', metricId: null }, name: '' }],
+  };
+  setup({}, loose);
+  expect(screen.getByRole('heading', { name: 'Not in the tree yet (2)' })).toBeInTheDocument();
+  const section = screen.getByRole('region', { name: 'Not in the tree yet' });
+  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Tickets']);
+  expect(within(section).getByText('+1 cause')).toBeInTheDocument();
+  expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
+});
+
+test('with no critical class every class is not in the tree yet', () => {
+  setup({ goal: null, target: null });
+  expect(screen.getByRole('heading', { name: 'Not in the tree yet (3)' })).toBeInTheDocument();
+  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
+  expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
+});
+
+test('a card with a missing fact field shows its warning', () => {
+  setup({ warnings: [{ classId: 'a', metricId: 'm', text: "gone isn't in Users any more" }, { classId: null, text: 'The main canvas shows 7 classes; not shown: K7' }] });
+  const card = screen.getByRole('treeitem', { name: 'Visitors' });
+  expect(within(card).getByText("gone isn't in Users any more")).toBeInTheDocument();
+  expect(card).toHaveAttribute('data-warn', 'true');
+  expect(screen.getByText('The main canvas shows 7 classes; not shown: K7')).toBeInTheDocument();
+});
+
+test('shows the skipped notice and the state notice', () => {
+  setup({ skipped: ['Ad Costs'], notice: 'Hello notice' });
+  expect(screen.getByText('Not added: Ad Costs has no single primary key')).toBeInTheDocument();
+  expect(screen.getByText('Hello notice')).toBeInTheDocument();
+});
+
+test('adding a class lists only entity candidates', () => {
+  setup();
+  fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+  const list = screen.getByRole('menu', { name: 'Pick a Data Mart' });
+  expect(within(list).queryAllByRole('menuitem')).toHaveLength(0);
+  expect(within(list).getByText('No Data Marts left with exactly one primary key')).toBeInTheDocument();
+});
+
+test('adding a class from a candidate adds it unplaced, with its unique count', () => {
+  const small: FlowSettings = { ...flow, classes: [flow.classes[0]!], links: [] };
+  const { edit } = setup({}, small);
+  fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+  const list = screen.getByRole('menu', { name: 'Pick a Data Mart' });
+  expect(within(list).queryByText('Nokey')).toBeNull();
+  fireEvent.click(within(list).getByRole('menuitem', { name: /Orders/ }));
+  const next = edit.mock.calls[0]![0].flow as FlowSettings;
+  const added = next.classes.find((c) => c.entityMartId === 'orders')!;
+  expect(added.name).toBe('Orders');
+  expect(Object.keys(added).sort()).toEqual(['dimensions', 'entityMartId', 'id', 'metrics', 'name', 'order']);
+  expect(added.order).toBe(1);
+  expect(added.dimensions).toEqual([]);
+  expect(added.metrics[0]!.recommended).toBe(false);
+  expect(added.metrics[0]!.fact.measure).toEqual({ field: 'order_id', fn: 'COUNT_DISTINCT' });
+  expect(next.links).toEqual([]);
+});
+
+test('clicking a card opens the panel and Escape closes it', () => {
+  setup();
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
+  expect(screen.getByText('panel b')).toBeInTheDocument();
+  fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Buyers' }), { key: 'Escape' });
+  expect(screen.queryByText('panel b')).toBeNull();
+  fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Deals' }), { key: 'Enter' });
+  expect(screen.getByText('panel c')).toBeInTheDocument();
+});
+
+test('admins read the tree hint; members read the short one', () => {
+  setup();
+  expect(screen.getByText('Drag a class onto the class it leads to. Click a card to edit its metrics.')).toBeInTheDocument();
+  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
+  cleanup();
+  setup({ readOnly: true });
+  expect(screen.getByText('Click a card to see its metrics.')).toBeInTheDocument();
+});
+
+test('members see no add buttons', () => {
+  setup({ readOnly: true });
+  expect(screen.queryByRole('button', { name: '+ Add class' })).toBeNull();
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
+  expect(screen.getByText('panel b')).toBeInTheDocument();
+});
+
+test('with every class but the critical one in the tray, admins read the one-line hint', () => {
+  setup({}, { ...flow, links: [] });
+  expect(screen.getByText('Drag each class onto the class it leads to')).toBeInTheDocument();
+  cleanup();
+  setup({ readOnly: true }, { ...flow, links: [] });
+  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
+});

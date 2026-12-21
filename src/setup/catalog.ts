@@ -2,9 +2,9 @@ import { Divide, Gauge, Settings2, ShieldCheck, Target, Users } from 'lucide-rea
 import type { BlockInfo, Severity } from './types';
 
 export const BLOCKS: BlockInfo[] = [
-  { id: 'goal', title: 'Goal & Core Classes', question: 'What number does the business live by, and what is it made of?', why: 'Every other setting is judged against it, and the core classes are drawn around it.', icon: Target },
+  { id: 'goal', title: 'Goal', question: 'What number does the business live by?', why: 'Every other setting is judged against it.', icon: Target },
   { id: 'teams', title: 'Contexts', question: 'Which contexts own a part of the goal?', why: 'To group the canvas by context and judge each on its own number.', icon: Users },
-  { id: 'metrics', title: 'Metrics', question: 'Which numbers should each card show?', why: 'So every card reads at a glance.', icon: Gauge },
+  { id: 'metrics', title: 'Metrics', question: 'Which classes and numbers make up the flow from cost to profit?', why: 'So every card reads at a glance, and the flow shows how value is made.', icon: Gauge },
   { id: 'ratios', title: 'Ratio Metrics', question: 'How well does one step turn into the next?', why: 'It shows how well one step turns into the next.', icon: Divide },
   { id: 'checks', title: 'Data Checks', question: 'Can Gyroscope read what the settings point at?', why: 'A setting that points at missing data shows nothing.', icon: ShieldCheck },
   { id: 'housekeeping', title: 'Housekeeping', question: 'Is Gyroscope itself set up?', why: 'So recommendations and card colors work as you expect.', icon: Settings2 },
@@ -20,15 +20,11 @@ export const COPY: Record<string, Copy> = {
   'goal.plan': c('Critical Number Plan', 'What should the number be?', 'To show whether the business is on track.', 'warning'),
   'goal.shape': c('How the Plan Is Written', 'Is the plan a daily amount, a running total, or a level?', 'So the fact and the plan are compared for the same day.', 'warning'),
   'goal.description': c('Goal in Project Description', 'Does the OWOX project description name the critical number?', 'So people and OWOX AI read the same goal.', 'notice'),
-  'core.classes': c('Core Classes', 'Who buys, what is bought, and where do they come from?', 'These are drawn around the goal and show how the business fits together.', 'warning'),
   'teams.exist': c('Contexts That Move the Needle', 'Which contexts move the needle?', 'Only the checked contexts get rows here and group the canvas.', 'notice'),
   'team.metric': c('{Team} Critical Number', 'Which number shows whether {Team} moves the needle?', 'To judge each context on its own number.', 'warning'),
   'team.plan': c('{Team} Plan', "What should {Team}'s number be?", 'To show whether the context is on track.', 'notice'),
   'team.description': c('{Team} Number in Context Description', 'Does the context description name its number?', 'So the context and OWOX AI read the same number.', 'notice'),
-  'class.key': c('{Class} Headline Number', 'Which number should this class show first?', 'The card shows it large, with its trend.', 'warning'),
-  'class.shown': c('{Class} Numbers on the Card', 'Which other numbers should the card show?', 'The card shows up to 3 small numbers under the headline.', 'notice'),
-  'metric.plan': c('{Metric} Plan', 'What should {Metric} be?', 'To show whether it is on track.', 'notice'),
-  'metric.format': c('{Metric} Format', 'Is it a count, a share or money?', 'So it reads as 1,200, 4% or $1,200.', 'notice'),
+  'valueflow.summary': c('Classes and metrics', 'Are the classes, links and plans in place?', 'They are set on the Value flow tab, where the flow from cost to profit is drawn.', 'notice'),
   ratio: c('{A} per {B}', 'Should the canvas show {A} per {B}, for example Orders per Session?', 'It shows how well one step turns into the next.', 'notice'),
   'check.goal.access': c('Goal Data Mart Access', 'Is the goal Data Mart published and can you access it?', 'Without it the canvas has no number to show.', 'error'),
   'check.goal.pk': c('Goal Data Mart Primary Key', 'Does the goal Data Mart have a primary key?', 'Without a key its rows cannot be counted or joined.', 'error'),

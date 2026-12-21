@@ -11,7 +11,7 @@ const data = (roles?: string[]): FakeOwoxData => ({
   projectDescription: 'We sell shoes', contexts: [],
   marts: [{ id: GID, title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: 't' }],
   details: { [GID]: { id: GID, title: 'Orders', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'FLOAT', isPrimaryKey: false }] } },
-  blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] } },
+  blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] } },
   ...(roles ? { roles } : {}),
 });
 const filled: ProjectSettingsV5 = { ...EMPTY_SETUP, goal: { martId: GID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue', plan: null } };

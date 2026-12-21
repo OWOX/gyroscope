@@ -1,19 +1,23 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwoxLike } from '../owox/sources';
-import { blendables, details, model } from './fixtures.test-util';
+import { blendables, details, flowOf, goalFor, model } from './fixtures.test-util';
 import { Card } from '../ui/Card';
+import { HEAD_H } from './layout';
 import type { CardCache, MetricResult } from '../types';
-import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
-import { stepOrder, resolveStep } from './steps';
+import { AddClassButton, FlowCanvas, RuleChips, type FlowCanvasProps, type FlowTreeControls } from './FlowCanvas';
+import { resolveStep } from './steps';
 import { EMPTY_FLOW, type FlowPrefs, type FlowRule, type FlowStep, type Row } from './types';
 
 const WINDOW = { from: '2026-10-01', to: '2026-10-24' } as const;
 const sessionsStack = { metric: { kind: 'uniqueCount' as const }, stack: 'source' };
 const ordersMetric = { kind: 'metric' as const, metricId: 'O:revenue:SUM' };
 
+/** The steps one after the other, each leading to the next, one column each; the last is the critical class. */
+const asChain = (steps: FlowStep[]): FlowStep[] => steps.map((s, i) => ({ ...s, parent: i + 1 < steps.length ? i + 1 : null, col: i }));
 const stepsFor = (prefs: FlowPrefs): FlowStep[] =>
-  stepOrder(model, prefs.selected).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
+  asChain(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!));
+const tree = (over: Partial<FlowTreeControls> = {}): FlowTreeControls => ({ options: [], onAdd: () => {}, removeProblem: () => null, onRemove: () => {}, dropped: [], ...over });
 const base: FlowPrefs = { ...EMPTY_FLOW, on: true, selected: ['O', 'S'], steps: { S: sessionsStack, O: { metric: ordersMetric } } };
 
 type Reads = { id: string; options: Record<string, unknown> }[];
@@ -29,7 +33,7 @@ const stub = (rows: (id: string, options: Record<string, unknown>) => Row[], rea
 
 const answers = (id: string, options: Record<string, unknown>): Row[] => {
   const unique = (options.uniqueCount as string[] | undefined) ?? [];
-  if (id === 'O' && unique.includes('sessions')) return [{ 'sessions.source': 'google', sessions__unique_count: 50, 'revenue | SUM': 70 }];
+  if (id === 'O' && unique.includes('sessions')) return [{ 'sessions__source': 'google', sessions__unique_count: 50, 'revenue | SUM': 70 }];
   if (id === 'S') return (options.column ? [{ source: 'google', 'Unique Count': 60 }, { source: 'bing', 'Unique Count': 40 }] : [{ 'Unique Count': 100 }]);
   return [{ 'revenue | SUM': 90 }];
 };
@@ -37,7 +41,7 @@ const answers = (id: string, options: Record<string, unknown>): Row[] => {
 const props = (over: Partial<FlowCanvasProps> = {}): FlowCanvasProps => {
   const prefs = over.prefs ?? base;
   return {
-    owox: stub(answers), model, steps: stepsFor(prefs), window: WINDOW, prefs, onPrefs: () => {}, details, blendables, version: 0,
+    owox: stub(answers), model, steps: stepsFor(prefs), tree: tree(), window: WINDOW, prefs, onPrefs: () => {}, details, blendables, version: 0,
     card: (cls, menu) => <div data-class-id={cls.id}>{cls.title}{menu}</div>,
     ...over,
   };
@@ -48,12 +52,58 @@ const view = (over: Partial<FlowCanvasProps> = {}) => <FlowCanvas {...props(over
 
 const mres = (fact: number): MetricResult => ({ fact, compareFact: null, comparison: null, diffPct: null, plan: null, forecast: null, forecastApprox: false, status: 'near', trend: 'up', note: null, error: null });
 const ordersCache: CardCache = { metrics: { 'O:revenue:SUM': mres(90), 'O:id:COUNT_DISTINCT': mres(12) }, spark: null } as unknown as CardCache;
+const sparkPack = { start: '2026-10-01', values: [1, 3, 2, 5], forecastStart: null, forecast: [] };
+const sparkCache: CardCache = { ...ordersCache, sparks: { 'O:id:COUNT_DISTINCT': sparkPack } } as unknown as CardCache;
 const realCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
   <Card cls={cls} metrics={cls.metricIds.map((id) => model.metrics.find((m) => m.id === id)!)} cache={ordersCache} details={details} comparisonOn={false} refreshing={false} onRetry={() => {}} menu={menu} {...pick} />
 );
 
+describe('AddClassButton', () => {
+  const options = [
+    { id: 'V', name: 'Visitors', depth: 2, problem: null },
+    { id: 'A', name: 'Ad campaigns', depth: 3, problem: 'Ad campaigns and Users have no relationship. Show Visitors to connect them' },
+  ];
+  it('opens a menu of the classes, indented by depth, and adds one', () => {
+    const onAdd = vi.fn();
+    render(<AddClassButton tree={tree({ options, onAdd })} />);
+    const button = screen.getByRole('button', { name: '+ Add class' });
+    expect(button).toHaveAttribute('aria-haspopup', 'menu');
+    fireEvent.click(button);
+    expect(screen.getByRole('menu', { name: 'Add a class' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Visitors' }).style.paddingLeft).toBe('calc(0.5rem + 2 * 1rem)');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Visitors' }));
+    expect(onAdd).toHaveBeenCalledWith('V');
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+  it('dims a class that can not be added, with its hint, and keeps the menu open', () => {
+    const onAdd = vi.fn();
+    render(<AddClassButton tree={tree({ options, onAdd })} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+    const dim = screen.getByRole('menuitem', { name: /Ad campaigns/ });
+    expect(dim).toHaveAttribute('aria-disabled', 'true');
+    expect(dim).toHaveAccessibleDescription('Ad campaigns and Users have no relationship. Show Visitors to connect them');
+    fireEvent.click(dim);
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu', { name: 'Add a class' })).toBeInTheDocument();
+  });
+  it('is off when every class is shown', () => {
+    render(<AddClassButton tree={tree()} />);
+    const button = screen.getByRole('button', { name: '+ Add class' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Every class of the value flow is shown');
+  });
+});
+
 describe('FlowCanvas', () => {
   afterEach(() => { vi.useRealTimers(); });
+
+  it('shows the readable error and sends no read when a joined field has no blended name', async () => {
+    const sent = vi.fn(answers);
+    const bare = new Map(blendables).set('O', { ...blendables.get('O')!, blendedFields: [] });
+    render(view({ owox: stub((id, o) => sent(id, o)), blendables: bare }));
+    expect(await screen.findByText(/Couldn't load the flow: Sessions: source isn't available through the join from Orders\. Include it in the join settings in OWOX\./)).toBeTruthy();
+    expect(sent).not.toHaveBeenCalled();
+  });
 
   it('shows one icon per step, named by its card, in step order, and no card until one is hovered', async () => {
     render(view());
@@ -76,6 +126,52 @@ describe('FlowCanvas', () => {
     expect(shown()).toEqual(['S']);
     act(() => { vi.advanceTimersByTime(250); });
     expect(shown()).toEqual([]);
+  });
+
+  describe('the step metric', () => {
+    const countStep: FlowPrefs = { ...base, steps: { ...base.steps, O: { metric: { kind: 'uniqueCount' } } } };
+    const sparkCard: FlowCanvasProps['card'] = (cls, menu, pick) => (
+      <Card cls={cls} metrics={cls.metricIds.map((id) => model.metrics.find((m) => m.id === id)!)} cache={sparkCache} details={details} comparisonOn={false} refreshing={false} onRetry={() => {}} menu={menu} {...pick} />
+    );
+    const metricBtn = () => screen.getByRole('button', { name: `Orders: ${stepsFor(countStep)[1]!.metricLabel}, show card` });
+
+    it('pins the card with the step\'s number and sparkline on a click, and a second click, Escape or an outside click closes it', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual(['O']);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'true');
+      expect(document.querySelector('.gy-flow-pop .gy-big')).toHaveTextContent('12');
+      expect(document.querySelector('.gy-flow-pop .gy-spark')).not.toBeNull();
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      fireEvent.keyDown(document.querySelector('[data-class-id="O"]')!, { key: 'Escape' });
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      fireEvent.pointerDown(document.body);
+      expect(shown()).toEqual([]);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('does not open the card, or hide the metric button, when focus lands on the button', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      metricBtn().focus();
+      fireEvent.focus(metricBtn());
+      expect(shown()).toEqual([]);
+      fireEvent.click(metricBtn());
+      expect(shown()).toEqual(['O']);
+      expect(metricBtn().closest('[data-hidden]')).toBeNull();
+    });
+
+    it('lets a click on the metric under the shown card pin and unpin it', () => {
+      render(view({ prefs: countStep, card: sparkCard }));
+      fireEvent.pointerEnter(icon('Orders'));
+      fireEvent.click(document.querySelector('.gy-flow-pop .gy-card-metric')!);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'true');
+      fireEvent.click(document.querySelector('.gy-flow-pop .gy-card-metric')!);
+      expect(icon('Orders')).toHaveAttribute('aria-pressed', 'false');
+    });
   });
 
   describe('the card shown from a step', () => {
@@ -180,14 +276,13 @@ describe('FlowCanvas', () => {
     const wide = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       return this.classList.contains('gy-flow-plot') ? rect(0, 1000) : rect(0, 0);
     });
-    const label = (title: string) => icon(title).querySelector<HTMLElement>('.gy-flow-label')!;
+    const label = (title: string) => document.querySelector<HTMLElement>(`.gy-flow-label[data-step="${title}"]`)!;
 
     it('shows each step\'s title and metric with no hover', () => {
       render(view());
       expect(label('Sessions')).toHaveTextContent('Sessions');
       expect(label('Sessions')).toHaveTextContent(stepsFor(base)[0]!.metricLabel);
       expect(label('Orders')).toHaveTextContent(stepsFor(base)[1]!.metricLabel);
-      expect(label('Sessions')).toHaveAttribute('aria-hidden', 'true');
     });
 
     it('puts a mirrored step\'s label on the left and the others on the right', async () => {
@@ -205,21 +300,15 @@ describe('FlowCanvas', () => {
       } finally { spy.mockRestore(); }
     });
 
-    it('keeps the card when the label is clicked', () => {
-      render(view());
-      fireEvent.click(label('Sessions'));
-      expect(icon('Sessions')).toHaveAttribute('aria-pressed', 'true');
-    });
-
     it('limits a label to the room before the next icon, so labels do not overlap', async () => {
       const spy = wide();
       try {
         const [sess, ord] = stepsFor(base);
-        const steps = [sess!, ord!, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null }];
+        const steps = asChain([sess!, ord!, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null }]);
         const more = new Map(blendables).set('O', { availableSources: [
           { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
           { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
-        ], mainUniqueCountKeyFields: ['id'] });
+        ], mainUniqueCountKeyFields: ['id'], blendedFields: blendables.get('O')!.blendedFields });
         render(view({ steps, blendables: more }));
         await screen.findByRole('group', { name: 'Flow' });
         const left = (el: HTMLElement) => parseFloat(el.style.left);
@@ -507,7 +596,41 @@ describe('FlowCanvas', () => {
   it('draws no chart when every step folds to nothing', async () => {
     render(view({ prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } }, owox: stub((id) => (id === 'O' ? [{ 'revenue | SUM': 0 }] : [{ 'Unique Count': 0 }])) }));
     await screen.findByText('A step has no positive values to draw.');
-    expect(document.querySelector('.gy-flow-plot svg')).toBeNull();
+    expect(document.querySelector('.gy-flow-plot svg[role="group"]')).toBeNull();
+  });
+
+  describe('a tree of steps', () => {
+    const [sess, ord] = stepsFor(base);
+    const custStep: FlowStep = { ...sess!, classId: 'C', martId: 'C', title: 'Customers', dateField: null, stack: { path: 'name', label: 'Name', boolean: false } };
+    const tree = [{ ...sess!, parent: 2, col: 0 }, { ...custStep, parent: 2, col: 0 }, { ...ord!, parent: null, col: 1 }];
+    const both = new Map(blendables).set('O', { availableSources: [
+      { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
+      { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
+    ], mainUniqueCountKeyFields: ['id'], blendedFields: [...blendables.get('O')!.blendedFields, { name: 'customers__name', aliasPath: 'customers', originalFieldName: 'name' }] });
+
+    it('reads one link per step and its parent', async () => {
+      const reads: Reads = [];
+      render(view({ steps: tree, blendables: both, owox: stub(answers, reads) }));
+      await waitFor(() => expect(reads).toHaveLength(5));
+      const columns = (r: Reads[number]) => JSON.stringify(r.options.column ?? []);
+      const links = reads.filter((r) => columns(r).includes('__'));
+      expect(reads.filter((r) => !columns(r).includes('__'))).toHaveLength(3);
+      expect(links).toHaveLength(2);
+      expect(links.some((r) => columns(r).includes('sessions__source') && columns(r).includes('customers__name'))).toBe(false);
+      expect(links.some((r) => columns(r).includes('customers__name'))).toBe(true);
+    });
+
+    it('the critical class has no Collapse', async () => {
+      const stacked: FlowPrefs = { ...base, steps: { S: sessionsStack, O: { metric: ordersMetric, stack: 'status' } } };
+      const rows = (id: string, o: Record<string, unknown>): Row[] => (id === 'O' && o.column
+        ? ((o.uniqueCount as string[] | undefined)?.includes('sessions') ? [{ sessions__source: 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }] : [{ status: 'paid', 'revenue | SUM': 90 }])
+        : answers(id, o));
+      render(view({ prefs: stacked, owox: stub(rows) }));
+      await screen.findByRole('group', { name: 'Flow' });
+      fireEvent.click(await screen.findByLabelText(/Orders · Revenue by status: paid/));
+      expect(screen.getByRole('menuitem', { name: 'Exclude paid' })).toBeTruthy();
+      expect(screen.queryByRole('menuitem', { name: 'Collapse' })).toBeNull();
+    });
   });
 
   it('makes the last step\'s node inert: no menu to open', async () => {
@@ -517,6 +640,91 @@ describe('FlowCanvas', () => {
     expect(last).not.toHaveAttribute('role', 'button');
     expect(last).not.toHaveAttribute('aria-haspopup');
     expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
+  describe('a tree of steps', () => {
+    const more = new Map(blendables).set('O', { availableSources: [
+      { aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true },
+      { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
+    ], mainUniqueCountKeyFields: ['id'], blendedFields: blendables.get('O')!.blendedFields });
+    /** Sessions and Customers share column 0 and both lead to Orders, the critical class, in column 1. */
+    const treeSteps = (): FlowStep[] => {
+      const [sess, ord] = stepsFor(base);
+      return [{ ...sess!, parent: 2, col: 0 }, { ...ord!, classId: 'C', martId: 'C', title: 'Customers', stack: null, parent: 2, col: 0 }, { ...ord!, parent: null, col: 1 }];
+    };
+    const wide = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('gy-flow-plot') ? ({ left: 0, top: 0, width: 600, height: 0, right: 600, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect) : ({ left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} } as DOMRect);
+    });
+    const treeAnswers = (id: string, o: Record<string, unknown>): Row[] => {
+      const unique = (o.uniqueCount as string[] | undefined) ?? [];
+      if (id === 'O' && unique.includes('customers')) return [{ customers__unique_count: 20, 'revenue | SUM': 70 }];
+      return answers(id, o);
+    };
+
+    it('puts the second head of a column at its block, HEAD_H above it', async () => {
+      const spy = wide();
+      try {
+        render(view({ steps: treeSteps(), blendables: more, owox: stub(treeAnswers) }));
+        await screen.findByRole('group', { name: 'Flow' });
+        const blockTop = (step: number) => Math.min(...[...document.querySelectorAll(`[data-flow-node^="${step}|"]`)].map((n) => parseFloat(n.getAttribute('y')!)));
+        expect(blockTop(0)).toBe(HEAD_H);
+        expect(blockTop(1)).toBeGreaterThan(blockTop(0));
+        expect(icon('Sessions').style.top).toBe(`${blockTop(0) - HEAD_H}px`);
+        expect(icon('Customers').style.top).toBe(`${blockTop(1) - HEAD_H}px`);
+      } finally { spy.mockRestore(); }
+    });
+
+    it('offers Collapse on both non-critical steps and not on the critical class', async () => {
+      render(view({ steps: treeSteps(), blendables: more, owox: stub(treeAnswers) }));
+      await screen.findByRole('group', { name: 'Flow' });
+      for (const step of [0, 1]) {
+        fireEvent.click(document.querySelector(`[data-flow-node^="${step}|"]`)!);
+        expect(screen.getByRole('menuitem', { name: 'Collapse' })).toBeTruthy();
+        fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      }
+      expect(document.querySelector('[data-flow-node^="2|"]')).not.toHaveAttribute('aria-haspopup');
+    });
+
+    it('is tall enough for its tallest column while the flow loads', () => {
+      render(view({ steps: treeSteps(), blendables: more, owox: { dataMarts: { traverseData: () => new Promise(() => {}) } } as unknown as OwoxLike }));
+      const plot = document.querySelector<HTMLElement>('.gy-flow-plot')!;
+      expect(plot).toHaveAttribute('data-pending');
+      // two heads in column 0: the second starts HEAD_H + 160 below the first and takes HEAD_H
+      expect(plot.style.paddingTop).toBe(`${HEAD_H + 160 + HEAD_H}px`);
+      expect(icon('Customers').style.top).toBe(`${HEAD_H + 160}px`);
+    });
+  });
+
+  describe('the tree controls', () => {
+    it('gives every step but the critical class Remove from flow, dimmed with its reason', () => {
+      const onRemove = vi.fn();
+      render(view({ tree: tree({ onRemove, removeProblem: (id) => (id === 'S' ? 'A flow needs 2 or more classes' : null) }) }));
+      fireEvent.pointerEnter(icon('Sessions'));
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+      const dim = screen.getByRole('menuitem', { name: /Remove from flow/ });
+      expect(dim).toHaveAttribute('aria-disabled', 'true');
+      expect(dim).toHaveAccessibleDescription('A flow needs 2 or more classes');
+      fireEvent.click(dim);
+      expect(onRemove).not.toHaveBeenCalled();
+      fireEvent.keyDown(screen.getByRole('menu', { name: 'Sessions step' }), { key: 'Escape' });
+      fireEvent.pointerEnter(icon('Orders'));
+      fireEvent.click(screen.getByRole('button', { name: 'Orders step' }));
+      expect(screen.queryByRole('menuitem', { name: /Remove from flow/ })).toBeNull();
+    });
+
+    it('removes a step by its class id', () => {
+      const onRemove = vi.fn();
+      render(view({ tree: tree({ onRemove }) }));
+      fireEvent.pointerEnter(icon('Sessions'));
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from flow' }));
+      expect(onRemove).toHaveBeenCalledWith('S');
+    });
+
+    it('notes the classes a saved choice lost', () => {
+      render(view({ tree: tree({ dropped: ['Ad campaigns', 'Emails'] }) }));
+      expect(screen.getByText('Not shown any more: Ad campaigns, Emails')).toBeInTheDocument();
+    });
   });
 
   it('shows the error and a Retry that reads again', async () => {

@@ -3,15 +3,21 @@ import { ArrowLeft } from 'lucide-react';
 import { PRESET_GROUPS, PRESET_LABELS, type Preset, type ViewSettings, type WeekStart } from '../types';
 import { SetupSaveControls, SetupTab, type SetupTabProps } from './SetupTab';
 import { SchedulesTab, type SchedulesProps } from './SchedulesTab';
+import { ValueFlowTab } from '../value-flow/ValueFlowTab';
+import type { ComponentProps } from 'react';
 
-export type SettingsTab = 'general' | 'setup' | 'schedules';
-const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'setup', label: 'Setup' }, { id: 'schedules', label: 'Schedules' }];
+export type SettingsTab = 'general' | 'setup' | 'value-flow' | 'schedules';
+const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'setup', label: 'Setup' }, { id: 'value-flow', label: 'Value flow' }, { id: 'schedules', label: 'Schedules' }];
+/** What the Value flow tab shows; the flow stages next to the Setup picks and shares their Save. */
+export type ValueFlowProps = ComponentProps<typeof ValueFlowTab>;
 
-export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab = 'general', onTabChange, setup, schedules }: {
+export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab = 'general', onTabChange, setup, valueFlow, schedules }: {
   settings: ViewSettings; onSave: (s: ViewSettings) => void; onBack: () => void; error?: string | null;
   tab?: SettingsTab; onTabChange?: (t: SettingsTab) => void;
   /** What the Setup tab shows; the project-wide settings live there. */
   setup?: SetupTabProps | null;
+  /** What the Value flow tab shows; null while Setup hasn't loaded. */
+  valueFlow?: ValueFlowProps | null;
   schedules?: SchedulesProps | null;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
@@ -51,7 +57,7 @@ export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab 
       <header className="dm-page-header gy-settings-header">
         <button type="button" className="gy-icon-btn" aria-label="Back" title={busy ? 'Saving Setup…' : 'Back'} disabled={busy} onClick={onBack}><ArrowLeft size={16} /></button>
         <h1 className="dm-page-header-title">Settings</h1>
-        {tab === 'setup' && setup && !setup.readOnly && <SetupSaveControls dirty={setup.dirty} saving={setup.saving} onSave={setup.onSave} onDiscard={setup.onDiscard} />}
+        {(tab === 'setup' || tab === 'value-flow') && setup && !setup.readOnly && <SetupSaveControls dirty={setup.dirty} saving={setup.saving} onSave={setup.onSave} onDiscard={setup.onDiscard} />}
       </header>
       <div className="gy-tabs" role="tablist" aria-label="Settings">
         {TABS.map((t, i) => (
@@ -65,7 +71,10 @@ export function SettingsPage({ settings, onSave, onBack, error, tab: initialTab 
       </div>
       <main>
         <div className="dm-page-content" role="tabpanel" id="gy-panel-setup" aria-labelledby="gy-tab-setup" hidden={tab !== 'setup'}>
-          {setup && <SetupTab {...setup} progressSlot={progressSlot} />}
+          {setup && <SetupTab {...setup} onTab={go} progressSlot={progressSlot} />}
+        </div>
+        <div className="dm-page-content" role="tabpanel" id="gy-panel-value-flow" aria-labelledby="gy-tab-value-flow" hidden={tab !== 'value-flow'}>
+          {tab === 'value-flow' && (valueFlow ? <ValueFlowTab {...valueFlow} onOpenSetup={() => go('setup')} /> : <p className="gy-muted">Loading…</p>)}
         </div>
         <div className="dm-page-content" role="tabpanel" id="gy-panel-schedules" aria-labelledby="gy-tab-schedules" hidden={tab !== 'schedules'}>
           {tab === 'schedules' && schedules && <SchedulesTab {...schedules} />}

@@ -23,9 +23,11 @@ import { createMarkdownHtml } from './lib/markdown';
 import { LoadingBar } from './ui/LoadingBar';
 import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
+import { ClassPanel } from './value-flow/ClassPanel';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
-import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn, toggleSelected } from './flow/prefs';
-import { flowBlocker, resolveStep, stepOrder } from './flow/steps';
+import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn } from './flow/prefs';
+import { resolveStep } from './flow/steps';
+import { addOptions, arrange, flowBlocker, removeProblem, resolveShown, type ShownCtx } from './flow/shown';
 import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
 export interface AppDeps {
@@ -58,7 +60,7 @@ export function depsFrom(ctx: PluginContext): AppDeps {
   };
 }
 
-const ROUTES: Record<SettingsTab, string> = { general: '/settings', setup: '/settings/setup', schedules: '/settings/schedules' };
+const ROUTES: Record<SettingsTab, string> = { general: '/settings', setup: '/settings/setup', 'value-flow': '/settings/value-flow', schedules: '/settings/schedules' };
 /** The settings tab a route opens; anything else opens the canvas. */
 const tabOf = (route: string | undefined): { tab: SettingsTab } | null => {
   const path = route?.replace(/\/+$/, '');
@@ -124,11 +126,10 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   cacheNow.current = cache;
   // bumped once the member and view settings are in, so Setup loads with the right role
   const [loadedTick, setLoadedTick] = useState(0);
-  // the member's flow: the selected cards, each step's metric and stack, collapsed nodes and rules; saved per member
+  // the member's flow: each step's metric and stack, collapsed nodes and rules; saved per member
   const [flowPrefs, setFlowPrefs] = useState<FlowPrefs>(EMPTY_FLOW);
   // bumps on Refresh while Flow is on: every flow read runs again
   const [flowVersion, setFlowVersion] = useState(0);
-  const focusAfterPick = useRef<string | null>(null);
   const flowSave = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const onModel = useCallback((d: Derived, graph: Graph) => {
@@ -187,7 +188,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   }, [setup.props.dirty, leaving]);
   // the host warns on its own exits (sidebar, Back, closing the tab) once it offers setUnsaved
   const changes = setup.props.dirty;
-  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup.` : null;
+  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Value flow.` : null;
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (unsavedNote === told.current) return;
@@ -253,8 +254,9 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
 
   // what the model or the live schema no longer has leaves the flow
   useEffect(() => {
-    if (model && detailsNow) setFlowPrefs((p) => cleanFlowPrefs(p, model, detailsNow));
-  }, [model, detailsNow]);
+    // waits for the settings: a step on a Settings metric would look gone against an unread flow
+    if (model && detailsNow && setup.settings) setFlowPrefs((p) => cleanFlowPrefs(p, model, detailsNow, setup.settings?.flow ?? null));
+  }, [model, detailsNow, setup.settings]);
   // saved after 400 ms of quiet; a failed save is ignored, as the compare choice's is
   const changeFlow = (next: FlowPrefs) => {
     setFlowPrefs(next);
@@ -263,12 +265,15 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   };
   useEffect(() => () => { if (flowSave.current) clearTimeout(flowSave.current); }, []);
 
-  // the schema checks wait for the details and blendables; a selected card with no loaded details is a blocker of its own
-  const flowIds = useMemo(() => (model ? stepOrder(model, flowPrefs.selected) : []), [model, flowPrefs.selected]);
+  // the steps are the member's shown classes of the saved value tree; the schema checks wait for the details and blendables, and a step with no loaded details is a blocker of its own
+  const savedFlow = setup.settings?.flow ?? null;
+  const goal = setup.settings?.goal ?? null;
   const flowPending = !detailsNow || !blendablesNow;
-  const blocker = model
-    ? flowBlocker({ range: !!range, selected: flowPrefs.selected, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
-    : null;
+  const shownCtx = useMemo<ShownCtx | null>(
+    () => (model && savedFlow ? { flow: savedFlow, goal, model, visibleIds: visible, details: detailsNow, blendables: blendablesNow } : null),
+    [model, savedFlow, goal, visible, detailsNow, blendablesNow],
+  );
+  const blocker = model ? (setup.settings === null ? 'Loading the value flow…' : flowBlocker({ range: !!range, ctx: shownCtx })) : null;
   // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
   // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.
   const prevBlocker = useRef<string | null | undefined>(undefined);
@@ -279,11 +284,30 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (prev === null && blocker && flowPrefs.on) changeFlow(setOn(flowPrefs, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, detailsNow, visible, flowPrefs, blocker]);
+  // the member's choice checked against the tree; a class that no longer holds drops and is named
+  const shown = useMemo(() => (shownCtx ? resolveShown(flowPrefs.shown, shownCtx) : { ids: [] as string[], dropped: [] as string[] }), [shownCtx, flowPrefs.shown]);
   const flowSteps = useMemo<FlowStep[] | null>(() => {
-    if (!model || !detailsNow) return null;
-    const steps = flowIds.map((id) => resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id)));
+    if (!model || !detailsNow || !shownCtx) return null;
+    const placed = arrange(shown.ids, shownCtx);
+    const steps = placed.ids.map((id, i): FlowStep | null => {
+      const step = resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id), shownCtx.flow.classes.find((c) => c.entityMartId === id));
+      return step && { ...step, parent: placed.parent[i] ?? null, col: placed.col[i]! };
+    });
     return steps.every((s): s is FlowStep => s !== null) ? steps : null;
-  }, [model, detailsNow, flowIds, flowPrefs.steps]);
+  }, [model, detailsNow, shownCtx, shown, flowPrefs.steps]);
+  const flowTree = useMemo(() => {
+    if (!shownCtx) return null;
+    const ids = shown.ids;
+    return {
+      options: addOptions(ids, shownCtx),
+      onAdd: (id: string) => changeFlow({ ...flowPrefs, shown: [...ids, id] }),
+      removeProblem: (id: string) => removeProblem(ids, id, shownCtx),
+      onRemove: (id: string) => changeFlow({ ...flowPrefs, shown: ids.filter((x) => x !== id) }),
+      dropped: shown.dropped,
+      classOf: (martId: string) => shownCtx.flow.classes.find((c) => c.entityMartId === martId),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownCtx, shown, flowPrefs]);
 
   const refresh = useCallback(async (force: boolean): Promise<boolean> => {
     if (!model || !range) return false;
@@ -356,20 +380,17 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (r === null) { refreshId.current++; setRefreshing(false); setLoading(false); setProgress(null); }
     setRange(r); setCompare(next); remember(next);
   };
-  // the ontology card that was picked is gone once metrics show; its metrics card takes the focus
+  /** A pick on the ontology view opens the metrics view on the last 28 days. */
+  const focusAfterPick = useRef<string | null>(null);
+  const pickCard = (id: string) => { focusAfterPick.current = id; changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare); };
+  // the picked ontology card is gone once metrics show: focus goes to that class's card, or to the Flow button
   useEffect(() => {
     const id = focusAfterPick.current;
     if (!id || !range) return;
+    const el = document.querySelector<HTMLElement>(`[data-class-id="${id}"]`);
+    if (el) { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); } else document.querySelector<HTMLElement>('button[aria-label="Flow"], .gy-flow-btn')?.focus();
     focusAfterPick.current = null;
-    document.querySelector<HTMLElement>(`[data-class-id="${id}"][role="button"]`)?.focus();
-  }, [range]);
-  /** A pick on the ontology view opens the metrics view on the last 28 days and selects the card; it never toggles it off. */
-  const pickCard = (id: string) => {
-    if (range) return changeFlow(toggleSelected(flowPrefs, id));
-    focusAfterPick.current = id;
-    changeRange({ kind: 'preset', preset: 'last_28d' }, compare.kind === 'off' ? compareOf(settings) : compare);
-    if (!flowPrefs.selected.includes(id)) changeFlow(toggleSelected(flowPrefs, id));
-  };
+  }, [range, model]);
   const saveSettingsAndLeave = async (s: ViewSettings, discardSetup = false) => {
     try {
       await saveViewSettings(store, { defaultPreset: s.defaultPreset, comparisonDefault: s.comparisonDefault, weekStart: s.weekStart });
@@ -406,6 +427,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           tab={view.tab}
           onTabChange={(t) => setRoute(ROUTES[t])}
           setup={setup.props}
+          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close, onOpenSetup) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} onOpenSetup={onOpenSetup} /> }}
           schedules={{ schedules: ctx.schedules, model, settings }}
           onBack={() => guard(leaveSettings)}
           error={settingsError}
@@ -425,8 +447,8 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           <Canvas
             mode={range ? 'metrics' : 'ontology'}
             tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={refreshAll} onSettings={() => openSettings()} flow={<FlowButton on={flowOn} blocker={blocker} onToggle={() => changeFlow(setOn(flowPrefs, !flowPrefs.on))} />} />}
-            selected={new Set(flowPrefs.selected)} onSelect={pickCard}
-            flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps ? { owox, model, steps: flowSteps, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
+            onPick={pickCard}
+            flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps && flowTree ? { owox, model, steps: flowSteps, tree: flowTree, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
             model={model} cache={cache} visibleIds={visible} details={detailsNow} marts={marts}
             compareLabel={range ? compareLabel(range, compare, now(), settings.weekStart) ?? undefined : undefined}
             progress={progress}

@@ -38,7 +38,7 @@ test('only semantic rows go to the AI', () => {
 
 test('the facts hash changes with a field, not with the order of Data Marts', () => {
   const g = (fields: string[], order: string[]) => ({ inputs: { projectDescription: 'd', contexts: [], contextsOk: true, marts: [] }, failed: new Map(),
-    nodes: order.map((id) => ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields.map((name) => ({ name, type: 'NUMERIC', isPrimaryKey: false })) }, blendable: { availableSources: [], mainUniqueCountKeyFields: [] } })) }) as never;
+    nodes: order.map((id) => ({ id, title: id, contexts: [], detail: { id, title: id, fields: fields.map((name) => ({ name, type: 'NUMERIC', isPrimaryKey: false })) }, blendable: { availableSources: [], mainUniqueCountKeyFields: [], blendedFields: [] } })) }) as never;
   expect(factsHash(g(['a'], ['x', 'y']))).toBe(factsHash(g(['a'], ['y', 'x'])));
   expect(factsHash(g(['a'], ['x']))).not.toBe(factsHash(g(['b'], ['x'])));
 });

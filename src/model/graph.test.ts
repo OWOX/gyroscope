@@ -4,7 +4,7 @@ import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, joinReac
 const field = (name: string, formula?: string, pk = false) => ({ name, type: 'FLOAT', isPrimaryKey: pk, ...(formula ? { calculated: { formula } } : {}) });
 const src = (aliasPath: string, dataMartId: string, ok = true) => ({ aliasPath, dataMartId, title: dataMartId, isAccessibleForReporting: ok });
 const node = (id: string, fields: ReturnType<typeof field>[], sources: ReturnType<typeof src>[] = []): MartNode => ({
-  id, title: id.toUpperCase(), contexts: [], detail: { id, title: id.toUpperCase(), fields }, blendable: { availableSources: sources, mainUniqueCountKeyFields: [] },
+  id, title: id.toUpperCase(), contexts: [], detail: { id, title: id.toUpperCase(), fields }, blendable: { availableSources: sources, mainUniqueCountKeyFields: [], blendedFields: [] },
 });
 
 const nodes = [
@@ -32,7 +32,7 @@ test('a Data Mart with a primary key and no date field has a primary key, so it 
   expect(hasPrimaryKey({ id: 'x', title: 'X', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }] })).toBe(true);
 });
 
-const bl = (sources: ReturnType<typeof src>[]) => ({ availableSources: sources, mainUniqueCountKeyFields: [] });
+const bl = (sources: ReturnType<typeof src>[]) => ({ availableSources: sources, mainUniqueCountKeyFields: [], blendedFields: [] });
 
 test('join edges link each source to its parent, deduplicated; an inaccessible source hides its subtree', () => {
   const b = bl([src('c', 'customer'), src('c.o', 'org'), src('c.o.k', 'contact'), src('p', 'page'), src('p.o', 'org'), src('c.o2', 'org'), src('x', 'hidden', false), src('x.y', 'under'), src('self', 'root')]);

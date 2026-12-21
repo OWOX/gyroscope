@@ -15,7 +15,7 @@ const data = (): FakeOwoxData => ({
   contexts: [],
   marts: [mart(GID, 'Orders')],
   details: { [GID]: { id: GID, title: 'Orders', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'FLOAT', alias: 'Revenue', isPrimaryKey: false }] } },
-  blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'] } },
+  blendables: { [GID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] } },
 });
 /** The settings of a filled project: Revenue of Orders is the critical number. */
 export const filled: ProjectSettingsV5 = { ...EMPTY_SETUP, goal: { martId: GID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue', plan: null } };
@@ -26,8 +26,8 @@ async function setup(opts: { cache?: 'fresh' | 'stale' | 'none'; store?: Collect
   if (opts.withCustomers) {
     d.marts.push(mart(CID, 'Customers'));
     d.details[CID] = { id: CID, title: 'Customers', fields: [{ name: 'id', type: 'STRING', isPrimaryKey: true }, { name: 'created_at', type: 'TIMESTAMP', isPrimaryKey: false }] };
-    d.blendables[GID] = { availableSources: [{ aliasPath: 'customers', dataMartId: CID, title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'] };
-    d.blendables[CID] = { availableSources: [], mainUniqueCountKeyFields: ['id'] };
+    d.blendables[GID] = { availableSources: [{ aliasPath: 'customers', dataMartId: CID, title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'], blendedFields: [] };
+    d.blendables[CID] = { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] };
     d.details[GID]!.fields.push({ name: 'ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: 'AVG({{ref path="customers" field="x"}})', level: 'metric' } });
   }
   const owox = fakeOwox(d);

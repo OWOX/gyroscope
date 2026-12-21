@@ -7,12 +7,12 @@ import type { MartNode } from '../model/graph';
 import type { ProjectSettingsV5 } from '../types';
 
 const f = (name: string, type: string, over: object = {}) => ({ name, type, isPrimaryKey: false, ...over });
-const node = (id: string, fields: object[], key?: string): MartNode => ({ id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: key ? [key] : [] } });
+const node = (id: string, fields: object[], key?: string): MartNode => ({ id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [], detail: { id, title: id, fields: fields as never }, blendable: { availableSources: [], mainUniqueCountKeyFields: key ? [key] : [], blendedFields: [] } });
 const orders = node('orders', [f('order_id', 'STRING', { isPrimaryKey: true }), f('date', 'DATE'), f('revenue', 'NUMERIC'), f('revenue_plan', 'NUMERIC')], 'order_id');
 const graph = (nodes: MartNode[]): Graph => ({ inputs: { projectDescription: null, contexts: [], contextsOk: true, marts: nodes.map((n) => ({ id: n.id, title: n.title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' })) }, nodes, failed: new Map() });
 const input = (settings: ProjectSettingsV5, nodes = [orders], over: Partial<RowsInput> = {}): RowsInput => {
   const g = graph(nodes); const d = deriveModel(settings, g);
-  return { settings, graph: g, model: d.ok ? d.model : null, legacyCore: [], projectId: 'p1', hasAi: false, ai: {}, aiPending: new Set(), ...over };
+  return { settings, graph: g, model: d.ok ? d.model : null, projectId: 'p1', hasAi: false, ai: {}, aiPending: new Set(), ...over };
 };
 const goal = { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'revenue', plan: null };
 
@@ -73,7 +73,7 @@ test('a dismissed notice is done', () => {
 // a second Data Mart the first one references, so core, class, ratio and check rows have something to show
 const ref = (path: string, field: string) => `{{ref path="${path}" field="${field}"}}`;
 const customers = node('customers', [f('customer_id', 'STRING', { isPrimaryKey: true }), f('created_at', 'DATE'), f('ltv', 'NUMERIC'), f('conv_rate', 'NUMERIC')], 'customer_id');
-const linked = (): MartNode => ({ ...orders, blendable: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'] }, detail: { ...orders.detail, fields: [...orders.detail.fields, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' as const } }] as never } });
+const linked = (): MartNode => ({ ...orders, blendable: { availableSources: [{ aliasPath: 'customers', dataMartId: 'customers', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] }, detail: { ...orders.detail, fields: [...orders.detail.fields, { name: 'cust_ltv', type: 'FLOAT', isPrimaryKey: false, calculated: { formula: `AVG(${ref('customers', 'ltv')})`, level: 'metric' as const } }] as never } });
 const filled: ProjectSettingsV5 = { ...EMPTY_SETUP, goal, updatedAt: 't' };
 const rec = (r: { options: { id: string; recommended: boolean }[] }) => r.options.find((o) => o.recommended)!.id;
 const byId = (rows: ReturnType<typeof buildRows>, id: string) => rows.find((r) => r.id === id)!;
@@ -81,141 +81,33 @@ const byId = (rows: ReturnType<typeof buildRows>, id: string) => rows.find((r) =
 describe('rows over a connected project', () => {
   const rows = (s = filled, over: Partial<RowsInput> = {}) => buildRows(input(s, [linked(), customers], over));
 
-  test('core rows live in the goal block, titled Core Classes, and the catalog has no separate core block', () => {
-    const r = byId(rows(), 'core.classes');
-    expect(r).toMatchObject({ block: 'goal', title: 'Core Classes' });
-    expect(BLOCKS.map((b) => b.id)).not.toContain('core');
-    expect(BLOCKS.find((b) => b.id === 'goal')!.title).toBe('Goal & Core Classes');
+  test('Setup has no core class or class metric rows and shows the Classes and metrics summary that opens Value flow', () => {
+    const a = rows({ ...filled, coreClasses: ['customers'] });
+    expect(a.some((r) => r.id === 'core.classes' || r.id.startsWith('class:') || /^metric:.*\.(plan|format)$/.test(r.id))).toBe(false);
+    const summary = a.find((r) => r.block === 'metrics')!;
+    expect(a.filter((r) => r.block === 'metrics')).toHaveLength(1);
+    expect(a[a.findIndex((r) => r.block === 'metrics')]).toBe(summary);
+    expect(summary).toMatchObject({ id: 'valueflow.summary', title: 'Classes and metrics', state: 'done', dismissable: false });
+    // no flow saved: it counts the proposal the tab shows
+    expect(summary.current).toMatch(/^\d+ classes?, \d+ links?, \d+ metrics? without a plan$/);
+    expect(summary.options).toMatchObject([{ label: 'Open Value flow', action: { kind: 'tab', tab: 'value-flow' } }]);
   });
 
-  test('core: a checkbox per candidate with the recommended ones marked, and checking every candidate completes the row', () => {
-    const r = byId(rows(), 'core.classes');
-    expect(r).toMatchObject({ state: 'open', current: null, options: [] });
-    expect(r.multi!.items).toMatchObject([{ path: 'customers', label: 'Customers', martId: 'customers', icon: 'mart', recommended: true, link: '/ui/p1/data-marts/customers/data-setup' }]);
-    expect(r.multi).toMatchObject({ max: 7, checked: [] });
-    expect(byId(rows({ ...filled, coreClasses: ['customers'] }), 'core.classes').state).toBe('done');
-  });
-
-  test('core: Save writes the checked classes in checkbox order, an unknown id or more than 7 is refused, unchecking all writes []', () => {
-    const m = byId(rows({ ...filled, coreClasses: ['customers'] }), 'core.classes').multi!;
-    const run = (paths: string[]) => { const a = m.action(paths); return a?.kind === 'set' ? a.next({ ...filled, coreClasses: ['customers'] }).coreClasses : a; };
-    expect(run([])).toEqual([]);
-    expect(run(['customers'])).toEqual(['customers']);
-    expect(run(['nope'])).toBeUndefined();
-    expect(m.action(Array.from({ length: 8 }, (_, i) => `c${i}`))).toBeUndefined();
-  });
-
-  test('core: chosen classes come first in saved order, then the other candidates; a chosen id outside the candidates is listed', () => {
-    const r = byId(rows({ ...filled, coreClasses: ['orders', 'gone'] }), 'core.classes');
-    expect(r.multi!.items.map((i) => i.path)).toEqual(['orders', 'gone', 'customers']);
-    expect(r.multi!.items.find((i) => i.path === 'customers')!.recommended).toBe(true);
-    expect(r.state).toBe('broken');
-  });
-
-  test('core: with no candidates the row keeps its "Not available yet" link and has no checkboxes', () => {
-    const r = byId(buildRows(input(EMPTY_SETUP, [])), 'core.classes');
-    expect(r.multi).toBeUndefined();
-    expect(r.options).toMatchObject([{ id: 'none', action: { kind: 'open', path: '/ui/p1/data-marts' } }]);
-  });
-
-  test('core: a Data Mart no join reaches is not offered', () => {
-    const other = node('other', [f('other_id', 'STRING', { isPrimaryKey: true })], 'other_id');
-    const r = byId(buildRows(input(filled, [linked(), customers, other])), 'core.classes');
-    expect(r.multi!.items.map((i) => [i.path, i.recommended])).toEqual([['customers', true]]);
-  });
-
-  test('core: a saved choice with no relationship to the goal stays checked and shown, and the row is broken', () => {
-    const other = node('other', [f('other_id', 'STRING', { isPrimaryKey: true })], 'other_id');
-    const r = byId(buildRows(input({ ...filled, coreClasses: ['other'] }, [linked(), customers, other])), 'core.classes');
-    expect(r.multi!.items.map((i) => i.path)).toEqual(['other', 'customers']);
-    expect(r.multi!.checked).toEqual(['other']);
-    expect(r).toMatchObject({ state: 'broken', detail: "Other has no relationship with the critical number's Data Mart" });
-  });
-
-  test('core: with no candidates the link asks for relationships and opens the goal Data Mart, or the list without a goal', () => {
-    const label = "Not available yet: add relationships from the critical number's Data Mart";
-    const other = node('other', [f('other_id', 'STRING', { isPrimaryKey: true })], 'other_id');
-    const withGoal = byId(buildRows(input(filled, [orders, other])), 'core.classes');
-    expect(withGoal.options).toMatchObject([{ id: 'none', label, action: { kind: 'open', path: '/ui/p1/data-marts/orders/data-setup' } }]);
-    expect(byId(buildRows(input(EMPTY_SETUP, [])), 'core.classes').options).toMatchObject([{ label, action: { path: '/ui/p1/data-marts' } }]);
-  });
-
-  test('core: a failed goal schema makes the row an error and skips the relationship check', () => {
-    const g = graph([customers]); g.failed.set('orders', 'HTTP 500');
-    const r = byId(buildRows({ ...input({ ...filled, coreClasses: ['customers'] }, [customers]), graph: g }), 'core.classes');
-    expect(r).toMatchObject({ state: 'error', detail: "Couldn't check: HTTP 500" });
-  });
-
-  test('core: unticking the only saved unrelated choice leaves a draft with no list, so nothing stays checked', () => {
-    const other = node('other', [f('other_id', 'STRING', { isPrimaryKey: true })], 'other_id');
-    const r = byId(buildRows(input({ ...filled, coreClasses: ['other'] }, [orders, other])), 'core.classes');
-    const a = r.multi!.action([]);
-    if (a?.kind !== 'set') throw new Error();
-    const draft = byId(buildRows(input(a.next({ ...filled, coreClasses: ['other'] }), [orders, other])), 'core.classes');
-    expect(draft.multi).toBeUndefined();
-  });
-
-  test('core: the goal saved as a core class is broken with its own message', () => {
-    const r = byId(buildRows(input({ ...filled, coreClasses: ['orders'] }, [linked(), customers])), 'core.classes');
-    expect(r).toMatchObject({ state: 'broken', detail: "Orders is the critical number's Data Mart, not a core class" });
-  });
-
-  test('core: with no saved goal, an unrelated saved choice is not flagged', () => {
-    const other = node('other', [f('other_id', 'STRING', { isPrimaryKey: true })], 'other_id');
-    const r = byId(buildRows(input({ ...EMPTY_SETUP, coreClasses: ['other'] }, [linked(), customers, other])), 'core.classes');
-    expect(r.state).not.toBe('broken');
-    expect(r.detail).toBeUndefined();
-  });
-
-  test('class rows exist only with a model; the goal and core classes are warnings, others notices', () => {
-    expect(buildRows(input(EMPTY_SETUP, [linked(), customers])).some((r) => r.id.startsWith('class:'))).toBe(false);
-    const a = rows();
-    expect(byId(a, 'class:orders.key').severity).toBe('warning');
-    expect(byId(a, 'class:customers.key').severity).toBe('notice');
-    expect(byId(rows({ ...filled, coreClasses: ['customers'] }), 'class:customers.key').severity).toBe('warning');
-    expect(byId(a, 'class:orders.key').group).toBe('Orders');
-  });
-
-  test('the extra-numbers options link: the combined pick to its one field or to the class, and the link names its destination', () => {
-    const r = byId(rows(), 'class:orders.shown');
-    const picks = r.options.filter((o) => o.id.startsWith('shown:') && o.id !== 'shown:none');
-    expect(picks.length).toBeGreaterThan(0);
-    for (const o of picks) expect(o.link, o.id).toMatch(/^\/ui\/p1\/data-marts\/orders\/data-setup/);
-    const only = picks.filter((o) => o.link?.includes('?field='));
-    expect(only.length).toBeGreaterThan(0);
-    for (const o of only) expect(o.linkLabel).toMatch(/^Orders · /);
-    const multi = picks.find((o) => o.id.includes(','));
-    if (multi) { expect(multi.link).toBe('/ui/p1/data-marts/orders/data-setup'); expect(multi.linkLabel).toBe('Orders'); }
-    expect(byId(rows({ ...filled, coreClasses: ['orders'] }), 'core.classes').multi!.items.find((i) => i.path === 'orders')!.linkLabel).toBe('Orders');
-  });
-
-  test('a saved shown number gets a plan row and a format row recommending percent for a rate', () => {
-    const s = { ...filled, classes: { customers: { keyMetricId: null, shown: [{ martId: 'customers', measure: { field: 'conv_rate', fn: 'SUM' as const }, dateField: 'created_at', kind: 'flow' as const, alias: 'conv_rate' }] } } };
-    const a = rows(s);
-    const fmt = a.find((r) => r.id.endsWith('.format'))!;
-    expect(rec(fmt)).toBe('format:percent');
-    expect(fmt.title).toBe('conv_rate Format');
-    expect(a.some((r) => r.id.endsWith('.plan') && r.id.startsWith('metric:'))).toBe(true);
+  test('the summary counts the saved flow: classes, links and metrics with no plan', () => {
+    const m = (id: string, plan: unknown) => ({ id, name: id, fact: { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: id }, plan, forecast: null, format: 'number', currency: null, onCard: true, recommended: false });
+    const c = (id: string, metrics: unknown[]) => ({ id, name: id, entityMartId: 'orders', order: 0, metrics, dimensions: [] });
+    const flow = { classes: [c('a', [m('x', null), m('y', {})]), c('b', [m('z', null)])], links: [{ id: 'l', from: { classId: 'a', metricId: 'x' }, to: { classId: 'b', metricId: 'z' }, name: 'n' }] };
+    expect(byId(rows({ ...filled, flow } as never), 'valueflow.summary').current).toBe('2 classes, 1 link, 2 metrics without a plan');
   });
 
   test('every option that links to a Data Mart carries that mart id, for its icon', () => {
     const add = rows().find((r) => r.block === 'ratios')!.options.find((o) => o.id === 'ratio:add')!;
     if (add.action.kind !== 'set') throw new Error();
     const withRatio = add.action.next(filled);
-    const all = [...rows(), ...rows({ ...filled, coreClasses: ['orders'] }), ...rows(withRatio)].flatMap((r) => r.options.filter((o) => o.link).map((o) => ({ r: r.id, o })));
-    for (const k of ['ratio:add', 'ratio:remove', 'shown:', 'field:', 'metric:']) expect(all.some(({ o }) => o.id.startsWith(k)), k).toBe(true);
-    expect(all.length).toBeGreaterThan(5);
+    const all = [...rows(), ...rows(withRatio)].flatMap((r) => r.options.filter((o) => o.link).map((o) => ({ r: r.id, o })));
+    for (const k of ['ratio:add', 'ratio:remove', 'field:']) expect(all.some(({ o }) => o.id.startsWith(k)), k).toBe(true);
+    expect(all.length).toBeGreaterThan(3);
     for (const { r, o } of all) { expect(o.martId, `${r} ${o.id}`).toBeTruthy(); expect(o.link, `${r} ${o.id}`).toContain(`/data-marts/${encodeURIComponent(o.martId!)}/`); }
-  });
-
-  test('a ratio key option reads as the ratio name alone', () => {
-    const add = rows().find((r) => r.block === 'ratios')!.options.find((o) => o.id === 'ratio:add')!;
-    if (add.action.kind !== 'set') throw new Error();
-    const next = add.action.next(filled);
-    const ratio = next.ratios[0]!;
-    const opt = rows(next).filter((r) => r.id.endsWith('.key')).flatMap((r) => r.options).find((o) => o.id === `metric:${ratio.id}`)!;
-    expect(opt.label).toBe(ratio.name);
-    expect(opt.label).not.toContain(' · ');
   });
 
   test('a ratio between connected classes is offered, added through settings, and skipping hides it', () => {
@@ -280,13 +172,6 @@ test('the description table names the Plan cell as Data Mart · field alias', ()
   const a = byId(buildRows(input({ ...filled, goal: { ...goal, plan } })), 'goal.description').options[0]!.action as { text: string };
   expect(a.text).toContain('[Orders · revenue_plan](/ui/p1/data-marts/orders/data-setup?field=revenue_plan)');
   expect(a.text).toContain('[Orders · revenue](/ui/p1/data-marts/orders/data-setup?field=revenue)');
-});
-
-test('a unique count reads as the Data Mart name alone, not "Orders · orders"', () => {
-  const r = byId(buildRows(input(filled, [linked(), customers])), 'class:orders.key');
-  expect(r.options.some((o) => o.label === 'orders')).toBe(true);
-  expect(r.options.some((o) => o.label === 'Orders · orders')).toBe(false);
-  expect(byId(buildRows(input({ ...filled, classes: { orders: { keyMetricId: r.options.find((o) => o.label === 'orders')!.id.slice(7), shown: [] } } }, [linked(), customers])), 'class:orders.key').current).toBe('orders');
 });
 
 test('a field named like its Data Mart keeps both parts: "revenue · revenue"', () => {
@@ -403,11 +288,10 @@ describe('rows by block', () => {
     expect(none).toEqual([{ id: 'none', label: 'Not available yet: add a Data Mart with a number field', recommended: true, action: { kind: 'open', path: '/ui/p1/data-marts' } }]);
   });
 
-  test('a field option links to its field page, a core option to its Data Mart', () => {
+  test('a field option links to its field page', () => {
     const rows = buildRows(input(EMPTY_SETUP, [orders]));
     expect(byId(rows, 'goal.metric').options.find((o) => o.id === 'field:orders:revenue')!.link).toBe('/ui/p1/data-marts/orders/data-setup?field=revenue');
     expect(byId(rows, 'goal.date').options[0]!.link).toMatch(/^\/ui\/p1\/data-marts\/orders\/data-setup\?field=/);
-    expect(byId(buildRows(input({ ...EMPTY_SETUP, coreClasses: ['orders'] }, [orders, customers])), 'core.classes').multi!.items.find((i) => i.path === 'orders')!.link).toBe('/ui/p1/data-marts/orders/data-setup');
   });
 });
 
@@ -420,8 +304,6 @@ describe('fix round 1', () => {
     const plan = { martId: 'orders', measure: { field: 'gone_plan', fn: 'SUM' as const }, dateField: 'date', shape: 'daily' as const };
     const s: ProjectSettingsV5 = { ...filled, contexts: { c1: { metric: null, plan } } };
     expect(sev(buildRows({ ...input(s), graph: g }), 'team:c1.plan')).toMatchObject({ state: 'broken', severity: 'warning', dismissable: false });
-    const m: ProjectSettingsV5 = { ...filled, classes: { orders: { keyMetricId: null, shown: [{ martId: 'orders', measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'revenue' }] } }, plans: { 'orders:revenue:SUM': plan } };
-    expect(sev(buildRows(input(m)), 'metric:orders:revenue:SUM.plan')).toMatchObject({ state: 'broken', severity: 'warning', dismissable: false });
   });
 
   test('a gone goal field gives exactly one broken row, and the goal rows stay blockers', () => {
@@ -599,39 +481,4 @@ describe('Data Mart icon and field descriptions on rows', () => {
     expect(opts.find((o) => o.id === 'field:orders:revenue')!.description).toBe('Net of refunds');
     expect(opts.find((o) => o.id === 'field:orders:revenue_plan')?.description).toBeUndefined();
   });
-});
-
-describe('the numbers on the card are checkboxes', () => {
-  const two = node('orders', [f('order_id', 'STRING', { isPrimaryKey: true }), f('date', 'DATE'), f('revenue', 'NUMERIC'), f('items', 'NUMERIC'), f('tax', 'NUMERIC'), f('tips', 'NUMERIC'), f('fees', 'NUMERIC')], 'order_id');
-  const choice = (field: string) => ({ martId: 'orders', measure: { field, fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: field });
-  const shownRow = (s: ProjectSettingsV5 = filled) => byId(buildRows(input(s, [two])), 'class:orders.shown');
-  const apply = (r: ReturnType<typeof shownRow>, paths: string[], s: ProjectSettingsV5 = filled) => { const a = r.multi!.action(paths); if (a?.kind !== 'set') throw new Error('no action'); return a.next(s); };
-
-  test('every numeric field but the key is a box, recommended first; the saved set is checked; at most 3', () => {
-    const r = shownRow({ ...filled, classes: { orders: { keyMetricId: null, shown: [choice('tax')] } } });
-    expect(r.multi!.items.map((i) => i.path)).toEqual(expect.arrayContaining(['items', 'tax', 'tips', 'fees']));
-    expect(r.multi!.items.slice(0, 3).every((i) => i.recommended)).toBe(true);
-    expect(r.multi!.checked).toEqual(['tax']);
-    expect(r.multi!.max).toBe(3);
-    expect(r.multi!.action(['items', 'tax', 'tips', 'fees'])).toBeUndefined();
-    expect(r.multi!.action(['nope'])).toBeUndefined();
-  });
-
-  test('a set writes the checked fields in order, no change when it equals the saved set', () => {
-    const r = shownRow();
-    expect(apply(r, ['tips', 'items']).classes.orders!.shown.map((c) => c.measure.field)).toEqual(['tips', 'items']);
-    expect(apply(r, []).classes.orders?.shown ?? []).toEqual([]);
-    const saved = { ...filled, classes: { orders: { keyMetricId: null, shown: [choice('items'), choice('tax')] } } };
-    expect(apply(shownRow(saved), ['tax', 'items'], saved)).toBe(saved);
-  });
-});
-
-test('a class group carries the Data Mart page link and its description, for the (?) and link icon on its label', () => {
-  const g = graph([orders]);
-  g.inputs.marts[0] = { ...g.inputs.marts[0]!, description: 'Every **order**' };
-  const s = { ...EMPTY_SETUP, goal, updatedAt: 't' };
-  const d = deriveModel(s, g);
-  const rows = buildRows({ settings: s, graph: g, model: d.ok ? d.model : null, legacyCore: [], projectId: 'p1', hasAi: false, ai: {}, aiPending: new Set() }).filter((r) => r.groupId === 'orders');
-  expect(rows.length).toBeGreaterThan(1);
-  for (const r of rows) expect(r).toMatchObject({ groupLink: '/ui/p1/data-marts/orders/data-setup', groupDescription: 'Every **order**' });
 });

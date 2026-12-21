@@ -1,9 +1,10 @@
 import type { CollectionsLike } from './collections';
+import { readFlow } from '../value-flow/store';
 import type { Measure, MetricChoice, MetricFormat, MetricKind, PlanDef, PlanShape, ProjectSettingsV5, RatioSetting } from '../types';
 
 export const EMPTY_SETUP: ProjectSettingsV5 = {
   v: 5, goal: null, coreClasses: [], needleContexts: null, contexts: {}, classes: {}, plans: {}, formats: {}, ratios: [],
-  thresholdPct: 20, dismissed: [], updatedAt: null, updatedBy: null,
+  thresholdPct: 20, dismissed: [], flow: null, updatedAt: null, updatedBy: null,
 };
 
 type Raw = Record<string, unknown>;
@@ -12,16 +13,16 @@ const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const FNS = ['SUM', 'COUNT', 'COUNT_DISTINCT', 'AVG', 'MIN', 'MAX'];
 const FORMATS: MetricFormat[] = ['number', 'percent', 'currency'];
 const SHAPES: PlanShape[] = ['daily', 'cumulative', 'level'];
-const measureOf = (v: unknown): Measure | null => {
+export const measureOf = (v: unknown): Measure | null => {
   const m = obj(v);
   return m && str(m.field) && (m.fn === null || FNS.includes(m.fn as string)) ? { field: m.field, fn: m.fn as Measure['fn'] } : null;
 };
-const choiceOf = (v: unknown): MetricChoice | null => {
+export const choiceOf = (v: unknown): MetricChoice | null => {
   const c = obj(v); const measure = measureOf(c?.measure);
   if (!c || !str(c.martId) || !measure || !(c.kind === 'flow' || c.kind === 'level')) return null;
   return { martId: c.martId, measure, dateField: str(c.dateField) ? c.dateField : null, kind: c.kind as MetricKind, alias: str(c.alias) ? c.alias : measure.field };
 };
-const planOf = (v: unknown): PlanDef | null => {
+export const planOf = (v: unknown): PlanDef | null => {
   const p = obj(v); const measure = measureOf(p?.measure);
   return p && str(p.martId) && measure && str(p.dateField) && SHAPES.includes(p.shape as PlanShape) ? { martId: p.martId, measure, dateField: p.dateField, shape: p.shape as PlanShape } : null;
 };
@@ -51,6 +52,7 @@ export function readSetup(raw: unknown): ProjectSettingsV5 {
     ratios: (Array.isArray(r.ratios) ? r.ratios : []).map(ratioOf).filter((x): x is RatioSetting => !!x),
     thresholdPct: threshold(r.thresholdPct),
     dismissed: strings(r.dismissed),
+    flow: readFlow(r.flow),
     updatedAt: str(r.updatedAt) ? r.updatedAt : null,
     updatedBy: str(r.updatedBy) ? r.updatedBy : null,
   };
@@ -80,7 +82,7 @@ export async function saveSetup(ctx: CollectionsLike, base: ProjectSettingsV5, n
   const raw = await readRaw(ctx);
   const stored = readSetup(raw);
   if (stored.updatedAt !== base.updatedAt) throw new SettingsConflict(stored.updatedBy, stored.updatedAt);
-  const saved: ProjectSettingsV5 = { ...next, v: 5, updatedAt: now.toISOString(), updatedBy: by };
+  const saved: ProjectSettingsV5 = { ...next, flow: next.flow === undefined ? readFlow(raw.flow) : next.flow, v: 5, updatedAt: now.toISOString(), updatedBy: by };
   const { industry: _i, coreClasses: _c, ...kept } = raw;
   await ctx.collections<unknown>('settings').put('project', { ...kept, ...saved });
   return saved;

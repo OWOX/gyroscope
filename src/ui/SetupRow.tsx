@@ -28,10 +28,12 @@ export interface SetupRowProps {
   /** The row sits in a context cell: its title drops the context name and is not bold. */
   inCell?: boolean;
   onPick: (optionId: string | null) => void; onRetry: () => void; onOpen?: (path: string) => void;
+  /** Switches Settings to another tab, for an option that does only that. */
+  onTab?: (tab: 'value-flow') => void;
 }
 
 /** One setup question: the value now, and for an unanswered row (or on edit) a radio list of the ways to answer it. */
-export function SetupRow({ row, readOnly, saving = false, picked, unset, optionRow, saveCount = 0, martIcons, inCell = false, onPick, onRetry, onOpen }: SetupRowProps) {
+export function SetupRow({ row, readOnly, saving = false, picked, unset, optionRow, saveCount = 0, martIcons, inCell = false, onPick, onRetry, onOpen, onTab }: SetupRowProps) {
   const [changing, setChanging] = useState(false);
   const [more, setMore] = useState(false);
   useEffect(() => { setChanging(false); }, [saveCount]);
@@ -44,10 +46,12 @@ export function SetupRow({ row, readOnly, saving = false, picked, unset, optionR
   // the shape of the radio list comes from the row the pick ran against, not the live draft
   const dismissed = !unset && src.dismissed === true;
   // the option that equals the saved value is "Keep", not a second way to say it; only the first match is hidden
-  const dup = unset || !was || dismissed ? undefined : src.options.find((o) => o.action.kind !== 'open' && o.label === was);
+  const dup = unset || !was || dismissed ? undefined : src.options.find((o) => o.action.kind !== 'open' && o.action.kind !== 'tab' && o.label === was);
   // a dismissed row's "Not needed" is already its "no", so the options that decline are left out
-  const choices = src.options.filter((o) => o.action.kind !== 'open' && o !== dup && !(dismissed && o.declines));
+  const choices = src.options.filter((o) => o.action.kind !== 'open' && o.action.kind !== 'tab' && o !== dup && !(dismissed && o.declines));
   const links = src.options.filter((o) => o.action.kind === 'open');
+  // an option that only switches the tab is always a button, for members too
+  const tabs = src.options.filter((o) => o.action.kind === 'tab');
   // an option marked `keep` is the row's default; the rest list the recommended one first, in an order that doesn't move once picked
   const keepOpt = choices.find((o) => o.keep);
   const rest = choices.filter((o) => o !== keepOpt);
@@ -187,6 +191,7 @@ export function SetupRow({ row, readOnly, saving = false, picked, unset, optionR
           </>
         ) : checks ?? radios}
         {row.state === 'error' && <button type="button" className="gy-link" onClick={onRetry}>Retry</button>}
+        {tabs.map((o) => <button key={o.id} type="button" className="gy-link gy-row-open" onClick={() => o.action.kind === 'tab' && onTab?.(o.action.tab)}>{o.label}</button>)}
         {extras}
       </div>
     </div>

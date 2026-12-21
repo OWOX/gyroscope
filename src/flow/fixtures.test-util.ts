@@ -1,4 +1,5 @@
 import type { ClassNode, MetricDef, Model } from '../types';
+import type { FlowSettings } from '../value-flow/types';
 import type { Blendable, MartDetail, SchemaField } from '../owox/sources';
 
 const f = (name: string, type: string, extra: Partial<SchemaField> = {}): SchemaField => ({ name, type, isPrimaryKey: false, ...extra });
@@ -43,7 +44,7 @@ export const details = new Map<string, MartDetail>([
 ]);
 
 export const blendables = new Map<string, Blendable>([
-  ['O', { availableSources: [{ aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'] }],
+  ['O', { availableSources: [{ aliasPath: 'sessions', dataMartId: 'S', title: 'Sessions', isAccessibleForReporting: true }], mainUniqueCountKeyFields: ['id'], blendedFields: ['source', 'date', 'id'].map((n) => ({ name: `sessions__${n}`, aliasPath: 'sessions', originalFieldName: n })) }],
 ]);
 
 /** The same model with four more driver classes: seven in all. */
@@ -51,3 +52,17 @@ export const modelWith7 = {
   ...model,
   classes: [...model.classes, ...['x1', 'x2', 'x3', 'x4'].map((id) => cls(id, id, { depth: 3 }))],
 } as Model;
+
+const factOf = (id: string) => ({ martId: id, measure: { field: 'id', fn: 'COUNT_DISTINCT' as const }, dateField: 'date', kind: 'flow' as const, alias: id });
+
+/** The goal that makes the class of this Data Mart the critical class of `flowOf`. */
+export const goalFor = (martId: string) => ({ ...factOf(martId), plan: null });
+
+/** A saved value flow: one class per id, each leading to the next, so the last id is the critical class and the first is the farthest from it. Each class takes its entity from the Data Mart of the same id and holds one metric on it. */
+export const flowOf = (ids: string[]): FlowSettings => ({
+  classes: ids.map((id, order) => ({
+    id: `fc-${id}`, name: id, entityMartId: id, order, dimensions: [],
+    metrics: [{ id: `${id}:id:COUNT_DISTINCT`, name: id, fact: factOf(id), plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }],
+  })),
+  links: ids.slice(1).map((id, i) => ({ id: `fl-${i}`, from: { classId: `fc-${ids[i]}`, metricId: null }, to: { classId: `fc-${id}`, metricId: null }, name: '' })),
+});

@@ -5,10 +5,10 @@ import type { FlowData } from './fold';
 import { TOTAL_KEY } from './keys';
 import type { FlowStep } from './types';
 
-const sessionsStep: FlowStep = { classId: 'S', martId: 'S', title: 'Sessions', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Sessions', dateField: 'date', stack: { path: 'source', label: 'Source', boolean: false } };
-const ordersStep: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'metric', metricId: 'O:revenue:SUM' }, measure: { field: 'revenue', fn: 'SUM' }, metricLabel: 'Sum of Revenue', unit: 'Revenue', dateField: 'date', stack: null };
+const sessionsStep: FlowStep = { classId: 'S', martId: 'S', title: 'Sessions', metric: { kind: 'uniqueCount' }, measure: null, metricLabel: 'Count unique', unit: 'Sessions', dateField: 'date', stack: { path: 'source', label: 'Source', boolean: false }, parent: 1, col: 0 };
+const ordersStep: FlowStep = { classId: 'O', martId: 'O', title: 'Orders', metric: { kind: 'metric', metricId: 'O:revenue:SUM' }, measure: { field: 'revenue', fn: 'SUM' }, metricLabel: 'Sum of Revenue', unit: 'Revenue', dateField: 'date', stack: null, parent: null, col: 1 };
 const steps = [sessionsStep, ordersStep];
-const data: FlowData = { steps: [[{ key: 'google', value: 60 }, { key: 'bing', value: 40 }], [{ key: TOTAL_KEY, value: 30 }]], links: [[{ source: 'google', target: TOTAL_KEY, from: 50, to: 20 }]], negative: false, capped: false, empty: false };
+const data: FlowData = { steps: [[{ key: 'google', value: 60 }, { key: 'bing', value: 40 }], [{ key: TOTAL_KEY, value: 30 }]], links: [[{ source: 'google', target: TOTAL_KEY, from: 50, to: 20 }], []], negative: false, capped: false, empty: false };
 const chart = (over: Partial<Parameters<typeof FlowChart>[0]> = {}) => <FlowChart data={data} steps={steps} xs={[0, 300]} width={320} collapsed={new Set()} onNode={() => {}} {...over} />;
 
 describe('FlowChart', () => {
@@ -79,6 +79,13 @@ describe('FlowChart', () => {
     const svg = screen.getByRole('group', { name: 'Flow' });
     expect(Number(svg.getAttribute('height'))).toBeGreaterThanOrEqual(360);
     expect(svg.getAttribute('width')).toBe('320');
-    expect(screen.getByRole('table', { hidden: true })).toHaveTextContent('google');
+    expect(screen.getByRole('table', { hidden: true })).toHaveTextContent('Sessions → Orders');
+  });
+
+  it('hands its blocks to onLayout', () => {
+    const onLayout = vi.fn();
+    render(chart({ onLayout }));
+    expect(onLayout).toHaveBeenCalledTimes(1);
+    expect(onLayout.mock.calls[0]![0]).toHaveLength(2);
   });
 });
