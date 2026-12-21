@@ -83,7 +83,7 @@ export function flowWarnings(flow: FlowSettings, graph: Graph, goal: ProjectSett
     }
   }
   const target = targetRef(flow, goal);
-  if (goal && !target) out.push({ classId: null, text: `The target metric ${goal.alias} isn't in the value flow. Star a metric or add one for it.` });
+  if (goal && !target) out.push({ classId: null, text: `The target metric ${goal.alias} isn't in the funnel. Star a metric or add one for it.` });
   const { cut } = coreCut(flow, goal);
   if (cut.length > 0) {
     const names = cut.map((id) => flow.classes.find((c) => c.id === id)!.name).join(', ');

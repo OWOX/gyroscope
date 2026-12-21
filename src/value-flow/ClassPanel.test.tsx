@@ -89,7 +89,7 @@ test('the star is disabled for a joined-mart metric and calls setTarget otherwis
   f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
   const { edit, setTarget } = setup('a', {}, { ...f, links: [] });
   expect(screen.getByRole('button', { name: 'Target metric: Joined' })).toBeDisabled();
-  expect(screen.getByText('Shows on the main canvas once the flow view ships')).toBeInTheDocument();
+  expect(screen.getByText('Shows on the main canvas once the funnel view ships')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
   expect(setTarget).toHaveBeenCalledWith(UID);
   expect(edit).not.toHaveBeenCalled();
@@ -241,7 +241,7 @@ test('Recommended and Recommended dimensions stage on the class', () => {
   fireEvent.click(screen.getByRole('combobox', { name: 'Recommended dimensions' }));
   fireEvent.click(screen.getByRole('option', { name: 'Users · channel' }));
   expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
-  expect(screen.getAllByText('Shown first when Flow is on, on the main canvas. Leave empty to show all.')).toHaveLength(2);
+  expect(screen.getAllByText('Shown first when Funnel is on, on the main canvas. Leave empty to show all.')).toHaveLength(2);
 });
 
 test('a member sees Leads to and the dimensions as text', () => {

@@ -4,8 +4,8 @@ Gyroscope is an OWOX Data Marts plugin that answers one question first: are we o
 
 1. With no date range, the default, the canvas is the ontology view. The class that owns the goal sits in the center, with 3 to 7 core dictionary classes (Customers, Users, Products) around it. Cards show class names only.
 2. With a date range, the canvas is the metrics view. Each card shows one key metric against plan, with a trend, and with a forecast when the range ends in the future. Classes connected to the core ones appear below them: those a calculated field references, and the Data Marts in a context that have a relationship with a core class. A line still means a calculated field.
-3. Settings → Flow holds the business's value flow: classes, each with one entity Data Mart, their metrics with fact, plan and forecast, and cause-and-effect links that run from the classes that start the value to the Company level critical class. The classes form one tree that ends at the Company level critical class. An admin edits it; members read it.
-4. In the metrics view, a member can turn on Flow on the canvas. Its steps are classes of the value tree that the member adds and removes, in tree order, up to 8. Each step has an adjustable metric and a field to split it by, and ribbons show how it carries into the class the step leads to. Click a step's metric to pin its card with the sparkline.
+3. Settings → Funnel holds the business's value flow: classes, each with one entity Data Mart, their metrics with fact, plan and forecast, and cause-and-effect links that run from the classes that start the value to the Company level critical class. The classes form one tree that ends at the Company level critical class. An admin edits it; members read it.
+4. In the metrics view, a member can turn on Funnel on the canvas. Its steps are classes of the value tree that the member adds and removes, in tree order, up to 8. Each step has an adjustable metric and a field to split it by, and ribbons show how it carries into the class the step leads to. Click a step's metric to pin its card with the sparkline.
 
 The [shared ontology spec](docs/superpowers/specs/2026-11-11-shared-ontology-design.md) describes both views.
 
@@ -24,7 +24,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ### Next
 
-1. The Settings → Value flow tab is now named Flow.
+1. The Settings → Value flow tab is now named Funnel, and the Flow button on the canvas is named Funnel.
 2. The value tree sits on a canvas. Classes that are not in the tree are free cards on its left, with a dashed Add class card under them.
 3. A class opens in a sheet on the right instead of a docked panel. It has no name field: a class carries its Data Mart's name.
 4. Every dropdown in the sheet is searchable. A field is picked in one list with its Data Mart shown over it, and recommended dimensions have a search too.

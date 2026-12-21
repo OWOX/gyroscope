@@ -13,7 +13,7 @@ export function metricRows(ctx: Ctx): Row[] {
   const row = make(ctx, 'valueflow.summary', 'valueflow.summary', 'metrics', {}, {
     state: 'done', severity: 'notice',
     current: `${count(flow.classes.length, 'class', 'classes')}, ${count(flow.links.length, 'link', 'links')}, ${count(unplanned, 'metric', 'metrics')} without a plan`,
-    options: [{ id: 'valueflow.open', label: 'Open Flow', action: { kind: 'tab', tab: 'value-flow' } }],
+    options: [{ id: 'valueflow.open', label: 'Open Funnel', action: { kind: 'tab', tab: 'value-flow' } }],
   });
   return [{ ...row, dismissable: false }];
 }

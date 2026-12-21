@@ -51,18 +51,18 @@ describe('shown classes', () => {
     expect(arrange(['revenue', 'visitors'], ctx).parent).toEqual([1, null]);
   });
   it('refuses a removal that leaves a pair with no relationship', () => {
-    expect(removeProblem(['revenue', 'users', 'visitors', 'ads'], 'visitors', ctx)).toBe("Ad campaigns and Users have no relationship, so the flow can't join them");
+    expect(removeProblem(['revenue', 'users', 'visitors', 'ads'], 'visitors', ctx)).toBe("Ad campaigns and Users have no relationship, so the funnel can't join them");
   });
   it('names the class that would connect an added one', () => {
     expect(addProblem(['revenue', 'users'], 'ads', ctx)).toBe('Ad campaigns and Users have no relationship. Show Visitors to connect them');
   });
   it('says the flow can not join them when no class between would help', () => {
-    expect(addProblem(['revenue', 'users', 'visitors'], 'ads', { ...ctx, blendables: blend(JOINS.filter(([, b]) => b !== 'ads')) })).toBe("Ad campaigns and Visitors have no relationship, so the flow can't join them");
+    expect(addProblem(['revenue', 'users', 'visitors'], 'ads', { ...ctx, blendables: blend(JOINS.filter(([, b]) => b !== 'ads')) })).toBe("Ad campaigns and Visitors have no relationship, so the funnel can't join them");
   });
   it('refuses a ninth class', () => {
     const ids = Array.from({ length: 9 }, (_, i) => `c${i + 1}`);
     const wide: ShownCtx = { ...ctx, flow: flowOf(ids, ids.slice(0, -1).map((id, i) => [id, ids[i + 1]!])), goal: { ...goal!, martId: 'c9', measure: goal!.measure }, model: modelOf(ids), details: detailsOf(ids), blendables: undefined };
-    expect(addProblem(ids.slice(1), 'c1', wide)).toBe('A flow takes up to 8 classes');
+    expect(addProblem(ids.slice(1), 'c1', wide)).toBe('A funnel takes up to 8 classes');
   });
   it('a class whose only addable metric is in Settings but not on the card can be a step', () => {
     const sumFact = { martId: 'visitors', measure: { field: 'sessions', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Sessions' };
@@ -70,14 +70,14 @@ describe('shown classes', () => {
     const details = new Map(ctx.details!).set('visitors', { id: 'visitors', title: 'visitors', fields: [{ name: 'sessions', type: 'FLOAT', isPrimaryKey: false }, { name: 'date', type: 'DATE', isPrimaryKey: false }] } as unknown as MartDetail);
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow, details, model: modelOf(IDS, ['visitors']) })).toBeNull();
   });
-  it('refuses the last removal', () => { expect(removeProblem(['revenue', 'users'], 'users', ctx)).toBe('A flow needs 2 or more classes'); });
+  it('refuses the last removal', () => { expect(removeProblem(['revenue', 'users'], 'users', ctx)).toBe('A funnel needs 2 or more classes'); });
   it('refuses a class that can not be a step, in order', () => {
     expect(addProblem(['revenue', 'users'], 'tickets', ctx)).toBe("Support tickets isn't in the tree");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, model: modelOf(IDS.filter((x) => x !== 'visitors')) })).toBe("Visitors isn't on the canvas");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, visibleIds: new Set(IDS.filter((x) => x !== 'visitors')) })).toBe("You don't have access to Visitors");
     expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, details: detailsOf(IDS.filter((x) => x !== 'visitors')) })).toBe("You don't have access to Visitors");
     const noMetrics = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'visitors' ? { ...c, metrics: [] } : c)) };
-    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow: noMetrics, model: modelOf(IDS, ['visitors']) })).toBe('Visitors has no metric a flow can add up');
+    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow: noMetrics, model: modelOf(IDS, ['visitors']) })).toBe('Visitors has no metric a funnel can add up');
   });
   it('addOptions lists the tree in board order with depth, never unplaced classes', () => {
     expect(addOptions(['revenue', 'users'], ctx).map((o) => [o.name, o.depth])).toEqual([['Visitors', 2], ['Ad campaigns', 3], ['Emails', 3], ['Partners', 1]]);
@@ -97,22 +97,22 @@ describe('shown classes', () => {
     expect(resolveShown(null, ctx)).toEqual({ ids: defaultShown(ctx), dropped: [] });
   });
   it('flowBlocker names what is missing', () => {
-    expect(flowBlocker({ range: false, ctx })).toBe('Pick a date range to see a flow');
-    expect(flowBlocker({ range: true, ctx: null })).toBe("An admin hasn't set up the value flow yet");
-    expect(flowBlocker({ range: true, ctx: { ...ctx, goal: null } })).toBe('The value flow has no Company level critical class yet');
+    expect(flowBlocker({ range: false, ctx })).toBe('Pick a date range to see a funnel');
+    expect(flowBlocker({ range: true, ctx: null })).toBe("An admin hasn't set up the funnel yet");
+    expect(flowBlocker({ range: true, ctx: { ...ctx, goal: null } })).toBe('The funnel has no Company level critical class yet');
     const onlyRevenue: ShownCtx = { ...ctx, flow: flowOf(['revenue'], []) };
     expect(flowBlocker({ range: true, ctx: onlyRevenue })).toBe('Nothing leads to Revenue yet');
     const hiddenRevenue: ShownCtx = { ...ctx, visibleIds: new Set(IDS.filter((x) => x !== 'revenue')) };
     expect(flowBlocker({ range: true, ctx: hiddenRevenue })).toBe("You don't have access to Revenue");
     const noUsersMetrics = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'users' ? { ...c, metrics: [] } : c)) };
-    expect(flowBlocker({ range: true, ctx: { ...ctx, flow: noUsersMetrics, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
-    expect(flowBlocker({ range: true, ctx: { ...ctx, blendables: new Map() } })).toBe("Users and Revenue have no relationship, so the flow can't join them");
+    expect(flowBlocker({ range: true, ctx: { ...ctx, flow: noUsersMetrics, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a funnel can add up');
+    expect(flowBlocker({ range: true, ctx: { ...ctx, blendables: new Map() } })).toBe("Users and Revenue have no relationship, so the funnel can't join them");
     expect(flowBlocker({ range: true, ctx })).toBeNull();
   });
   it('a class whose only Settings metric is on a missing field and that has no count is not a step', () => {
     const deadMetric = { id: 'users:gone:SUM', name: 'Gone', fact: { martId: 'users', measure: { field: 'gone', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'gone' }, recommended: true };
     const flow = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'users' ? { ...c, metrics: [deadMetric] } : c)) } as unknown as FlowSettings;
-    expect(flowBlocker({ range: true, ctx: { ...ctx, flow, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
+    expect(flowBlocker({ range: true, ctx: { ...ctx, flow, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a funnel can add up');
   });
   it('skips the schema checks until details and blendables load', () => {
     expect(flowBlocker({ range: true, ctx: { ...ctx, details: undefined, blendables: undefined } })).toBeNull();

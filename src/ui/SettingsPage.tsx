@@ -7,7 +7,7 @@ import { ValueFlowTab } from '../value-flow/ValueFlowTab';
 import type { ComponentProps } from 'react';
 
 export type SettingsTab = 'general' | 'setup' | 'value-flow' | 'schedules';
-const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'setup', label: 'Setup' }, { id: 'value-flow', label: 'Flow' }, { id: 'schedules', label: 'Schedules' }];
+const TABS: { id: SettingsTab; label: string }[] = [{ id: 'general', label: 'General' }, { id: 'setup', label: 'Setup' }, { id: 'value-flow', label: 'Funnel' }, { id: 'schedules', label: 'Schedules' }];
 /** What the Flow tab shows; the flow stages next to the Setup picks and shares their Save. */
 export type ValueFlowProps = ComponentProps<typeof ValueFlowTab>;
 

@@ -472,7 +472,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
     open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
-    notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the value flow yet." : null,
+    notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the funnel yet." : null,
   } : null;
   return { props, settings: loaded?.settings ?? null, reload, valueFlow };
 }

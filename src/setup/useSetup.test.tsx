@@ -991,7 +991,7 @@ describe('value flow', () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store, { isAdmin: false });
     expect(result.current.valueFlow!.readOnly).toBe(true);
-    expect(result.current.valueFlow!.notice).toBe("An admin hasn't saved the value flow yet.");
+    expect(result.current.valueFlow!.notice).toBe("An admin hasn't saved the funnel yet.");
     await act(async () => result.current.valueFlow!.open());
     await act(async () => result.current.valueFlow!.edit(rename(result)));
     expect(result.current.props.dirty).toBe(0);
@@ -999,7 +999,7 @@ describe('value flow', () => {
   });
 });
 
-test('the Open Flow option switches a tab and is never staged', async () => {
+test('the Open Funnel option switches a tab and is never staged', async () => {
   const { result } = renderHook(() => useSetup({ owox: owox(), store: memoryCollections(), generateWith: null, isAdmin: true, by: 'Ann', projectId: 'p1', now: () => new Date(), open: vi.fn(), onModel: vi.fn() }));
   await act(() => result.current.reload());
   const summary = result.current.props.rows.find((r) => r.id === 'valueflow.summary')!;

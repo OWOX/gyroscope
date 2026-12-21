@@ -11,7 +11,7 @@ import { causesOf, leadsTo, reorder, setLeadsTo } from './tree';
 import { ON_CARD_MAX, type FlowClass, type FlowLink, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
-const HINT = 'Shown first when Flow is on, on the main canvas. Leave empty to show all.';
+const HINT = 'Shown first when Funnel is on, on the main canvas. Leave empty to show all.';
 const MOVE_TARGET = 'Move the target metric first';
 const KEEP_TARGET = 'The business needs a target metric. Star another metric to move it.';
 

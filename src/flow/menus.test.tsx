@@ -29,18 +29,18 @@ describe('stepMenuItems', () => {
     expect(metric.map((i) => i.kind === 'radio' && i.checked)).toEqual([false, true]);
   });
 
-  it('ends with Remove from flow, dimmed with its reason', () => {
+  it('ends with Remove from funnel, dimmed with its reason', () => {
     const onSelect = vi.fn();
-    const items = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: 'A flow needs 2 or more classes', onSelect } });
-    expect(items.at(-1)).toMatchObject({ kind: 'action', label: 'Remove from flow', disabled: true, hint: 'A flow needs 2 or more classes' });
+    const items = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: 'A funnel needs 2 or more classes', onSelect } });
+    expect(items.at(-1)).toMatchObject({ kind: 'action', label: 'Remove from funnel', disabled: true, hint: 'A funnel needs 2 or more classes' });
     const free = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: null, onSelect } }).at(-1)!;
-    expect(free).toMatchObject({ label: 'Remove from flow', disabled: false });
+    expect(free).toMatchObject({ label: 'Remove from funnel', disabled: false });
     if (free.kind === 'action') free.onSelect();
     expect(onSelect).toHaveBeenCalled();
   });
 
-  it('the critical class has no Remove from flow', () => {
-    expect(build().items.map((i) => i.label)).not.toContain('Remove from flow');
+  it('the critical class has no Remove from funnel', () => {
+    expect(build().items.map((i) => i.label)).not.toContain('Remove from funnel');
   });
 
   it('lists No stacking, then the stack fields', () => {
@@ -95,7 +95,7 @@ describe('recommended first', () => {
     expect(labels(metric)).toEqual(['Count', 'Statuses', 'Show all']);
     expect(labels(expand(metric).items)).toEqual(['Revenue', 'Rate', 'Spend']);
     expect(expand(metric).items.map((i) => i.kind === 'radio' && !!i.disabled)).toEqual([false, true, true]);
-    expect(expand(metric).items[2]).toMatchObject({ hint: 'Read from Mart A, not available in the flow yet' });
+    expect(expand(metric).items[2]).toMatchObject({ hint: 'Read from Mart A, not available in the funnel yet' });
   });
 
   it('Metric keeps the current choice visible when it is not recommended', () => {

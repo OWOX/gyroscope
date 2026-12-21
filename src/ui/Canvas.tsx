@@ -322,7 +322,7 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
                 <OntologyCard cls={c} mart={marts?.get(c.id)} goal={false} onPick={onPick && (() => onPick(c.id))} />
               </li>
             ))}
-            {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set classes in Settings, Flow.</li>}
+            {onto.core.length === 0 && !missingNote && <li className="gy-muted gy-empty gy-orbit-empty">No core classes yet. An admin can set classes in Settings, Funnel.</li>}
             {missingNote && <li className={`gy-muted gy-empty ${onto.core.length === 0 ? 'gy-orbit-empty' : 'gy-orbit-note'}`}>{missingNote}</li>}
           </ul>
         ) : flow ? (

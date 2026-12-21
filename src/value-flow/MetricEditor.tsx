@@ -134,7 +134,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
           onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} search="Search fields" />
       </div>
       {isTarget && <p className="gy-vf-note"><button type="button" className="gy-btn" onClick={onOpenSetup} disabled={!onOpenSetup}>Set in Setup, Goal</button></p>}
-      {joined && <p className="gy-vf-note">Shows on the main canvas once the flow view ships</p>}
+      {joined && <p className="gy-vf-note">Shows on the main canvas once the funnel view ships</p>}
       <div className="gy-vf-grid">
         <SeriesPicker fieldLabel={`Plan of ${who}`} dateLabel={`Plan date field of ${who}`} none readOnly={locked} graphNodes={nodes} value={m.plan}
           onChange={(v) => onChange({ ...m, plan: v && { ...v, shape: m.plan?.shape ?? (m.fact.kind === 'level' ? 'level' : 'daily') } })} />

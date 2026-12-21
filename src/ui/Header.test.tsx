@@ -82,20 +82,20 @@ test('no range: Refresh is hidden and the header has no period or update text', 
 });
 
 test('shows the blocker as the disabled Flow button tooltip', () => {
-  render(<FlowButton on={false} blocker="Select 2 or more cards to see a flow" onToggle={() => {}} />);
-  const b = screen.getByRole('button', { name: 'Flow' });
+  render(<FlowButton on={false} blocker="Select 2 or more cards to see a funnel" onToggle={() => {}} />);
+  const b = screen.getByRole('button', { name: 'Funnel' });
   expect(b).toBeDisabled();
-  expect(b).toHaveAccessibleDescription('Select 2 or more cards to see a flow');
+  expect(b).toHaveAccessibleDescription('Select 2 or more cards to see a funnel');
 });
 
 test('the Flow button toggles when enabled', () => {
   const onToggle = vi.fn();
   render(<FlowButton on={false} blocker={null} onToggle={onToggle} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Flow', pressed: false }));
+  fireEvent.click(screen.getByRole('button', { name: 'Funnel', pressed: false }));
   expect(onToggle).toHaveBeenCalled();
 });
 
 test('the flow slot comes first in the range row', () => {
   const { container } = render(controls({ flow: <FlowButton on blocker={null} onToggle={() => {}} /> }));
-  expect(container.querySelector('.gy-range')!.firstElementChild).toBe(screen.getByRole('button', { name: 'Flow' }));
+  expect(container.querySelector('.gy-range')!.firstElementChild).toBe(screen.getByRole('button', { name: 'Funnel' }));
 });

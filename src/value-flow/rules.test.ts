@@ -81,10 +81,10 @@ test('flowWarnings reports a class whose Data Mart could not be read', () => {
 test('flowWarnings says so when the goal has no metric in the flow, and not when it has', () => {
   const goal = { ...fact('orders', 'revenue'), alias: 'Net revenue', plan: null };
   const none = flow([cls('t', 'orders', 0, [metric('orders', 'other')])]);
-  expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the value flow. Star a metric or add one for it." });
+  expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the funnel. Star a metric or add one for it." });
   expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
   const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
-  expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
+  expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the funnel"))).toBe(false);
 });
 
 test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {
