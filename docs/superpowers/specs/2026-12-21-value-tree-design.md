@@ -1,6 +1,6 @@
 # Value tree: design
 
-Date: 2026, Dec 21. Status: waiting for approval.
+Date: 2026, Dec 21. Status: approved 2026, Dec 21.
 
 This revises the [value flow design](2026-12-17-value-flow-design.md) of 2026, Dec 17. Where the two disagree, this one wins. The value flow is on `feat/value-flow` (pull request 21, open), so no released version has saved flows in the old shape.
 
@@ -16,7 +16,7 @@ Settings asks the admin for causation twice: a stage column for each class, and 
 
 ## Agreed with the admin (2026, Dec 21)
 
-1. The tree is strict: each class leads to exactly one class, and the revenue class is the root (option 5.1 in the chat).
+1. The tree is strict: each class leads to exactly one class, and every path ends at the revenue class (option 5.1 in the chat).
 2. A class's horizontal position is computed from the tree. Stage columns leave Settings.
 3. In the Flow view a middle class may be absent. Its neighbours connect directly, with no hidden class between them.
 4. Build by extending what exists (option 3.1 in the chat): keep `links`, add the one-outgoing-link rule, join two shown classes directly, teach the hand-made chart merging branches. No new dependency.
@@ -41,14 +41,14 @@ Settings asks the admin for causation twice: a stage column for each class, and 
 | Concept | Meaning | Example |
 |---|---|---|
 | Tree | The project's classes joined by "leads to" links | Ad campaigns → Visitors → Users → Revenue |
-| Root | The one class in the tree that leads to nothing. It holds the target metric | Revenue |
-| Leads to | A class's single link toward the root | Visitors leads to Users |
-| Depth | Links between a class and the root. The root is 0 | Visitors is 2 |
-| Unplaced class | A class with no path to the root. It is defined but not in the tree | Support tickets |
+| Company level critical class | The class every other class leads to, directly or through others. It leads to nothing and holds the target metric. "Critical class" for short in this document; the interface always writes the full name. The admin asked for this name over "root", because a root leads the others and here every flow ends at this class | Revenue |
+| Leads to | A class's single link toward the critical class | Visitors leads to Users |
+| Depth | Links between a class and the critical class. The critical class is 0 | Visitors is 2 |
+| Unplaced class | A class with no path to the critical class. It is defined but not in the tree | Support tickets |
 | Recommended metric | A metric the admin marks for the Flow view | New users |
 | Recommended dimension | A text or boolean field of the entity Data Mart the admin marks for Stack by | `channel` |
 | Shown class | A class a member has in their Flow view | |
-| Nearest shown class | From a shown class, the first shown class on its path to the root | Visitors → Revenue when Users isn't shown |
+| Nearest shown class | From a shown class, the first shown class on its path to the critical class | Visitors → Revenue when Users isn't shown |
 
 ## Data structure
 
@@ -74,7 +74,7 @@ interface FlowLink {
 }
 ```
 
-The root isn't stored. It is the class that holds the target metric (`targetRef` over Setup's `goal`), so `goal` stays the only stored target, as the Dec 18 revision decided.
+The critical class isn't stored. It is the class that holds the target metric (`targetRef` over Setup's `goal`), so `goal` stays the only stored target, as the Dec 18 revision decided.
 
 A link's metric pair becomes optional (builder's call). A drag or the "+" creates the link at once with both ends null, and the store keeps such a link. The panel shows "Pick the metrics" on it. Nothing reads the pair in this round.
 
@@ -83,7 +83,7 @@ A link's metric pair becomes optional (builder's call). A drag or the "+" create
 ### Reading a flow saved in the Dec 17 shape (builder's call)
 
 1. `stages` and `stageId` are ignored.
-2. When a class has several outgoing links, the first in the saved array stays and the rest drop. A link out of the root drops.
+2. When a class has several outgoing links, the first in the saved array stays and the rest drop. A link out of the critical class drops.
 3. `dimensions` defaults to empty and `recommended` to false.
 4. A flow is no longer null when it has fewer than two stages. It is null only when the `flow` key is absent or not an object.
 5. The result shows as unsaved changes when it differs from what is stored, as any other edit.
@@ -96,15 +96,15 @@ These replace R4 to R7 of the Dec 17 design. R1, R2, R3 and R8 stay.
 |---|---|---|
 | T1 | A class leads to at most one class | Can't be produced: picking a new "leads to" replaces the old link |
 | T2 | Links form no loop | Refused, with a tooltip: "This would make a loop" |
-| T3 | The root leads to nothing | Can't be produced: the root's "Leads to" is read-only ("Holds the target metric"), and the root can't be dragged onto a card. Starring a metric on another class makes that class the root and removes its outgoing link, after a confirmation |
-| T4 | Every other class has a path to the root | A class without one is unplaced and sits in the tray, with a count in the toolbar |
+| T3 | The critical class leads to nothing | Can't be produced: the critical class's "Leads to" is read-only ("Holds the target metric"), and the critical class can't be dragged onto a card. Starring a metric on another class makes that class the critical class and removes its outgoing link, after a confirmation |
+| T4 | Every other class has a path to the critical class | A class without one is unplaced and sits in the tray, with a count in the toolbar |
 | T5 | A recommended dimension is a text or boolean field of the entity Data Mart | The picker lists only those. A saved one that is gone shows the R8 warning |
 
 Warnings never block Save.
 
 ## Settings: the tree board
 
-The board draws the tree and nothing else. The admin never positions a card. A card's column is its depth, with the root in the rightmost column. A card's row comes from its `order` among its siblings, and a class sits level with the middle of the classes that lead to it.
+The board draws the tree and nothing else. The admin never positions a card. A card's column is its depth, with the critical class in the rightmost column. A card's row comes from its `order` among its siblings, and a class sits level with the middle of the classes that lead to it.
 
 ```
  Starts here ────────────────────────────────────────────────────────▶ Revenue
@@ -123,13 +123,13 @@ The board draws the tree and nothing else. The admin never positions a card. A c
  Not in the tree yet (1)   [ Support tickets ]   Drag a class onto the class it leads to
 ```
 
-1. A direction bar across the top replaces the column headers: "Starts here" at the left end, the root's name at the right end, an arrow between them.
-2. A card shows what it shows today: name, entity Data Mart, metrics with their dots, the ★. A recommended metric carries a small "Recommended" mark, and the card foot says "2 recommended dimensions" when the class has any.
+1. A direction bar across the top replaces the column headers: "Starts here" at the left end, the critical class's name at the right end, an arrow between them.
+2. A card shows what it shows today: name, entity Data Mart, metrics with their dots, the ★. The critical class's card carries a "Company level critical class" label. A recommended metric carries a small "Recommended" mark, and the card foot says "2 recommended dimensions" when the class has any.
 3. An arrow runs from a card's right edge to the left edge of the class it leads to. Arrows into one class join into a single line before they reach it. The link's name stays in a pill on the arrow.
 4. **Set what a class leads to.** Drag the card onto another card. While dragging, cards that would make a loop dim, and the card under the pointer shows "Leads to <name>". Dropping on the tray takes the class out of the tree. The classes that lead to the dragged card move with it and keep their links (builder's call), so one wrong drop loses nothing.
 5. **Add a cause.** Each card has a "+" on its left edge. It opens the Data Mart picker and adds a class that leads to this card. "+ Add class" in the toolbar stays and adds to the tray.
 6. **Reorder.** Drag a card up or down among its siblings.
-7. **The tray** under the board holds unplaced classes as small cards. A tray card that other classes lead to shows "+2 causes" and carries them along when dragged back. The tray draws no arrows. With no root (no goal, or the goal's class isn't in the flow), the board shows a slot at the right that isn't a drop target: "Star the target metric to set the revenue class".
+7. **The tray** under the board holds unplaced classes as small cards. A tray card that other classes lead to shows "+2 causes" and carries them along when dragged back. The tray draws no arrows. With no critical class (no goal, or the goal's class isn't in the flow), the board shows a slot at the right that isn't a drop target: "Star the target metric to set the Company level critical class".
 8. **Keyboard and screen readers.** The class panel's "Leads to" select does everything a drag does. The board is a `tree` for assistive technology, with each class a `treeitem` under the class it leads to.
 9. Removing a class with causes asks first. Each cause goes to the tray with its own causes still attached.
 10. Read-only for members, as today: no handles, no "+", no drag.
@@ -144,19 +144,19 @@ The board draws the tree and nothing else. The admin never positions a card. A c
 
 ### First open
 
-The proposal keeps its Dec 17 rule of reproducing the current settings. The goal's class becomes the root. Every core class goes to the tray, because nothing saved says what it leads to and a guessed cause would look like a fact. The board opens with a one-line hint: "Drag each class onto the class it leads to".
+The proposal keeps its Dec 17 rule of reproducing the current settings. The goal's class becomes the critical class. Every core class goes to the tray, because nothing saved says what it leads to and a guessed cause would look like a fact. The board opens with a one-line hint: "Drag each class onto the class it leads to".
 
 ### Write-back to the legacy keys
 
-Unchanged, except `coreClasses` (builder's call). The 7-class cut keeps the classes nearest the root, then by `order`, with unplaced classes cut first. The kept classes are then written deepest first, so the main canvas still reads left to right. The toolbar note names the classes that were cut. Cutting from the far end keeps the Flow view's default path to the root whole.
+Unchanged, except `coreClasses` (builder's call). The 7-class cut keeps the classes nearest the critical class, then by `order`, with unplaced classes cut first. The kept classes are then written deepest first, so the main canvas still reads left to right. The toolbar note names the classes that were cut. Cutting from the far end keeps the Flow view's default path to the critical class whole.
 
 ## Flow view
 
 ### Which classes are shown
 
 1. A member's preferences get `shown: string[] | null` (entity Data Mart ids, as the other step preferences use). `null` means the member hasn't chosen, and the default applies. The old `selected` list stays ignored.
-2. **Default.** The root, then the first class that leads to it, then the first that leads to that one, and so on to a leaf or to 8 classes. A class that can't be a step (see "When a class can't be added") ends the walk.
-3. **The root is always shown** and has no Remove (builder's call: every ribbon needs a class to end at, and the tree's point is the path to revenue).
+2. **Default.** The critical class, then the first class that leads to it, then the first that leads to that one, and so on to a leaf or to 8 classes. A class that can't be a step (see "When a class can't be added") ends the walk.
+3. **The critical class is always shown** and has no Remove (builder's call: every ribbon needs a class to end at, and the tree's point is the path to revenue).
 4. **Add.** "+ Add class" in the Flow toolbar opens a menu of the tree's classes that aren't shown, indented by depth and in board order. Unplaced classes aren't listed.
 5. **Remove.** "Remove from flow" in the step's menu.
 6. The limit stays 8 shown classes (`FLOW_MAX`).
@@ -175,20 +175,20 @@ The menu item is dimmed and its hint says why. Checks run in this order.
 
 Check 4 covers adding (the new class to its nearest shown class, and each shown class whose nearest shown class becomes the new one) and removing (each class that led to the removed one, to its new nearest shown class).
 
-The Flow button is off, with a tooltip, when there is no saved tree, no root, or the default can't reach 2 classes. If a saved `shown` list no longer passes the checks (the tree or the relationships changed), the classes that fail drop from the view and a toolbar note names them.
+The Flow button is off, with a tooltip, when there is no saved tree, no critical class, or the default can't reach 2 classes. If a saved `shown` list no longer passes the checks (the tree or the relationships changed), the classes that fail drop from the view and a toolbar note names them.
 
 ### Layout
 
-1. Columns are counted among the shown classes only: a shown class's column is the number of shown classes on its path to the root. The root is rightmost. A skipped class leaves no gap.
+1. Columns are counted among the shown classes only: a shown class's column is the number of shown classes on its path to the critical class. The critical class is rightmost. A skipped class leaves no gap.
 2. Several classes can share a column. They split the column's height evenly, top to bottom in board order, so a class sits near the classes that lead to it. Each class keeps its own scale, as each step does today.
 3. Each class has its icon and its metric button above its own block, not above the column.
 4. Each class's ribbons go to its nearest shown class. When several classes lead into one, the left edge of each target node is split evenly between them, and each class's ribbons are drawn inside its share (builder's call, marked for review: the same revenue can come through a campaign and an email, so the shares can't be added up; a ribbon's tooltip gives the real numbers). A ribbon's width is measured on the target's own scale and then shrunk to the share. It is never stretched, so a class that brings 10% of revenue draws a tenth as wide as one that brings all of it, and the rest of its share stays empty.
-5. Collapse works as today. The root has no Collapse.
+5. Collapse works as today. The critical class has no Collapse.
 
 ### Queries
 
 1. One node read per shown class, as today.
-2. One link read per shown class other than the root: the class and its nearest shown class, joined by `joinOf` over the OWOX relationship path. No read touches a class that isn't shown.
+2. One link read per shown class other than the critical class: the class and its nearest shown class, joined by `joinOf` over the OWOX relationship path. No read touches a class that isn't shown.
 3. The read cache, the pool of 4 and the row limits don't change.
 
 ### Metric and Stack by menus
