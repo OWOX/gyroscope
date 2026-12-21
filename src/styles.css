@@ -956,10 +956,10 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-links { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; overflow: visible; pointer-events: none; }
 .gy-vf-path { fill: none; stroke: var(--muted-foreground); stroke-width: 1.5; opacity: 0.7; }
 .gy-vf-path.gy-vf-sel { stroke: var(--primary); stroke-width: 2; opacity: 1; }
-.gy-vf-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; }
-/* an arrow's two handles show only while the pointer is on that arrow, so the hidden handles of arrows that share an arrowhead never take the pointer */
+.gy-vf-hit { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; touch-action: none; }
+/* an arrow's two handles show only while it is the hovered arrow (kept in script, since arrows that share an arrowhead share its hover area), so a hidden handle never takes the pointer */
 .gy-vf-handle { fill: var(--primary); stroke: var(--card); stroke-width: 1.5; opacity: 0; pointer-events: none; cursor: grab; touch-action: none; transition: opacity 0.12s; }
-g:hover > .gy-vf-handle { opacity: 1; pointer-events: all; }
+g[data-hover] > .gy-vf-handle { opacity: 1; pointer-events: all; }
 .gy-vf-links[data-dragging] .gy-vf-hit, .gy-vf-links[data-dragging] .gy-vf-handle { pointer-events: none; }
 .gy-vf-links[data-dragging] .gy-vf-handle { opacity: 0; }
 .gy-vf-links[data-dragging] g[data-moving] .gy-vf-handle { opacity: 1; }

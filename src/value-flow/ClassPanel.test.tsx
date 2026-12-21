@@ -241,7 +241,7 @@ test('Recommended and Recommended dimensions stage on the class', () => {
   fireEvent.click(screen.getByRole('combobox', { name: 'Recommended dimensions' }));
   fireEvent.click(screen.getByRole('option', { name: 'Users · channel' }));
   expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
-  expect(screen.getAllByText('Shown first in the Flow view. Leave empty to show all.')).toHaveLength(2);
+  expect(screen.getAllByText('Shown first when Flow is on, on the main canvas. Leave empty to show all.')).toHaveLength(2);
 });
 
 test('a member sees Leads to and the dimensions as text', () => {

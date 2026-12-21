@@ -1,4 +1,4 @@
-import { cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
+import { act, cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import { FlowBoard } from './FlowBoard';
@@ -507,6 +507,81 @@ describe('arrow handles', () => {
     expect(document.querySelector('.gy-vf-ghost')).toBeNull();
     release();
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  describe('hovering arrows that share an arrowhead', () => {
+    const own = (id: string) => document.querySelector(`[data-link-id="${id}"] > .gy-vf-hit`)!;
+    const stubHit = (to: string) => document.querySelector(`[data-stub-hit-to="${to}"]`)!;
+    const hovered = () => [...document.querySelectorAll('g[data-hover]')].map((g) => g.getAttribute('data-link-id'));
+
+    it.each([['ads-visitors', 'emails-visitors'], ['emails-visitors', 'ads-visitors']])('%s stays hovered over the shared stub and its end handle takes the grab; so does its sibling %s', (a, b) => {
+      const { onChange } = setup();
+      fireEvent.pointerEnter(own(a));
+      expect(hovered()).toEqual([a]);
+      fireEvent.pointerLeave(own(a));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual([a]);
+      grab(a, 'end');
+      move(cardEl('users'));
+      release();
+      expect(leadsTo(next(onChange), a.split('-')[0]!)?.to.classId).toBe('users');
+      // the sibling is only hovered by entering its own curve
+      cleanup();
+      setup();
+      fireEvent.pointerEnter(own(b));
+      fireEvent.pointerLeave(own(b));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual([b]);
+    });
+
+    it('the hovered arrow changes only when the pointer enters another arrow\'s own curve', () => {
+      setup();
+      fireEvent.pointerEnter(own('ads-visitors'));
+      fireEvent.pointerEnter(stubHit('visitors'));
+      expect(hovered()).toEqual(['ads-visitors']);
+      fireEvent.pointerEnter(own('emails-visitors'));
+      expect(hovered()).toEqual(['emails-visitors']);
+    });
+
+    it('with nothing hovered the stub picks the first arrow into its class', () => {
+      setup();
+      fireEvent.pointerEnter(stubHit('revenue'));
+      expect(hovered()).toEqual(['users-revenue']);
+    });
+
+    it('the hovered arrow paints last, and clears a moment after the pointer leaves the arrows', () => {
+      vi.useFakeTimers();
+      try {
+        setup();
+        fireEvent.pointerEnter(own('ads-visitors'));
+        const order = [...document.querySelectorAll('g[data-link-id]')].map((g) => g.getAttribute('data-link-id'));
+        expect(order.at(-1)).toBe('ads-visitors');
+        fireEvent.pointerLeave(own('ads-visitors'));
+        fireEvent.pointerEnter(handle('ads-visitors', 'end'));
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual(['ads-visitors']);
+        fireEvent.pointerLeave(handle('ads-visitors', 'end'));
+        expect(hovered()).toEqual(['ads-visitors']);
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a touch on an arrow hovers it, so the next touch can take a handle', () => {
+      setup();
+      fireEvent.pointerDown(own('emails-visitors'), { pointerType: 'touch', button: 0 });
+      expect(hovered()).toEqual(['emails-visitors']);
+    });
+
+    it('the end handle sits on the arrowhead, 5 px before the tip, and stubs paint before the arrows', () => {
+      setup();
+      const tip = Number(document.querySelector('[data-stub-to="visitors"]')!.getAttribute('d')!.match(/L(-?[\d.]+)/)![1]);
+      expect(Number(handle('ads-visitors', 'end').getAttribute('cx'))).toBe(tip - 5);
+      expect(Number(handle('emails-visitors', 'end').getAttribute('cx'))).toBe(tip - 5);
+      const all = [...document.querySelectorAll('[data-stub-to], g[data-link-id]')];
+      const lastStub = all.map((e) => e.hasAttribute('data-stub-to')).lastIndexOf(true);
+      expect(all.slice(0, lastStub + 1).every((e) => e.hasAttribute('data-stub-to'))).toBe(true);
+    });
   });
 
   it('only the primary button grabs a handle', () => {

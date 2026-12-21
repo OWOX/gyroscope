@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { uniqueCountMetric } from '../model/derive';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
@@ -26,8 +26,8 @@ interface Props {
   children?: ReactNode;
 }
 
-/** `s*` is where the arrow starts, `e*` its handle near the end, and `tip*` where the arrowhead lands. */
-interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number; hit: string; sx: number; sy: number; ex: number; ey: number; tipX: number; tipY: number }
+/** `s*` is where the arrow starts and where its beginning handle sits, `tip*` where the arrowhead lands, and `e*` its end handle, which sits on the arrowhead `END_BACK` before the tip. */
+interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number; sx: number; sy: number; ex: number; ey: number; tipX: number; tipY: number }
 /** The last segment of the arrows into one class: from the point they meet to the class's left edge. */
 interface Stub { to: string; d: string; from: string[] }
 /** Where a dragged card is over another: its upper or lower third reorders siblings, the middle leads to it. */
@@ -38,6 +38,9 @@ const MEET = 16;
 
 /** How far the centre of an arrow's end handle sits before its tip, so it covers the arrowhead and not the card. */
 const END_BACK = 5;
+
+/** How long an arrow's handles stay after the pointer leaves the arrows and handles, so it can cross a gap between them. */
+const HOVER_LINGER = 200;
 
 /** How far the pointer must move from the handle before a grab becomes a drag, so a plain click changes nothing. */
 const DRAG_FROM = 4;
@@ -129,6 +132,12 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const [canvasOver, setCanvasOver] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [arrow, setArrow] = useState<ArrowDrag | null>(null);
+  // the arrow whose handles show; it changes on entering another arrow's own curve, not on the shared stub
+  const [hover, setHover] = useState<string | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const keepHover = () => clearTimeout(hoverTimer.current);
+  const letGo = () => { clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setHover(null), HOVER_LINGER); };
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const arrowRef = useRef<ArrowDrag | null>(null);
   const layout = boardLayout(flow, criticalId);
   const depth = depths(flow, criticalId);
@@ -157,7 +166,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         const mx = (x1 + meet) / 2;
         links.push({
           id: l.id, from: l.from.classId, to: l.to.classId, name: l.name, d: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${meet} ${y2}`, mx, my: (y1 + y2) / 2,
-          hit: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${meet} ${y2}L${edge} ${y2}`, sx: x1, sy: y1, ex: edge - END_BACK, ey: y2, tipX: edge, tipY: y2,
+          sx: x1, sy: y1, ex: edge - END_BACK, ey: y2, tipX: edge, tipY: y2,
         });
         const stub = stubs.get(l.to.classId);
         if (stub) stub.from.push(l.from.classId);
@@ -393,19 +402,27 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
             </defs>
             {geo.stubs.map((st) => {
               const sel = selectedId !== null && (st.to === selectedId || st.from.includes(selectedId));
-              return <path key={st.to} data-stub-to={st.to} d={st.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />;
+              // over the stub the hovered arrow into this class stays hovered; with none, the first arrow into it is
+              const overStub = () => { keepHover(); setHover((h) => (geo.links.some((g) => g.id === h && g.to === st.to) ? h : geo.links.find((g) => g.to === st.to)?.id ?? null)); };
+              return (
+                <Fragment key={st.to}>
+                  <path data-stub-to={st.to} d={st.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />
+                  {!readOnly && <path data-stub-hit-to={st.to} d={st.d} className="gy-vf-hit" onPointerEnter={overStub} onPointerLeave={letGo} onPointerDown={(e) => { if (e.pointerType !== 'mouse') overStub(); }} />}
+                </Fragment>
+              );
             })}
-            {geo.links.map((g) => {
+            {/* the hovered arrow paints last, so its handles take the pointer over its siblings' */}
+            {[...geo.links].sort((a, b) => Number(a.id === hover) - Number(b.id === hover)).map((g) => {
               const sel = selectedId !== null && (g.from === selectedId || g.to === selectedId);
               const w = g.name.length * 6.2 + 14;
               return (
-                <g key={g.id} data-link-id={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined} data-moving={dragged?.linkId === g.id || undefined}>
+                <g key={g.id} data-link-id={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined} data-moving={dragged?.linkId === g.id || undefined} data-hover={(!readOnly && hover === g.id) || undefined}>
                   <path d={g.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} />
-                  {!readOnly && <path d={g.hit} className="gy-vf-hit" />}
+                  {!readOnly && <path d={g.d} className="gy-vf-hit" onPointerEnter={() => { keepHover(); setHover(g.id); }} onPointerLeave={letGo} onPointerDown={(e) => { if (e.pointerType !== 'mouse') setHover(g.id); }} />}
                   {g.name && <rect x={g.mx - w / 2} y={g.my - 10} width={w} height={20} rx={10} className="gy-vf-pill" />}
                   {g.name && <text x={g.mx} y={g.my + 4} textAnchor="middle" className="gy-vf-lbl">{g.name}</text>}
-                  {!readOnly && <circle data-handle="start" cx={g.sx} cy={g.sy} r={5} className="gy-vf-handle" onPointerDown={grab(g.id, 'start')} />}
-                  {!readOnly && <circle data-handle="end" cx={g.ex} cy={g.ey} r={5} className="gy-vf-handle" onPointerDown={grab(g.id, 'end')} />}
+                  {!readOnly && <circle data-handle="start" cx={g.sx} cy={g.sy} r={5} className="gy-vf-handle" onPointerEnter={keepHover} onPointerLeave={letGo} onPointerDown={grab(g.id, 'start')} />}
+                  {!readOnly && <circle data-handle="end" cx={g.ex} cy={g.ey} r={5} className="gy-vf-handle" onPointerEnter={keepHover} onPointerLeave={letGo} onPointerDown={grab(g.id, 'end')} />}
                 </g>
               );
             })}
