@@ -556,13 +556,33 @@ describe('arrow handles', () => {
         fireEvent.pointerEnter(own('ads-visitors'));
         const order = [...document.querySelectorAll('g[data-link-id]')].map((g) => g.getAttribute('data-link-id'));
         expect(order.at(-1)).toBe('ads-visitors');
-        fireEvent.pointerLeave(own('ads-visitors'));
+        fireEvent.pointerLeave(own('ads-visitors'), { pointerType: 'mouse' });
         fireEvent.pointerEnter(handle('ads-visitors', 'end'));
         act(() => { vi.advanceTimersByTime(500); });
         expect(hovered()).toEqual(['ads-visitors']);
-        fireEvent.pointerLeave(handle('ads-visitors', 'end'));
+        fireEvent.pointerLeave(handle('ads-visitors', 'end'), { pointerType: 'mouse' });
         expect(hovered()).toEqual(['ads-visitors']);
         act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it('a touch hover survives the pointerleave that follows pointerup, and clears on a pointerdown elsewhere', () => {
+      vi.useFakeTimers();
+      try {
+        setup();
+        fireEvent.pointerDown(own('emails-visitors'), { pointerType: 'touch', button: 0 });
+        fireEvent.pointerUp(own('emails-visitors'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(own('emails-visitors'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(handle('emails-visitors', 'end'), { pointerType: 'touch' });
+        fireEvent.pointerLeave(stubHit('visitors'), { pointerType: 'touch' });
+        act(() => { vi.advanceTimersByTime(500); });
+        expect(hovered()).toEqual(['emails-visitors']);
+        // a touch on the handle itself is not "elsewhere"
+        fireEvent.pointerDown(handle('emails-visitors', 'end'), { pointerType: 'touch', button: 0, pointerId: 3 });
+        fireEvent.pointerUp(document, { pointerType: 'touch', pointerId: 3 });
+        expect(hovered()).toEqual(['emails-visitors']);
+        fireEvent.pointerDown(document.querySelector('.gy-vf-canvas')!, { pointerType: 'touch', button: 0 });
         expect(hovered()).toEqual([]);
       } finally { vi.useRealTimers(); }
     });
@@ -690,6 +710,24 @@ describe('the canvas scrolls by itself while something is dragged to its edge', 
     fireEvent.dragEnd(tickets, { dataTransfer: dataTransfer() });
     frame(); expect(c.scrollLeft).toBe(38);
     expect(frames).toHaveLength(0);
+  });
+
+  it('a card dragged out of the canvas stops the scroll', () => {
+    setup();
+    const c = roomy(50);
+    const tickets = document.querySelector('[data-class-id="tickets"]') as HTMLElement;
+    fireEvent.dragStart(tickets, { dataTransfer: dataTransfer() });
+    const over = createEvent.dragOver(document.querySelector('[data-class-id="users"]')!, { dataTransfer: dataTransfer() });
+    Object.defineProperty(over, 'clientX', { value: 10 });
+    fireEvent(document.querySelector('[data-class-id="users"]')!, over);
+    frame(); expect(c.scrollLeft).toBe(38);
+    // leaving to a card inside the canvas keeps it going; leaving the canvas stops it
+    const leave = (to: Element) => { const ev = createEvent.dragLeave(canvas()); Object.defineProperty(ev, 'relatedTarget', { value: to }); fireEvent(canvas(), ev); };
+    leave(document.querySelector('[data-class-id="users"]')!);
+    expect(frames).toHaveLength(1);
+    leave(document.body);
+    expect(frames).toHaveLength(0);
+    frame(); expect(c.scrollLeft).toBe(38);
   });
 
   it('cancels its animation frame on Escape and on unmount', () => {

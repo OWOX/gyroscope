@@ -191,7 +191,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     try {
       const [{ settings: stored }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
       // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
-      const flow = titleClasses(stored.flow, (martId) => graph.nodes.find((n) => n.id === martId)?.title);
+      const titleOf = (martId: string) => graph.nodes.find((n) => n.id === martId)?.title;
+      const flow = titleClasses(stored.flow, titleOf);
       const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
@@ -202,6 +203,9 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       setCached(cachedNow.current);
       setPending(new Set());
       if (refresh) { setMessage(null); refreshed.current = true; }
+      // a staged draft is retitled too, so a Refresh after a rename adds no change and never shows the old title
+      const staged = flowDraftNow.current;
+      if (staged) { const named = titleClasses(staged.flow, titleOf); if (named !== staged.flow) setFlowDraft({ ...staged, flow: named }); }
       hold(l);
       onModel(derived, graph);
       setLoading(false);

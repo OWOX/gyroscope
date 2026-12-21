@@ -30,6 +30,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 4. Every dropdown in the sheet is searchable. A field is picked in one list with its Data Mart shown over it, and recommended dimensions have a search too.
 5. Drag either end of an arrow to another card to move it. Dropped on empty canvas, the link is removed.
 6. Save in the Settings header has the standard button size.
+7. A class now always carries its Data Mart's name. Custom class names saved earlier are replaced by it.
 
 ### 0.8.0
 

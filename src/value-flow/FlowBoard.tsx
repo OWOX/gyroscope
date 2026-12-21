@@ -141,8 +141,18 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const [hover, setHover] = useState<string | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const keepHover = () => clearTimeout(hoverTimer.current);
-  const letGo = () => { clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setHover(null), HOVER_LINGER); };
+  const letGo = (e?: { pointerType?: string }) => {
+    // a finger has no hover: the pointerleave after its pointerup must not clear it
+    if (e && e.pointerType !== 'mouse') return;
+ clearTimeout(hoverTimer.current); hoverTimer.current = setTimeout(() => setHover(null), HOVER_LINGER); };
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
+  // a touch hover lasts until the next pointerdown that lands outside the arrows and their handles
+  useEffect(() => {
+    if (hover === null) return;
+    const away = (e: PointerEvent) => { if (!(e.target as Element | null)?.closest?.('.gy-vf-hit, .gy-vf-handle')) { clearTimeout(hoverTimer.current); setHover(null); } };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [hover]);
   const arrowRef = useRef<ArrowDrag | null>(null);
   const layout = boardLayout(flow, criticalId);
   const depth = depths(flow, criticalId);
@@ -421,7 +431,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     <div className="gy-vf-board-wrap">
       <div className="gy-vf-bar">{children}</div>
       <p role="status" className="gy-vf-problem">{problem}</p>
-      <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} {...canvasDrag}>
+      <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} onDragLeaveCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) edge(null); }} {...canvasDrag}>
         {showFree && (
           <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
             {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}
