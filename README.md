@@ -31,6 +31,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 5. Drag either end of an arrow to another card to move it. Dropped on empty canvas, the link is removed.
 6. Save in the Settings header has the standard button size.
 7. A class now always carries its Data Mart's name. Custom class names saved earlier are replaced by it.
+8. A Data Mart with several primary key fields can be a class. Its key is the combination of those fields, and its count is the number of distinct combinations. The Add class list has a search field.
 
 ### 0.8.0
 
