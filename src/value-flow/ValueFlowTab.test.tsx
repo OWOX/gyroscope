@@ -40,13 +40,13 @@ const setup = (over: Partial<ValueFlowState> = {}, f: FlowSettings = flow) => {
   return { edit, open };
 };
 
-test('draws a card per class in the tree, with the target starred', () => {
+test('draws a card per class in the tree, with no star', () => {
   const { open } = setup();
   expect(open).toHaveBeenCalledTimes(1);
   const cards = screen.getAllByRole('treeitem', { name: /^(Visitors|Buyers|Deals)$/ });
   expect(cards.map((c) => c.getAttribute('aria-label')).sort()).toEqual(['Buyers', 'Deals', 'Visitors']);
   expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
-  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).getByText('★')).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).queryByText('★')).toBeNull();
   expect(screen.queryByText(/Not in the tree yet/)).toBeNull();
 });
 
@@ -74,14 +74,13 @@ test('classes with no path to the critical class sit in the tray, and the ones t
   setup({}, loose);
   const section = screen.getByRole('region', { name: 'Not in the tree yet' });
   expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Tickets', '+ Add class']);
-  expect(within(section).getByText('+1 cause')).toBeInTheDocument();
+  expect(within(section).queryByText(/cause/)).toBeNull();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
 test('with no critical class every class is not in the tree yet', () => {
   setup({ goal: null, target: null });
   expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
-  expect(screen.getByText('+2 causes')).toBeInTheDocument();
   expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
@@ -156,13 +155,16 @@ test('the panel can close the sheet', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('admins read the tree hint; members read the short one', () => {
-  setup();
-  expect(screen.getByText('Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it.')).toBeInTheDocument();
-  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
-  cleanup();
-  setup({ readOnly: true });
-  expect(screen.getByText('Click a card to see its metrics.')).toBeInTheDocument();
+test('the tab has no hint, no legend and no empty toolbar, for admins and members', () => {
+  for (const readOnly of [false, true]) {
+    setup({ readOnly });
+    expect(screen.queryByText(/Drag a class onto the class it leads to, or drag/)).toBeNull();
+    expect(screen.queryByText('Click a card to see its metrics.')).toBeNull();
+    expect(screen.queryByText(/Dots per metric/)).toBeNull();
+    expect(screen.queryByText('Target metric')).toBeNull();
+    expect(document.querySelector('.gy-vf-hint, .gy-vf-legend, .gy-vf-bar')).toBeNull();
+    cleanup();
+  }
 });
 
 test('members see no add buttons', () => {

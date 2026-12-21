@@ -36,14 +36,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
         <FlowBoard
           flow={flow} target={target} criticalId={criticalId} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
           onSelect={setSelected} onChange={(next) => state.edit({ flow: next })}
-        >
-          <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : 'Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it.'}</span>
-          <div className="gy-vf-legend">
-            <span>Dots per metric: <i className="gy-vf-dot" />Fact <i className="gy-vf-dot" />Plan <i className="gy-vf-dot gy-vf-fc" />Forecast</span>
-            <span><i className="gy-vf-dot gy-vf-no" />Not set</span>
-            <span><span className="gy-vf-star">★</span>Target metric</span>
-          </div>
-        </FlowBoard>
+        />
       </div>
       {current && (
         <Sheet

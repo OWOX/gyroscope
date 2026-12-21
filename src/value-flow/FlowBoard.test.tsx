@@ -182,7 +182,7 @@ it('the free zone holds the dashed Add class card, and the toolbar has no Add cl
   const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
   expect(within(zone).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
   expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
-  expect(document.querySelector('.gy-vf-bar')!.querySelector('.gy-vf-addwrap')).toBeNull();
+  expect(document.querySelector('.gy-vf-bar')).toBeNull();
   expect(zone.querySelector('h4')).toBeNull();
   expect(canvas()).toContainElement(zone);
 });
@@ -205,8 +205,7 @@ it('a tray card counts the classes that come with it', () => {
   const list = screen.getByRole('list');
   const cards = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
   expect(cards).toEqual(['Visitors', 'Support tickets']);
-  expect(within(list).getByText('+2 causes')).toBeInTheDocument();
-  expect(within(list).queryByText(/\+\d+ cause/, { selector: '[aria-label="Support tickets"] *' })).toBeNull();
+  expect(within(list).queryByText(/cause/)).toBeNull();
 });
 
 it('dropping a tray card on a class puts it in the tree', () => {
@@ -240,12 +239,12 @@ it('a card names its key fields, joined by +, or says there is no primary key', 
   ]);
   const f: FlowSettings = { classes: ['one', 'two', 'none', 'lost', 'allgone'].map((id, i) => cls(id, id, i, { metrics: [] })), links: [link('one', 'two'), link('two', 'none'), link('lost', 'none'), link('allgone', 'none')] };
   render(<FlowBoard flow={f} target={null} criticalId="none" graph={three} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
-  expect(within(el('one')).getByText(/· ID users_id$/)).toBeInTheDocument();
-  expect(within(el('two')).getByText(/· ID month \+ customer_id$/)).toBeInTheDocument();
-  expect(within(el('none')).getByText(/· no primary key$/)).toBeInTheDocument();
+  expect(within(el('one')).getByText(/^ID users_id$/)).toBeInTheDocument();
+  expect(within(el('two')).getByText(/^ID month \+ customer_id$/)).toBeInTheDocument();
+  expect(within(el('none')).getByText(/^no primary key$/)).toBeInTheDocument();
   // a composite key that lost a part is not named by what survives; a single key shows as it always did
-  expect(within(el('lost')).getByText(/· no primary key$/)).toBeInTheDocument();
-  expect(within(el('allgone')).getByText(/· ID month$/)).toBeInTheDocument();
+  expect(within(el('lost')).getByText(/^no primary key$/)).toBeInTheDocument();
+  expect(within(el('allgone')).getByText(/^ID month$/)).toBeInTheDocument();
 });
 
 it('the Add class picker offers a two-key Data Mart and adds it with a unique count, and hides one with no key', () => {
@@ -330,19 +329,61 @@ it('shows the slot and no tree when there is no critical class', () => {
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
-it('labels the critical class', () => {
+it('carries no Company level critical class label and no thicker border', () => {
   setup();
-  expect(within(el('Revenue')).getByText('Company level critical class')).toBeInTheDocument();
-  expect(within(el('Users')).queryByText('Company level critical class')).toBeNull();
+  expect(screen.queryByText('Company level critical class')).toBeNull();
+  expect(document.querySelector('.gy-vf-crit, .gy-vf-critical')).toBeNull();
 });
 
-it('marks recommended metrics and counts recommended dimensions', () => {
+it('a card shows no metrics, dots, star, recommended tick or foot, even when its class has metrics', () => {
   setup();
   const users = el('Users');
-  expect(within(users).getByTitle('Recommended')).toHaveAttribute('aria-label', 'Recommended');
-  expect(within(users).getByText('2 recommended dimensions')).toBeInTheDocument();
-  expect(within(el('Partners')).getByText('1 recommended dimension')).toBeInTheDocument();
-  expect(within(el('Emails')).queryByText(/recommended/)).toBeNull();
+  expect(within(users).queryByText('New users')).toBeNull();
+  expect(users.querySelector('.gy-vf-m, .gy-vf-dots, .gy-vf-dot, .gy-vf-star, .gy-vf-rec, .gy-vf-foot')).toBeNull();
+  expect(within(users).queryByTitle('Recommended')).toBeNull();
+  expect(within(users).queryByTitle('Target metric')).toBeNull();
+  expect(within(users).queryByText(/recommended/)).toBeNull();
+  expect(within(el('Revenue')).queryByText('★')).toBeNull();
+});
+
+it('a card reads like a Data Mart card: icon and name, key line, then field and context badges', () => {
+  const g = fxGraph(ids.map((id) => ({ ...mart(id), contexts: id === 'users' ? [{ id: 'c1', name: 'Marketing' }, { id: 'c2', name: 'Finance' }] : [] })));
+  render(<FlowBoard flow={flow} target={null} criticalId="revenue" graph={g} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+  const users = el('Users');
+  const head = users.querySelector('.gy-vf-head')!;
+  expect(head.querySelector('svg')).not.toBeNull();
+  expect(head.querySelector('.gy-vf-title')).toHaveTextContent('Users');
+  expect(users.querySelector('.gy-vf-sub')).toHaveTextContent('ID users_id');
+  expect(users.querySelector('.gy-vf-sub')).not.toHaveTextContent('Users');
+  const badges = [...users.querySelectorAll('.gy-vf-badges .gy-vf-badge')];
+  expect(badges.map((b) => b.textContent)).toEqual(['2 fields', 'Marketing', 'Finance']);
+  expect(badges[1]).toHaveAttribute('title', 'Context: Marketing');
+  expect(el('Emails').querySelectorAll('.gy-vf-badge')).toHaveLength(1);
+});
+
+it('counts a Data Mart\'s own fields, not disconnected or hidden ones, and says when it has no key', () => {
+  const m = fxMart('spare', [fxField('a', 'STRING'), fxField('b', 'STRING', { status: 'DISCONNECTED' }), fxField('c', 'STRING', { isHiddenForReporting: true }), fxField('d', 'STRING')]);
+  const g = fxGraph([...ids.slice(0, 7).map(mart), m]);
+  const f: FlowSettings = { classes: [cls('revenue', 'Revenue', 0), cls('spare', 'Spare', 0)], links: [link('spare', 'revenue')] };
+  render(<FlowBoard flow={f} target={null} criticalId="revenue" graph={g} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+  expect(el('Spare').querySelector('.gy-vf-badge')).toHaveTextContent('2 fields');
+  expect(el('Spare').querySelector('.gy-vf-sub')).toHaveTextContent('no primary key');
+});
+
+it('free and placed cards share one layout', () => {
+  const out = flow;
+  setup({ flow: { ...out, links: out.links.filter((l) => l.from.classId !== 'ads') } });
+  const free = screen.getByRole('button', { name: 'Ad campaigns' });
+  expect(free.querySelector('.gy-vf-head')).not.toBeNull();
+  expect(free.querySelector('.gy-vf-sub')).toHaveTextContent('ID ads_id');
+  expect(free.querySelector('.gy-vf-badges')).not.toBeNull();
+  expect(free.className).toBe(el('Users').className.replace(' gy-vf-on', ''));
+  expect(document.querySelector('.gy-vf-small')).toBeNull();
+});
+
+it('tree columns have a fixed card width, so a lone card does not stretch', () => {
+  setup();
+  expect((document.querySelector('.gy-vf-cols') as HTMLElement).style.gridTemplateColumns).toBe('repeat(4, 15rem)');
 });
 
 it('a member cannot drag or add', () => {

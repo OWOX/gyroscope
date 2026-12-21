@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { uniqueCountMetric } from '../model/derive';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
+import { flattenFields } from '../owox/sources';
 import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
 import type { FlowWarning } from './rules';
@@ -22,8 +23,6 @@ interface Props {
   martIcons: Record<string, string | null>;
   onSelect: (id: string) => void;
   onChange: (flow: FlowSettings) => void;
-  /** Shown in the toolbar above the canvas. */
-  children?: ReactNode;
 }
 
 /** `s*` is where the arrow starts and where its beginning handle sits, `tip*` where the arrowhead lands, and `e*` its end handle, which sits on the arrowhead `END_BACK` before the tip. */
@@ -72,17 +71,6 @@ const under = (x: number, y: number): Under => {
 
 /** A grid row is half a board row, so a card spans two and a class centred between its causes sits on the line between them. */
 const HALF_ROW = 'minmax(4.75rem, auto)';
-
-/** The metric's three dots: fact, plan, forecast; hollow when unset. */
-function Dots({ m }: { m: FlowMetric }) {
-  return (
-    <span className="gy-vf-dots">
-      <i className="gy-vf-dot" aria-label="Fact set" title="Fact" />
-      <i className={`gy-vf-dot${m.plan ? '' : ' gy-vf-no'}`} aria-label={m.plan ? 'Plan set' : 'Plan not set'} title="Plan" />
-      <i className={`gy-vf-dot gy-vf-fc${m.forecast ? '' : ' gy-vf-no'}`} aria-label={m.forecast ? 'Forecast set' : 'Forecast not set'} title="Forecast" />
-    </span>
-  );
-}
 
 /** A dashed "+ Add class" card, or the small "+" on a placed card, that opens the Data Marts able to define a class. */
 export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string }; icons?: Record<string, string | null> }) {
@@ -154,7 +142,7 @@ export function newClass(flow: FlowSettings, graph: Graph, martId: string): Flow
   return { id: newId('c_'), name: node.title, entityMartId: martId, order, metrics, dimensions: [] };
 }
 
-export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange, children }: Props) {
+export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
@@ -232,7 +220,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     // OWOX's list when it has one; without it a single key shows as it always did, and a composite key that lost a part names nothing
     const own = primaryKeyPaths(node.detail.fields);
     const k = node.blendable.mainUniqueCountKeyFields.length > 0 ? node.blendable.mainUniqueCountKeyFields : own.length === 1 ? own : [];
-    return { title: node.title, id: k.length > 0 ? `ID ${k.join(' + ')}` : 'no primary key' };
+    return { id: k.length > 0 ? `ID ${k.join(' + ')}` : 'no primary key', fields: flattenFields(node.detail.fields).length, contexts: node.contexts.map((x) => x.name) };
   };
   const apply = (result: FlowSettings | string) => {
     if (typeof result === 'string') { setProblem(result); return; }
@@ -404,11 +392,9 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const hot = over?.id === c.id && dragId !== c.id;
     const wouldLoop = dimmed?.has(c.id) ?? false;
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
-    const recDims = c.dimensions.length;
-    const branch = placed ? 0 : branchOf(flow, c.id, criticalId).size - 1;
     const props = {
       'aria-label': c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, tabIndex: 0,
-      className: `gy-vf-card${placed ? '' : ' gy-vf-small'}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${isCritical ? ' gy-vf-critical' : ''}`,
+      className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
       'data-dragging': dragId === c.id || undefined,
@@ -420,19 +406,18 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     };
     const body = (
       <>
-        {isCritical && <div className="gy-vf-crit">Company level critical class</div>}
-        <div className="gy-vf-cn">{c.name}</div>
-        {placed && info && <div className="gy-vf-em"><MartIcon icon={martIcons[c.entityMartId]} size={14} aria-hidden="true" /><span>{info.title} · {info.id}</span></div>}
-        {placed && c.metrics.filter((m) => m.onCard).map((m) => (
-          <div key={m.id} className="gy-vf-m">
-            <span className="gy-vf-mn">{target === m.id && <span className="gy-vf-star" title="Target metric">★</span>}{target === m.id ? ' ' : ''}{m.name}</span>
-            {m.recommended && <span className="gy-vf-rec" role="img" title="Recommended" aria-label="Recommended">✓</span>}
-            <Dots m={m} />
+        <div className="gy-vf-head">
+          <MartIcon icon={martIcons[c.entityMartId]} size={16} aria-hidden="true" />
+          <span className="gy-vf-title">{c.name}</span>
+        </div>
+        {info && <div className="gy-vf-sub">{info.id}</div>}
+        {info && (
+          <div className="gy-vf-badges">
+            <span className="gy-vf-badge">{info.fields} {info.fields === 1 ? 'field' : 'fields'}</span>
+            {info.contexts.map((n) => <span key={n} className="gy-vf-badge" title={`Context: ${n}`}>{n}</span>)}
           </div>
-        ))}
-        {placed && ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
-        {placed && recDims > 0 && <div className="gy-vf-foot">{`${recDims} recommended ${recDims === 1 ? 'dimension' : 'dimensions'}`}</div>}
-        {!placed && branch > 0 && <div className="gy-vf-foot">{`+${branch} ${branch === 1 ? 'cause' : 'causes'}`}</div>}
+        )}
+        {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
       </>
     );
@@ -458,7 +443,6 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   };
   return (
     <div className="gy-vf-board-wrap">
-      <div className="gy-vf-bar">{children}</div>
       <p role="status" className="gy-vf-problem">{problem}</p>
       <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} onDragLeaveCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) edge(null); }} {...canvasDrag}>
         {showFree && (
@@ -471,7 +455,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       {criticalId === null ? (
         <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
       ) : (
-        <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, minmax(200px, 1fr))`, gridAutoRows: HALF_ROW }}>
+        <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, 15rem)`, gridAutoRows: HALF_ROW }}>
           <svg className="gy-vf-links" aria-hidden="true" data-dragging={dragged !== null || undefined}>
             <defs>
               <marker id="gy-vf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ah" /></marker>
