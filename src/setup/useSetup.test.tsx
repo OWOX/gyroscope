@@ -659,7 +659,7 @@ describe('value flow', () => {
   };
   const rename = (r: { current: ReturnType<typeof useSetup> }) => {
     const d = r.current.valueFlow!.draft;
-    return { ...d, flow: { ...d.flow, stages: d.flow.stages.map((s, i) => (i === 0 ? { ...s, name: 'Spend' } : s)) } };
+    return { ...d, flow: { ...d.flow, classes: d.flow.classes.map((c, i) => (i === 0 ? { ...c, name: 'Spend' } : c)) } };
   };
   const counting = (inner: ReturnType<typeof memoryCollections>) => {
     const puts: string[] = [];
@@ -686,10 +686,10 @@ describe('value flow', () => {
     expect(result.current.valueFlow!.saved).not.toBeNull();
     await act(async () => result.current.valueFlow!.edit(rename(result)));
     expect(result.current.props.dirty).toBe(1);
-    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).toBe('Spend');
+    expect(result.current.valueFlow!.draft.flow.classes[0]!.name).toBe('Spend');
     await act(async () => result.current.props.onDiscard());
     expect(result.current.props.dirty).toBe(0);
-    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).not.toBe('Spend');
+    expect(result.current.valueFlow!.draft.flow.classes[0]!.name).not.toBe('Spend');
   });
 
   test('Save writes flow and its write-back with Setup picks in one put', async () => {
@@ -717,7 +717,7 @@ describe('value flow', () => {
     await act(async () => result.current.valueFlow!.edit(rename(result)));
     await act(async () => result.current.props.onSave());
     await waitFor(() => expect(result.current.props.dirty).toBe(0));
-    expect((await loadSetup(store)).settings.flow?.stages[0]!.name).toBe('Spend');
+    expect((await loadSetup(store)).settings.flow?.classes[0]!.name).toBe('Spend');
   });
 
   const withRefunds = (r: { current: ReturnType<typeof useSetup> }, plan: unknown = null) => {
@@ -888,7 +888,7 @@ describe('value flow', () => {
       await act(async () => result.current.valueFlow!.edit(rename(result)));
       await saveFlow(result);
       const { settings } = await loadSetup(store);
-      expect(settings.flow?.stages[0]!.name).toBe('Spend');
+      expect(settings.flow?.classes[0]!.name).toBe('Spend');
       expect(settings.goal?.plan?.measure.field).toBe('revenue_plan');
       expect(settings.goal?.dateField).toBe('shipped');
     });
@@ -944,7 +944,7 @@ describe('value flow', () => {
     await act(async () => result.current.valueFlow!.open());
     await act(async () => result.current.valueFlow!.edit(rename(result)));
     expect(result.current.props.dirty).toBe(0);
-    expect(result.current.valueFlow!.draft.flow.stages[0]!.name).not.toBe('Spend');
+    expect(result.current.valueFlow!.draft.flow.classes[0]!.name).not.toBe('Spend');
   });
 });
 

@@ -53,9 +53,16 @@ export const modelWith7 = {
   classes: [...model.classes, ...['x1', 'x2', 'x3', 'x4'].map((id) => cls(id, id, { depth: 3 }))],
 } as Model;
 
-/** A saved value flow whose classes (one per id, in a single stage, in this order) take their entity from the Data Mart of the same id. */
+const factOf = (id: string) => ({ martId: id, measure: { field: 'id', fn: 'COUNT_DISTINCT' as const }, dateField: 'date', kind: 'flow' as const, alias: id });
+
+/** The goal that makes the class of this Data Mart the critical class of `flowOf`. */
+export const goalFor = (martId: string) => ({ ...factOf(martId), plan: null });
+
+/** A saved value flow: one class per id, each leading to the next, so the last id is the critical class and the first is the farthest from it. Each class takes its entity from the Data Mart of the same id and holds one metric on it. */
 export const flowOf = (ids: string[]): FlowSettings => ({
-  stages: [{ id: 'st', name: 'Stage' }],
-  classes: ids.map((id, order) => ({ id: `fc-${id}`, name: id, entityMartId: id, stageId: 'st', order, metrics: [] })),
-  links: [],
+  classes: ids.map((id, order) => ({
+    id: `fc-${id}`, name: id, entityMartId: id, order, dimensions: [],
+    metrics: [{ id: `${id}:id:COUNT_DISTINCT`, name: id, fact: factOf(id), plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }],
+  })),
+  links: ids.slice(1).map((id, i) => ({ id: `fl-${i}`, from: { classId: `fc-${ids[i]}`, metricId: null }, to: { classId: `fc-${id}`, metricId: null }, name: '' })),
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { criticalClass } from './rules';
 import type { ValueFlowState } from '../setup/useSetup';
 import { FlowBoard } from './FlowBoard';
 
@@ -10,10 +11,9 @@ interface Props {
   onOpenSetup?: () => void;
 }
 
-/** The Value flow tab: the canvas of columns, classes and links, with the selected class's panel on the right. */
+/** The Value flow tab: the tree of classes and links, ending at the Company level critical class, with the selected class's panel on the right. */
 export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
   const { open } = state;
   useEffect(() => { open(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { flow } = state.draft;
@@ -27,12 +27,11 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
         {state.notice && <p className="gy-vf-note">{state.notice}</p>}
         {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no single primary key</p>)}
         {flowWarnings.map((w, i) => <p key={i} className="gy-vf-note gy-vf-warntxt">{w.text}</p>)}
-        <p role="status" className="gy-vf-problem">{problem}</p>
         <FlowBoard
-          flow={flow} target={target} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
-          onSelect={setSelected} onChange={(next) => state.edit({ flow: next })} onProblem={setProblem}
+          flow={flow} target={target} criticalId={criticalClass(flow, state.goal)?.id ?? null} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
+          onSelect={setSelected} onChange={(next) => state.edit({ flow: next })}
         >
-          <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : "Drag from a card's right edge to the class it leads to. Click a card to edit its metrics."}</span>
+          <span className="gy-vf-hint">{state.readOnly ? 'Click a card to see its metrics.' : 'Click a card to edit its metrics and what it leads to.'}</span>
           <div className="gy-vf-legend">
             <span>Dots per metric: <i className="gy-vf-dot" />Fact <i className="gy-vf-dot" />Plan <i className="gy-vf-dot gy-vf-fc" />Forecast</span>
             <span><i className="gy-vf-dot gy-vf-no" />Not set</span>

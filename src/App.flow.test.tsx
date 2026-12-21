@@ -14,14 +14,13 @@ const NOW = new Date('2026-10-24T10:00:00Z');
 const mart = (id: string, title: string) => ({ id, title, status: 'PUBLISHED', description: null, contexts: [], modifiedAt: 't' });
 const SESSIONS_STEP = { metric: { kind: 'uniqueCount' as const }, stack: 'source' };
 const ORDERS_STEP = { metric: { kind: 'metric' as const, metricId: `${OID}:revenue:SUM` }, stack: 'status' };
-/** The saved value flow: Sessions, then Orders, in one stage each. */
+/** The saved value flow: Sessions leads to Orders, the critical class. */
 const VALUE_FLOW: FlowSettings = {
-  stages: [{ id: 'st1', name: 'Reach' }, { id: 'st2', name: 'Revenue' }],
   classes: [
-    { id: 'fc-s', name: 'Sessions', entityMartId: SID, stageId: 'st1', order: 0, metrics: [] },
-    { id: 'fc-o', name: 'Orders', entityMartId: OID, stageId: 'st2', order: 0, metrics: [] },
+    { id: 'fc-s', name: 'Sessions', entityMartId: SID, order: 0, metrics: [], dimensions: [] },
+    { id: 'fc-o', name: 'Orders', entityMartId: OID, order: 0, dimensions: [], metrics: [{ id: `${OID}:revenue:SUM`, name: 'Revenue', fact: { martId: OID, measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Revenue' }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }] },
   ],
-  links: [],
+  links: [{ id: 'fl-1', from: { classId: 'fc-s', metricId: null }, to: { classId: 'fc-o', metricId: null }, name: '' }],
 };
 /** Both steps stacked, Flow on. */
 const FLOW_ON: FlowPrefs = { ...EMPTY_FLOW, on: true, steps: { [SID]: SESSIONS_STEP, [OID]: ORDERS_STEP } };

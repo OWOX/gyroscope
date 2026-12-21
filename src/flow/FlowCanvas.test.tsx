@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwoxLike } from '../owox/sources';
-import { blendables, details, flowOf, model } from './fixtures.test-util';
+import { blendables, details, flowOf, goalFor, model } from './fixtures.test-util';
 import { Card } from '../ui/Card';
 import type { CardCache, MetricResult } from '../types';
 import { FlowCanvas, RuleChips, type FlowCanvasProps } from './FlowCanvas';
@@ -13,7 +13,7 @@ const sessionsStack = { metric: { kind: 'uniqueCount' as const }, stack: 'source
 const ordersMetric = { kind: 'metric' as const, metricId: 'O:revenue:SUM' };
 
 const stepsFor = (prefs: FlowPrefs): FlowStep[] =>
-  stepOrder(model, flowOf(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)))).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
+  stepOrder(model, flowOf(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id))), goalFor(['S', 'O', 'C'].filter((id) => prefs.selected.includes(id)).pop() ?? 'O')).map((id) => resolveStep(id, prefs.steps[id], model, details.get(id))!);
 const base: FlowPrefs = { ...EMPTY_FLOW, on: true, selected: ['O', 'S'], steps: { S: sessionsStack, O: { metric: ordersMetric } } };
 
 type Reads = { id: string; options: Record<string, unknown> }[];

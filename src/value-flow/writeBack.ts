@@ -1,5 +1,5 @@
 import type { ProjectSettingsV5 } from '../types';
-import { CORE_MAX, stepClassIds, targetRef } from './rules';
+import { coreCut, criticalClass, targetRef } from './rules';
 import type { FlowMetric, FlowSettings } from './types';
 
 
@@ -27,9 +27,10 @@ export function overlayGoal(flow: FlowSettings, goal: ProjectSettingsV5['goal'],
 /** The settings with the flow saved and the legacy keys the main canvas reads brought in line; see the spec's "Write-back to the legacy keys". */
 export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5 {
   // the goal is Setup's: the flow's target metric takes its date field, plan and name, and the goal itself is never written
-  // with no metric matching the goal, its own class is still not a core class
-  const targetClass = targetRef(d.flow, s.goal)?.cls ?? (s.goal ? d.flow.classes.find((c) => c.entityMartId === s.goal!.martId) ?? null : null);
-  const flow = overlayGoal(d.flow, s.goal);
+  // every flow ends at the critical class, so a link out of it is dropped before saving
+  const critical = criticalClass(d.flow, s.goal);
+  const outOfCritical = critical ? d.flow.links.some((l) => l.from.classId === critical.id) : false;
+  const flow = overlayGoal(outOfCritical ? { ...d.flow, links: d.flow.links.filter((l) => l.from.classId !== critical!.id) } : d.flow, s.goal);
   const classes = { ...s.classes };
   const plans = { ...s.plans };
   const formats = { ...s.formats };
@@ -53,7 +54,7 @@ export function applyFlow(s: ProjectSettingsV5, d: FlowDraft): ProjectSettingsV5
   }
   const byId = new Map(flow.classes.map((c) => [c.id, c]));
   // the flow is the source of truth: a saved core id that is not a flow class is dropped
-  const coreClasses = stepClassIds(flow).filter((id) => id !== targetClass?.id).map((id) => byId.get(id)!.entityMartId).slice(0, CORE_MAX);
+  const coreClasses = coreCut(flow, s.goal).kept.map((id) => byId.get(id)!.entityMartId);
   return { ...s, flow, classes, plans, formats, coreClasses };
 }
 
@@ -66,9 +67,9 @@ const diffById = <T extends { id: string }>(a: T[], b: T[]): number => {
   return n;
 };
 
-/** How many stages, classes and links the draft adds, removes or changes against the saved flow; every item counts when nothing is saved. */
+/** How many classes and links the draft adds, removes or changes against the saved flow; every item counts when nothing is saved. */
 export function flowChanges(saved: FlowSettings | null, draft: FlowDraft | null): number {
   if (!draft) return 0;
-  const base: FlowSettings = saved ?? { stages: [], classes: [], links: [] };
-  return diffById(base.stages, draft.flow.stages) + diffById(base.classes, draft.flow.classes) + diffById(base.links, draft.flow.links);
+  const base: FlowSettings = saved ?? { classes: [], links: [] };
+  return diffById(base.classes, draft.flow.classes) + diffById(base.links, draft.flow.links);
 }

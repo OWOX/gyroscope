@@ -94,9 +94,9 @@ describe('rows over a connected project', () => {
   });
 
   test('the summary counts the saved flow: classes, links and metrics with no plan', () => {
-    const m = (id: string, plan: unknown) => ({ id, name: id, fact: { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: id }, plan, forecast: null, format: 'number', currency: null, onCard: true });
-    const c = (id: string, metrics: unknown[]) => ({ id, name: id, entityMartId: 'orders', stageId: 's', order: 0, metrics });
-    const flow = { stages: [{ id: 's', name: 'S' }], classes: [c('a', [m('x', null), m('y', {})]), c('b', [m('z', null)])], links: [{ id: 'l', from: { classId: 'a', metricId: 'x' }, to: { classId: 'b', metricId: 'z' }, name: 'n' }] };
+    const m = (id: string, plan: unknown) => ({ id, name: id, fact: { martId: 'orders', measure: { field: 'revenue', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: id }, plan, forecast: null, format: 'number', currency: null, onCard: true, recommended: false });
+    const c = (id: string, metrics: unknown[]) => ({ id, name: id, entityMartId: 'orders', order: 0, metrics, dimensions: [] });
+    const flow = { classes: [c('a', [m('x', null), m('y', {})]), c('b', [m('z', null)])], links: [{ id: 'l', from: { classId: 'a', metricId: 'x' }, to: { classId: 'b', metricId: 'z' }, name: 'n' }] };
     expect(byId(rows({ ...filled, flow } as never), 'valueflow.summary').current).toBe('2 classes, 1 link, 2 metrics without a plan');
   });
 

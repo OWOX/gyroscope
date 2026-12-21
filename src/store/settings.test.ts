@@ -69,8 +69,7 @@ test('legacyCore reads only well-formed entries', () => {
 
 test('flow: a v5 doc reads its flow back; no flow reads null', () => {
   const flow = {
-    stages: [{ id: 's1', name: 'Cost' }, { id: 's2', name: 'Profit' }],
-    classes: [{ id: 'c1', name: 'Spend', entityMartId: 'ads', stageId: 's1', order: 0, metrics: [] }],
+    classes: [{ id: 'c1', name: 'Spend', entityMartId: 'ads', order: 0, metrics: [], dimensions: [] }],
     links: [],
   };
   expect(readSetup({ v: 5, flow }).flow).toEqual(flow);
@@ -80,7 +79,7 @@ test('flow: a v5 doc reads its flow back; no flow reads null', () => {
 
 test('flow: a save without flow keeps the stored flow in the written doc', async () => {
   const ctx = memoryCollections();
-  const flow = { stages: [{ id: 's1', name: 'Cost' }, { id: 's2', name: 'Profit' }], classes: [], links: [] };
+  const flow = { classes: [], links: [] };
   await ctx.collections('settings').put('project', { v: 5, flow });
   const base = (await loadSetup(ctx)).settings;
   const { flow: _f, ...noFlow } = base;

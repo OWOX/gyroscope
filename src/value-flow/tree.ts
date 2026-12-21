@@ -77,8 +77,7 @@ export function setLeadsTo(flow: FlowSettings, classId: string, toId: string | n
   const links = flow.links.filter((l) => l.from.classId !== classId);
   if (toId === null) return { ...flow, links };
   const order = causesOf(flow, toId, criticalId).reduce((m, c) => Math.max(m, c.order), -1) + 1;
-  // Task 2's type makes metricId nullable and removes this cast.
-  const link = { id: newId('l_'), from: { classId, metricId: null }, to: { classId: toId, metricId: null }, name: '' } as unknown as FlowLink;
+  const link = { id: newId('l_'), from: { classId, metricId: null }, to: { classId: toId, metricId: null }, name: '' } satisfies FlowLink;
   return { ...flow, links: [...links, link], classes: flow.classes.map((c) => (c.id === classId ? { ...c, order } : c)) };
 }
 

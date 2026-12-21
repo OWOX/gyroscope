@@ -1,22 +1,22 @@
 import type { Model } from '../types';
 import { defaultMetric, flowBlocker, metricOptions, resolveStep, stackOptions, stepMetricId, stepOrder } from './steps';
-import { blendables, details, flowOf, KEY_METRIC_OF_ORDERS, model, modelWith7 } from './fixtures.test-util';
+import { blendables, details, flowOf, goalFor, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 
 describe('stepOrder', () => {
-  it('follows stage then order and skips classes not on the model', () => {
-    const flow = {
-      stages: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }],
-      classes: [
-        { id: 'c1', name: 'Orders', entityMartId: 'O', stageId: 'b', order: 0, metrics: [] },
-        { id: 'c2', name: 'Gone', entityMartId: 'gone', stageId: 'a', order: 0, metrics: [] },
-        { id: 'c3', name: 'Customers', entityMartId: 'C', stageId: 'b', order: 1, metrics: [] },
-        { id: 'c4', name: 'Sessions', entityMartId: 'S', stageId: 'a', order: 1, metrics: [] },
-      ],
-      links: [],
-    };
-    expect(stepOrder(model, flow)).toEqual(['S', 'O', 'C']);
+  it('walks the default path from the critical class, left to right, skipping classes not on the model', () => {
+    const flow = flowOf(['S', 'gone', 'C', 'O']);
+    expect(stepOrder(model, flow, goalFor('O'))).toEqual(['S', 'C', 'O']);
   });
-  it('is empty without a flow', () => { expect(stepOrder(model, null)).toEqual([]); });
+  it('follows the first cause at each class and ignores the others', () => {
+    const flow = flowOf(['C', 'O']);
+    flow.classes.push({ ...flowOf(['S']).classes[0]!, id: 'fc-S', order: 1 });
+    flow.links.push({ id: 'x', from: { classId: 'fc-S', metricId: null }, to: { classId: 'fc-O', metricId: null }, name: '' });
+    expect(stepOrder(model, flow, goalFor('O'))).toEqual(['C', 'O']);
+  });
+  it('is empty without a flow or a critical class', () => {
+    expect(stepOrder(model, null, goalFor('O'))).toEqual([]);
+    expect(stepOrder(model, flowOf(['S', 'O']), null)).toEqual([]);
+  });
 });
 
 describe('metrics', () => {
@@ -73,17 +73,14 @@ describe('stackOptions', () => {
   });
 });
 
-const modelWith9 = { ...modelWith7, classes: [...modelWith7.classes, ...['x5', 'x6'].map((id) => ({ ...modelWith7.classes[3]!, id, martId: id, title: id }))] } as Model;
-
 describe('flowBlocker', () => {
-  const base = { range: true, flow: flowOf(['S', 'O']), model, visibleIds: null, details, blendables };
+  const base = { range: true, flow: flowOf(['S', 'O']), goal: goalFor('O'), model, visibleIds: null, details, blendables };
   it('passes a valid flow', () => { expect(flowBlocker(base)).toBeNull(); });
   it('gives the first failing reason, in order', () => {
     expect(flowBlocker({ ...base, range: false, flow: null })).toBe('Pick a date range to see a flow');
-    expect(flowBlocker({ ...base, flow: flowOf(['O']) })).toBe('The value flow needs 2 or more classes on the canvas');
-    expect(flowBlocker({ ...base, flow: flowOf(['O', 'S', 'C', 'x1', 'x2', 'x3', 'x4', 'x5', 'x6']), model: modelWith9 })).toBe('A flow takes up to 8 classes');
+    expect(flowBlocker({ ...base, flow: flowOf(['O']), goal: goalFor('O') })).toBe('The value flow needs 2 or more classes on the canvas');
     expect(flowBlocker({ ...base, visibleIds: new Set(['O']) })).toBe("You don't have access to Sessions");
-    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [], blendedFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
+    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), goal: goalFor('C'), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [], blendedFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
     expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
   });
   it('without a flow names the admin', () => {

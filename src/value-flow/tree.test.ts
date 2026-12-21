@@ -7,7 +7,6 @@ function flowOf(links: [string, string][], orders: Record<string, number> = {}, 
   for (const [a, b] of links) for (const id of [a, b]) if (!ids.includes(id)) ids.push(id);
   for (const id of extra) if (!ids.includes(id)) ids.push(id);
   return {
-    stages: [],
     classes: ids.map((id, i) => ({ id, name: id, order: orders[id] ?? i, metrics: [] })),
     links: links.map(([a, b], i) => ({ id: `l${i}`, from: { classId: a, metricId: null }, to: { classId: b, metricId: null }, name: '' })),
   } as unknown as FlowSettings;

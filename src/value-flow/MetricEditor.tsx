@@ -140,6 +140,10 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
           <input type="checkbox" checked={m.onCard} disabled={readOnly || (!m.onCard && onCard >= ON_CARD_MAX)} onChange={(e) => onChange({ ...m, onCard: e.target.checked })} aria-label={`On the card: ${who}`} />
           On the card{!m.onCard && onCard >= ON_CARD_MAX ? ` (at most ${ON_CARD_MAX})` : ''}
         </label>
+        <label className="gy-vf-check">
+          <input type="checkbox" checked={m.recommended} disabled={readOnly} onChange={(e) => onChange({ ...m, recommended: e.target.checked })} aria-label={`Recommended: ${who}`} />
+          Recommended
+        </label>
         {!readOnly && (
           <>
             <button type="button" className="gy-btn" aria-pressed={isTarget} aria-label={`Target metric: ${who}`} disabled={!starOk} title={starOk ? undefined : 'Only a metric of the entity Data Mart with a date field can be the target'} onClick={onTarget}>★ Target</button>

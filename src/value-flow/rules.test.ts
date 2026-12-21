@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
-import { entityCandidates, factMarts, flowWarnings, linkProblem, moveProblem, stepClassIds } from './rules';
+import { entityCandidates, factMarts, flowWarnings, coreCut, criticalClass } from './rules';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
@@ -12,13 +12,13 @@ const noKey = fxMart('nokey', [fxField('x', 'STRING')]);
 const graph = fxGraph([users, orders, items, twoKeys, noKey]);
 
 const fact = (martId: string, field: string, dateField: string | null = 'date') => ({ martId, measure: { field, fn: 'SUM' as const }, dateField, kind: 'flow' as const, alias: field });
-const metric = (martId: string, field: string, over: Partial<FlowMetric> = {}): FlowMetric => ({ id: `${martId}:${field}:SUM`, name: field, fact: fact(martId, field), plan: null, forecast: null, format: 'number', currency: null, onCard: true, ...over });
-const cls = (id: string, entityMartId: string, stageId: string, order: number, metrics: FlowMetric[] = []): FlowClass => ({ id, name: id.toUpperCase(), entityMartId, stageId, order, metrics });
-const flow = (classes: FlowClass[], links: FlowSettings['links'] = []): FlowSettings => ({ stages: [{ id: 's1', name: 'Cost' }, { id: 's2', name: 'Mid' }, { id: 's3', name: 'Profit' }], classes, links });
-const link = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: 'm' }, to: { classId: to, metricId: 'm' }, name: '' });
+const metric = (martId: string, field: string, over: Partial<FlowMetric> = {}): FlowMetric => ({ id: `${martId}:${field}:SUM`, name: field, fact: fact(martId, field), plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false, ...over });
+const cls = (id: string, entityMartId: string, order: number, metrics: FlowMetric[] = [], dimensions: string[] = []): FlowClass => ({ id, name: id.toUpperCase(), entityMartId, order, metrics, dimensions });
+const flow = (classes: FlowClass[], links: FlowSettings['links'] = []): FlowSettings => ({ classes, links });
+const link = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: null }, to: { classId: to, metricId: null }, name: '' });
 
 test('entityCandidates excludes marts without exactly one key and marts used by another class', () => {
-  const f = flow([cls('a', 'users', 's1', 0)]);
+  const f = flow([cls('a', 'users', 0)]);
   expect(entityCandidates(graph, f).map((n) => n.id)).toEqual(['orders', 'items']);
   expect(entityCandidates(graph, f, 'a').map((n) => n.id)).toEqual(['users', 'orders', 'items']);
 });
@@ -28,60 +28,61 @@ test('factMarts lists the entity mart first and follows joins transitively, skip
   expect(factMarts('ghost', graph)).toEqual(['ghost']);
 });
 
-describe('linkProblem', () => {
-  const f = flow([cls('a', 'users', 's1', 0), cls('b', 'orders', 's2', 0), cls('c', 'items', 's2', 1)], [link('l1', 'a', 'b')]);
-  test('refuses right-to-left, upward in the same column, duplicates and loops; allows same-column downward', () => {
-    expect(linkProblem(f, 'b', 'a')).toBe('Links go to the right, or down inside a column');
-    expect(linkProblem(f, 'c', 'b')).toBe('Links go to the right, or down inside a column');
-    expect(linkProblem(f, 'a', 'a')).toBe('Links go to the right, or down inside a column');
-    expect(linkProblem(f, 'a', 'b')).toBe('These classes are already linked');
-    const looped = flow(f.classes, [link('l1', 'b', 'a')]);
-    expect(linkProblem(looped, 'a', 'b')).toBe('This link would make a loop');
-    expect(linkProblem(f, 'b', 'c')).toBeNull();
-    expect(linkProblem(f, 'a', 'c')).toBeNull();
+const goal = { ...fact('orders', 'revenue'), plan: null };
+
+test('criticalClass is the class holding the target metric, or null', () => {
+  const f = flow([cls('a', 'users', 0), cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
+  expect(criticalClass(f, goal)?.id).toBe('t');
+  expect(criticalClass(f, null)).toBeNull();
+  expect(criticalClass(flow([cls('a', 'users', 0)]), goal)).toBeNull();
+});
+
+describe('coreCut', () => {
+  const chain = flow(
+    [cls('crit', 'orders', 0, [metric('orders', 'revenue')]), ...Array.from({ length: 9 }, (_, i) => cls(`c${i + 1}`, `m${i + 1}`, 0))],
+    [link('l1', 'c1', 'crit'), ...Array.from({ length: 8 }, (_, i) => link(`l${i + 2}`, `c${i + 2}`, `c${i + 1}`))],
+  );
+  test('keeps the classes nearest the critical class and writes the farthest first', () => {
+    expect(coreCut(chain, goal)).toEqual({ kept: ['c7', 'c6', 'c5', 'c4', 'c3', 'c2', 'c1'], cut: ['c8', 'c9'] });
+  });
+  test('classes outside the tree come after the placed ones, in array order', () => {
+    const f = flow([cls('crit', 'orders', 0, [metric('orders', 'revenue')]), cls('loose', 'users', 0), cls('near', 'items', 0)], [link('l', 'near', 'crit')]);
+    expect(coreCut(f, goal)).toEqual({ kept: ['near', 'loose'], cut: [] });
+  });
+  test('with no critical class the first seven classes in array order are kept', () => {
+    const f = flow(Array.from({ length: 9 }, (_, i) => cls(`k${i}`, `m${i}`, i)));
+    expect(coreCut(f, null)).toEqual({ kept: ['k0', 'k1', 'k2', 'k3', 'k4', 'k5', 'k6'], cut: ['k7', 'k8'] });
   });
 });
 
-test('stepClassIds sorts by column, then position; classes in no column come last', () => {
-  const f = flow([cls('z', 'x', 'gone', 0), cls('c', 'items', 's2', 1), cls('b', 'orders', 's2', 0), cls('a', 'users', 's1', 5)]);
-  expect(stepClassIds(f)).toEqual(['a', 'b', 'c', 'z']);
-});
-
-test('flowWarnings names a missing fact field, a target outside the last stage, an empty first stage, and an 8th class', () => {
-  const goal = { ...fact('orders', 'revenue'), plan: null };
-  const f = flow([cls('a', 'users', 's2', 0, [metric('users', 'gone'), metric('orders', 'revenue'), metric('items', 'x')]), cls('t', 'orders', 's2', 1, [metric('orders', 'revenue')])]);
+test('flowWarnings names a missing fact field and the classes the main canvas cuts', () => {
+  const f = flow([cls('a', 'users', 0, [metric('users', 'gone'), metric('orders', 'revenue'), metric('items', 'x')]), cls('t', 'orders', 1, [metric('orders', 'revenue')])]);
   const w = flowWarnings(f, graph, goal);
-  expect(w).toContainEqual({ classId: null, text: "The flow doesn't start with cost" });
   expect(w).toContainEqual({ classId: 'a', metricId: 'users:gone:SUM', text: "gone isn't in Users any more" });
   expect(w.find((x) => x.metricId === 'items:x:SUM')?.text).toMatch(/isn't in Items|x isn't in Items/);
-  expect(w).toContainEqual({ classId: 't', text: 'T holds the target metric, so it belongs in the last column' });
   expect(w.some((x) => x.metricId === 'orders:revenue:SUM' && x.classId === 'a')).toBe(false);
-  const many = flow(Array.from({ length: 9 }, (_, i) => cls(`k${i}`, `m${i}`, i === 0 ? 's1' : 's2', i)));
-  expect(flowWarnings(many, graph, null).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows the first 7 classes; not shown: K7, K8');
-  expect(flowWarnings(flow([cls('q', 'users', 'gone', 0)]), graph, null).map((x) => x.text)).toContain('Q is in no column');
+  expect(w.some((x) => x.text.includes('column') || x.text.includes('start with cost'))).toBe(false);
+  const many = flow(Array.from({ length: 9 }, (_, i) => cls(`k${i}`, `m${i}`, i)));
+  expect(flowWarnings(many, graph, null).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows 7 classes; not shown: K7, K8');
+  const withCrit = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')]), ...Array.from({ length: 8 }, (_, i) => cls(`k${i}`, `m${i}`, i))]);
+  expect(flowWarnings(withCrit, graph, goal).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows the 7 classes nearest T; not shown: K7');
+});
+
+test('warns about a recommended dimension that is gone', () => {
+  const f = flow([cls('users', 'users', 0, [], ['gone_field', 'user_id'])]);
+  expect(flowWarnings(f, graph, null)).toContainEqual({ classId: 'users', text: "gone_field isn't in Users any more" });
 });
 
 test('flowWarnings reports a class whose Data Mart could not be read', () => {
   const g = { ...graph, failed: new Map([['users', 'boom']]) };
-  expect(flowWarnings(flow([cls('a', 'users', 's1', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
-});
-
-describe('moveProblem', () => {
-  const f = flow([cls('a', 'users', 's1', 0), cls('b', 'orders', 's2', 0), cls('c', 'items', 's2', 1)], [link('l1', 'a', 'b'), link('l2', 'b', 'c')]);
-  test('refuses a move that turns a link backward and allows one that keeps it forward', () => {
-    expect(moveProblem(f, 'b', 's1', 1)).toBeNull();
-    expect(moveProblem(f, 'b', 's3', 0)).toBe('This move would turn a link backward');
-    expect(moveProblem(f, 'a', 's3', 0)).toBe('This move would turn a link backward');
-    expect(moveProblem(f, 'c', 's2', 0)).toBe('This move would turn a link backward');
-    expect(moveProblem(f, 'c', 's3', 0)).toBeNull();
-  });
+  expect(flowWarnings(flow([cls('a', 'users', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
 });
 
 test('flowWarnings says so when the goal has no metric in the flow, and not when it has', () => {
   const goal = { ...fact('orders', 'revenue'), alias: 'Net revenue', plan: null };
-  const none = flow([cls('t', 'orders', 's2', 0, [metric('orders', 'other')])]);
+  const none = flow([cls('t', 'orders', 0, [metric('orders', 'other')])]);
   expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the value flow. Star a metric or add one for it." });
   expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
-  const has = flow([cls('t', 'orders', 's2', 0, [metric('orders', 'revenue')])]);
+  const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
   expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
 });

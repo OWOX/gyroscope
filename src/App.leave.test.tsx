@@ -39,17 +39,16 @@ test('the unsaved guard counts flow edits', async () => {
   await openSetup();
   await screen.findAllByText('Business Critical Number');
   fireEvent.click(screen.getByRole('tab', { name: 'Value flow' }));
-  // the proposal is staged on open; one more edit on the board, with no Setup pick staged
-  await screen.findByRole('button', { name: 'Column menu Reach' });
-  const count = () => Number(/You have (\d+) unsaved/.exec(setUnsaved.mock.calls.at(-1)?.[1] as string)?.[1]);
-  await waitFor(() => expect(count()).toBeGreaterThan(0));
+  // one edit on the board, with no Setup pick staged: a new class from the only Data Mart
+  const count = () => Number(/You have (\d+) unsaved/.exec(setUnsaved.mock.calls.at(-1)?.[1] as string)?.[1] ?? 0);
   const before = count();
-  fireEvent.click(screen.getByRole('button', { name: 'Column menu Reach' }));
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Add column after' }));
-  await waitFor(() => expect(count()).toBe(before + 1));
+  fireEvent.click(await screen.findByRole('button', { name: '+ Add class' }));
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Orders/ }));
+  await waitFor(() => expect(count()).toBeGreaterThan(before));
+  const after = count();
   fireEvent.click(screen.getByRole('button', { name: 'Back' }));
   expect(dialog()).toHaveAttribute('aria-modal', 'true');
-  expect(screen.getByText(`You have ${before + 1} unsaved changes in Setup and Value flow.`)).toBeInTheDocument();
+  expect(screen.getByText(`You have ${after} unsaved ${after === 1 ? 'change' : 'changes'} in Setup and Value flow.`)).toBeInTheDocument();
 });
 
 test('Back with nothing staged leaves at once', async () => {

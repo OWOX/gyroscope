@@ -1,7 +1,7 @@
 import { metricId } from '../model/derive';
 import { choiceOf, measureOf, planOf } from '../store/settings';
 import type { ForecastDef, MetricFormat } from '../types';
-import type { FlowClass, FlowForecast, FlowLink, FlowMetric, FlowSettings, FlowStage } from './types';
+import type { FlowClass, FlowForecast, FlowLink, FlowMetric, FlowSettings } from './types';
 
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
@@ -26,34 +26,36 @@ const metricOf = (v: unknown): FlowMetric | null => {
   return {
     id: metricId(fact.martId, fact.measure), name: str(m.name) ? m.name : fact.alias, fact, plan: planOf(m.plan), forecast: forecastOf(m.forecast),
     format: FORMATS.includes(m.format as MetricFormat) ? (m.format as MetricFormat) : 'number',
-    currency: str(m.currency) ? m.currency : null, onCard: m.onCard === true,
+    currency: str(m.currency) ? m.currency : null, onCard: m.onCard === true, recommended: m.recommended === true,
   };
 };
 const classOf = (v: unknown): FlowClass | null => {
   const c = obj(v);
-  if (!c || !str(c.id) || !str(c.name) || !str(c.entityMartId) || !str(c.stageId)) return null;
+  if (!c || !str(c.id) || !str(c.name) || !str(c.entityMartId)) return null;
   return {
-    id: c.id, name: c.name, entityMartId: c.entityMartId, stageId: c.stageId, order: typeof c.order === 'number' && Number.isFinite(c.order) ? c.order : 0,
+    id: c.id, name: c.name, entityMartId: c.entityMartId, order: typeof c.order === 'number' && Number.isFinite(c.order) ? c.order : 0,
     metrics: list(c.metrics).map(metricOf).filter((m): m is FlowMetric => !!m),
+    dimensions: list(c.dimensions).filter((d): d is string => typeof d === 'string'),
   };
 };
-const endOf = (v: unknown): FlowLink['from'] | null => { const e = obj(v); return e && str(e.classId) && str(e.metricId) ? { classId: e.classId, metricId: e.metricId } : null; };
+const endOf = (v: unknown): FlowLink['from'] | null => { const e = obj(v); return e && str(e.classId) ? { classId: e.classId, metricId: str(e.metricId) ? e.metricId : null } : null; };
 
-/** The stored flow; malformed items drop, valid ones stay. null when fewer than two stages survive. */
+/** The stored flow, read as a tree: no stages, one outgoing link per class. null only when `raw` isn't an object; malformed items drop, valid ones stay. */
 export function readFlow(raw: unknown): FlowSettings | null {
   const r = obj(raw);
   if (!r) return null;
-  const stages = list(r.stages).flatMap((s): FlowStage[] => { const x = obj(s); return x && str(x.id) && str(x.name) ? [{ id: x.id, name: x.name }] : []; });
-  if (stages.length < 2) return null;
   const seen = new Set<string>();
   // one class per entity Data Mart: a later class on the same one is dropped
   const classes = list(r.classes).map(classOf).filter((c): c is FlowClass => !!c && !seen.has(c.entityMartId) && !!seen.add(c.entityMartId));
   const ids = new Set(classes.map((c) => c.id));
+  const leading = new Set<string>();
   const links = list(r.links).flatMap((l): FlowLink[] => {
     const x = obj(l); const from = endOf(x?.from); const to = endOf(x?.to);
-    return x && str(x.id) && from && to && ids.has(from.classId) && ids.has(to.classId) ? [{ id: x.id, from, to, name: typeof x.name === 'string' ? x.name : '' }] : [];
+    if (!x || !str(x.id) || !from || !to || !ids.has(from.classId) || !ids.has(to.classId) || from.classId === to.classId || leading.has(from.classId)) return [];
+    leading.add(from.classId);
+    return [{ id: x.id, from, to, name: typeof x.name === 'string' ? x.name : '' }];
   });
-  return { stages, classes, links };
+  return { classes, links };
 }
 
 /** A stable random id: the prefix plus 8 base36 chars. */

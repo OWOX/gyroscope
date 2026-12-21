@@ -126,19 +126,20 @@ describe('flowChanges', () => {
   const { flow } = proposeFlow(s, graph);
   const d = (f: typeof flow) => ({ flow: f });
   test('no saved flow counts everything in the draft', () => {
-    expect(flowChanges(null, d(flow))).toBe(flow.stages.length + flow.classes.length + flow.links.length);
+    expect(flowChanges(null, d(flow))).toBe(flow.classes.length + flow.links.length);
   });
   test('identical flow is 0, key order is ignored', () => {
     const copy = JSON.parse(JSON.stringify(flow));
     expect(flowChanges(flow, d(copy))).toBe(0);
   });
-  test('counts added, removed and changed classes, links and stages', () => {
+  test('counts added, removed and changed classes and links', () => {
     const [first, ...rest] = flow.classes;
     expect(flowChanges(flow, d({ ...flow, classes: rest }))).toBe(1);
     expect(flowChanges(flow, d({ ...flow, classes: [{ ...first!, name: 'X' }, ...rest] }))).toBe(1);
     expect(flowChanges(flow, d({ ...flow, classes: [...flow.classes, { ...first!, id: 'new' }] }))).toBe(1);
-    expect(flowChanges(flow, d({ ...flow, stages: flow.stages.slice(1) }))).toBe(1);
-    expect(flowChanges(flow, d({ ...flow, stages: [{ ...flow.stages[0]!, name: 'Z' }, ...flow.stages.slice(1)] }))).toBe(1);
+    const l = { id: 'l', from: { classId: rest[0]!.id, metricId: null }, to: { classId: first!.id, metricId: null }, name: '' };
+    expect(flowChanges(flow, d({ ...flow, links: [l] }))).toBe(1);
+    expect(flowChanges({ ...flow, links: [l] }, d({ ...flow, links: [{ ...l, name: 'x' }] }))).toBe(1);
   });
 });
 
@@ -146,4 +147,19 @@ test('with no metric on the goal, the goal class is still not a core class', () 
   const { flow } = proposeFlow(s, graph);
   const noGoal = { ...flow, classes: flow.classes.map((c) => (c.entityMartId === 'orders' ? { ...c, metrics: [] } : c)) };
   expect(applyFlow(s, { flow: noGoal }).coreClasses).not.toContain('orders');
+});
+
+test('never saves a link out of the critical class', () => {
+  const { flow } = proposeFlow(s, graph);
+  const [crit, other] = flow.classes;
+  const withCriticalLink = { ...flow, links: [{ id: 'l1', from: { classId: crit!.id, metricId: null }, to: { classId: other!.id, metricId: null }, name: '' }, { id: 'l2', from: { classId: other!.id, metricId: null }, to: { classId: crit!.id, metricId: null }, name: '' }] };
+  expect(applyFlow(s, { flow: withCriticalLink }).flow!.links.map((l) => l.id)).toEqual(['l2']);
+});
+
+test('the core classes are written farthest from the critical class first', () => {
+  const { flow } = proposeFlow(s, graph);
+  const [crit, u, l, a] = flow.classes;
+  const lk = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: null }, to: { classId: to, metricId: null }, name: '' });
+  const chained = { ...flow, links: [lk('a', u!.id, crit!.id), lk('b', l!.id, u!.id), lk('c', a!.id, l!.id)] };
+  expect(applyFlow(s, { flow: chained }).coreClasses).toEqual(['accounts', 'leads', 'users']);
 });
