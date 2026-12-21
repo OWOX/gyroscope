@@ -10,3 +10,6 @@ export interface FlowLink { id: string; from: { classId: string; metricId: strin
 export interface FlowSettings { classes: FlowClass[]; links: FlowLink[] }
 
 export const ON_CARD_MAX = 3;
+
+/** Why the goal class can't be removed, moved or made to lead anywhere on the Funnel tab. */
+export const GOAL_FIXED = 'This is the goal. Change the critical number in Setup.';

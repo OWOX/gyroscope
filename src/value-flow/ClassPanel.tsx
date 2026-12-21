@@ -8,12 +8,10 @@ import { stackOptions } from '../flow/steps';
 import { MultiSelect } from '../ui/MultiSelect';
 import { criticalClass, entityCandidates, factMarts } from './rules';
 import { causesOf, leadsTo, reorder, setLeadsTo } from './tree';
-import { ON_CARD_MAX, type FlowClass, type FlowLink, type FlowMetric } from './types';
+import { GOAL_FIXED, ON_CARD_MAX, type FlowClass, type FlowLink, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
 const HINT = 'Shown first when Funnel is on, on the main canvas. Leave empty to show all.';
-const MOVE_TARGET = 'Move the target metric first';
-const KEEP_TARGET = 'The business needs a target metric. Star another metric to move it.';
 
 type Ask = { title: string; text: string; confirm: string; run: () => void };
 
@@ -43,9 +41,8 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   });
 
   const entityOptions = entityCandidates(graph, flow, classId).map((n) => ({ value: n.id, label: n.title }));
-  const holdsTarget = cls.metrics.some((m) => m.id === target);
   const changeEntity = (id: string) => {
-    if (holdsTarget) { setProblem(MOVE_TARGET); return; }
+    if (cls.id === criticalId) { setProblem(GOAL_FIXED); return; }
     const reach = new Set(factMarts(id, graph));
     const lost = cls.metrics.filter((m) => !reach.has(m.fact.martId));
     const apply = () => {
@@ -84,7 +81,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   // metrics
   const reach = factMarts(cls.entityMartId, graph);
   const editMetric = (old: FlowMetric, edited: FlowMetric) => {
-    // the ★ metric's name, date field and plan are Setup's goal: what the editor showed never goes back into the flow
+    // the target metric's name, date field and plan are Setup's goal: what the editor showed never goes back into the flow
     const next = old.id === target ? { ...edited, name: old.name, plan: old.plan, fact: { ...edited.fact, dateField: old.fact.dateField } } : edited;
     const id = metricId(next.fact.martId, next.fact.measure);
     if (id !== old.id && cls.metrics.some((m) => m.id === id)) { setProblem(`${cls.name} already has a metric on that field`); return; }
@@ -109,23 +106,13 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
     setProblem('No more numeric fields to add');
   };
 
-  const starred = (m: FlowMetric) => {
-    if (target === m.id) { setProblem(KEEP_TARGET); return; }
-    setProblem('');
-    if (!link || !to) { state.setTarget(m.id); return; }
-    setAsk({
-      title: `Make ${cls.name} the Company level critical class?`, text: `It will stop leading to ${to.name}.`, confirm: 'Make critical',
-      run: () => { commit({ flow: { ...flow, links: flow.links.filter((l) => l.id !== link.id) } }); state.setTarget(m.id); },
-    });
-  };
-
   // recommended dimensions: the entity Data Mart's own text and boolean fields
   const entity = graph.nodes.find((n) => n.id === cls.entityMartId);
   const dimOptions = stackOptions(entity?.detail).map((f) => ({ value: f.path, label: f.label, caption: entity?.title }));
   const dimAll = [...dimOptions, ...cls.dimensions.filter((p) => !dimOptions.some((o) => o.value === p)).map((p) => ({ value: p, label: p, caption: entity?.title }))];
 
   const hasCauses = causesOf(flow, classId, criticalId).length > 0;
-  const removeClass = () => holdsTarget ? setProblem(MOVE_TARGET) : setAsk({
+  const removeClass = () => cls.id === criticalId ? setProblem(GOAL_FIXED) : setAsk({
     title: `Remove ${cls.name}?`,
     text: hasCauses ? 'The class and its links will be removed. The classes that lead to it move to "Not in the tree yet".' : 'The class and the links that touch it will be removed.',
     confirm: 'Remove class',
@@ -143,7 +130,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
           <Pick label="Entity Data Mart" value={cls.entityMartId} readOnly={readOnly} onChange={changeEntity} search="Search Data Marts"
             options={entityOptions.some((o) => o.value === cls.entityMartId) ? entityOptions : [...entityOptions, { value: cls.entityMartId, label: graph.nodes.find((n) => n.id === cls.entityMartId)?.title ?? cls.entityMartId }]} />
           {isCritical
-            ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Holds the target metric</span></label>
+            ? <label className="gy-vf-f"><span className="gy-vf-fl">Leads to</span><span className="gy-vf-ft">Nothing, it is the goal</span></label>
             : <Pick label="Leads to" value={link?.to.classId ?? ''} readOnly={readOnly} options={leadsOptions} onChange={changeLeadsTo} search="Search classes" />}
           {!readOnly && link && !isCritical && (
             <div className="gy-vf-mrow">
@@ -167,7 +154,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
           <p className="gy-vf-note">{HINT}</p>
           {cls.metrics.map((m, i) => (
             <MetricEditor key={i} cls={cls} metric={target === m.id && state.goal ? { ...m, name: state.goal.alias, plan: state.goal.plan, fact: { ...m.fact, dateField: state.goal.dateField } } : m} nodes={graph.nodes} factMartIds={reach} readOnly={readOnly} isTarget={target === m.id} onOpenSetup={onOpenSetup}
-              onChange={(next) => editMetric(m, next)} onTarget={() => starred(m)} onRemove={() => (target === m.id ? setProblem(MOVE_TARGET) : commit(dropMetrics([m.id])))} />
+              onChange={(next) => editMetric(m, next)} onRemove={() => (target === m.id ? setProblem(GOAL_FIXED) : commit(dropMetrics([m.id])))} />
           ))}
           {!readOnly && <button type="button" className="gy-btn gy-vf-self" onClick={addMetric}>+ Add metric</button>}
         </div>

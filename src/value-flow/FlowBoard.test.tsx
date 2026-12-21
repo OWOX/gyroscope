@@ -322,7 +322,7 @@ it('+ on a card adds a class that leads to it', () => {
 
 it('shows the slot and no tree when there is no critical class', () => {
   setup({ criticalId: null });
-  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
+  expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
   expect(screen.getByRole('list')).toBeInTheDocument();
   expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
@@ -499,7 +499,7 @@ describe('arrow handles', () => {
     expect(cardEl('revenue')).toHaveAttribute('data-dim');
     release();
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Holds the target metric');
+    expect(screen.getByRole('status')).toHaveTextContent('This is the goal. Change the critical number in Setup.');
   });
 
   it('a drop on the card the handle belongs to changes nothing', () => {

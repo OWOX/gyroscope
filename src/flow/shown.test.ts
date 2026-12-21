@@ -99,7 +99,7 @@ describe('shown classes', () => {
   it('flowBlocker names what is missing', () => {
     expect(flowBlocker({ range: false, ctx })).toBe('Pick a date range to see a funnel');
     expect(flowBlocker({ range: true, ctx: null })).toBe("An admin hasn't set up the funnel yet");
-    expect(flowBlocker({ range: true, ctx: { ...ctx, goal: null } })).toBe('The funnel has no Company level critical class yet');
+    expect(flowBlocker({ range: true, ctx: { ...ctx, goal: null } })).toBe('The funnel has no goal yet. An admin sets the critical number in Setup.');
     const onlyRevenue: ShownCtx = { ...ctx, flow: flowOf(['revenue'], []) };
     expect(flowBlocker({ range: true, ctx: onlyRevenue })).toBe('Nothing leads to Revenue yet');
     const hiddenRevenue: ShownCtx = { ...ctx, visibleIds: new Set(IDS.filter((x) => x !== 'revenue')) };

@@ -4,7 +4,7 @@ import { EMPTY_SETUP } from '../store/settings';
 import { deriveModel } from '../model/derive';
 import { nodeRead } from '../flow/queries';
 import { resolveStep } from '../flow/steps';
-import { newClass } from './FlowBoard';
+import { newClass } from './newClass';
 import { applyFlow } from './writeBack';
 import type { FlowSettings } from './types';
 

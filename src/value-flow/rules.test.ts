@@ -30,11 +30,18 @@ test('factMarts lists the entity mart first and follows joins transitively, skip
 
 const goal = { ...fact('orders', 'revenue'), plan: null };
 
-test('criticalClass is the class holding the target metric, or null', () => {
-  const f = flow([cls('a', 'users', 0), cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
-  expect(criticalClass(f, goal)?.id).toBe('t');
-  expect(criticalClass(f, null)).toBeNull();
+test('criticalClass is the class on the goal Data Mart, with or without the target metric, or null', () => {
+  const holds = flow([cls('a', 'users', 0), cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
+  expect(criticalClass(holds, goal)?.id).toBe('t');
+  const bare = flow([cls('a', 'users', 0), cls('t', 'orders', 0)]);
+  expect(criticalClass(bare, goal)?.id).toBe('t');
+  expect(criticalClass(holds, null)).toBeNull();
   expect(criticalClass(flow([cls('a', 'users', 0)]), goal)).toBeNull();
+});
+
+test('there is no warning about a missing target metric', () => {
+  const f = flow([cls('a', 'users', 0)]);
+  expect(flowWarnings(f, graph, goal).map((w) => w.text).join()).not.toMatch(/target metric|Star/);
 });
 
 describe('coreCut', () => {
@@ -76,15 +83,6 @@ test('warns about a recommended dimension that is gone', () => {
 test('flowWarnings reports a class whose Data Mart could not be read', () => {
   const g = { ...graph, failed: new Map([['users', 'boom']]) };
   expect(flowWarnings(flow([cls('a', 'users', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
-});
-
-test('flowWarnings says so when the goal has no metric in the flow, and not when it has', () => {
-  const goal = { ...fact('orders', 'revenue'), alias: 'Net revenue', plan: null };
-  const none = flow([cls('t', 'orders', 0, [metric('orders', 'other')])]);
-  expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the funnel. Star a metric or add one for it." });
-  expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
-  const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
-  expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the funnel"))).toBe(false);
 });
 
 test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {

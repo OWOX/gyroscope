@@ -4,6 +4,7 @@ import { EMPTY_SETUP } from '../store/settings';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ProjectSettingsV5 } from '../types';
 import { proposeFlow } from './propose';
+import { criticalClass } from './rules';
 import { applyFlow, flowChanges, targetOf } from './writeBack';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
@@ -162,4 +163,42 @@ test('the core classes are written farthest from the critical class first', () =
   const lk = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: null }, to: { classId: to, metricId: null }, name: '' });
   const chained = { ...flow, links: [lk('a', u!.id, crit!.id), lk('b', l!.id, u!.id), lk('c', a!.id, l!.id)] };
   expect(applyFlow(s, { flow: chained }).coreClasses).toEqual(['accounts', 'leads', 'users']);
+});
+
+describe('a flow saved before the goal was a Data Mart', () => {
+  // the expected values were taken from applyFlow on commit 8db69b2, where the critical class was the class holding the target metric
+  const ch2 = (martId: string, field: string, dateField: string, alias: string) => ({ martId, measure: { field, fn: 'SUM' as const }, dateField, kind: 'flow' as const, alias });
+  const metric = (f: ReturnType<typeof ch2>) => ({ id: `${f.martId}:${f.measure.field}:SUM`, name: f.alias, fact: f, plan: null, forecast: null, format: 'number' as const, currency: null, onCard: true, recommended: false });
+  const rev = ch2('orders', 'revenue', 'date', 'Revenue');
+  const ltv2 = ch2('users', 'ltv', 'signup', 'LTV');
+  const saved: ProjectSettingsV5 = { ...EMPTY_SETUP, goal: { ...rev, plan: null }, coreClasses: ['users', 'leads'], classes: { users: { keyMetricId: null, shown: [ltv2] } }, updatedAt: 'x', updatedBy: 'y' };
+  const flow = {
+    classes: [
+      { id: 'c0', name: 'orders', entityMartId: 'orders', order: 0, metrics: [metric(rev)], dimensions: [] },
+      { id: 'c1', name: 'users', entityMartId: 'users', order: 0, metrics: [metric(ltv2)], dimensions: [] },
+      { id: 'c2', name: 'leads', entityMartId: 'leads', order: 0, metrics: [], dimensions: [] },
+    ],
+    links: [
+      { id: 'l1', from: { classId: 'c1', metricId: null }, to: { classId: 'c0', metricId: null }, name: '' },
+      { id: 'l2', from: { classId: 'c2', metricId: null }, to: { classId: 'c1', metricId: null }, name: '' },
+    ],
+  };
+  test('the critical class is the same class and the legacy keys are the same', () => {
+    expect(criticalClass(flow, saved.goal)?.id).toBe('c0');
+    const out = applyFlow(saved, { flow });
+    expect(out.classes).toEqual({
+      users: { keyMetricId: null, shown: [ltv2] },
+      orders: { keyMetricId: null, shown: [rev] },
+      leads: { keyMetricId: null, shown: [] },
+    });
+    expect(out.plans).toEqual({});
+    expect(out.formats).toEqual({ 'orders:revenue:SUM': { format: 'number', currency: null }, 'users:ltv:SUM': { format: 'number', currency: null } });
+    expect(out.coreClasses).toEqual(['leads', 'users']);
+  });
+
+  test('a goal class with no metric is the critical class too, and a link out of it is dropped on save', () => {
+    const bare = { ...flow, classes: flow.classes.map((c) => (c.id === 'c0' ? { ...c, metrics: [] } : c)), links: [...flow.links, { id: 'l3', from: { classId: 'c0', metricId: null }, to: { classId: 'c2', metricId: null }, name: '' }] };
+    expect(criticalClass(bare, saved.goal)?.id).toBe('c0');
+    expect(applyFlow(saved, { flow: bare }).flow!.links.map((l) => l.id)).toEqual(['l1', 'l2']);
+  });
 });

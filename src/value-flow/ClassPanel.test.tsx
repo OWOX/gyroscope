@@ -21,7 +21,7 @@ const cls = (id: string, name: string, mart: string, order: number, metrics: Flo
 const UID = 'users:user_id:COUNT_DISTINCT';
 const OID = 'orders:order_id:COUNT_DISTINCT';
 const DID = 'deals:deal_id:COUNT_DISTINCT';
-/** Makes Deals the Company level critical class. */
+/** Makes Deals the goal Data Mart. */
 const dealsGoal = { ...fact('deals', 'deal_id'), plan: null };
 
 /** Visitors leads to Buyers, which leads to Deals; with `dealsGoal` Deals is the critical class. */
@@ -84,23 +84,15 @@ test('the fact is one dropdown of fields, each under its Data Mart', () => {
   expect(screen.queryByLabelText('Fact field of Users')).toBeNull();
 });
 
-test('the star is disabled for a joined-mart metric and calls setTarget otherwise', () => {
+test('a metric has no star button, and a joined-mart metric says it shows on the main canvas later', () => {
   const f = flow();
   f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
-  const { edit, setTarget } = setup('a', {}, { ...f, links: [] });
-  expect(screen.getByRole('button', { name: 'Target metric: Joined' })).toBeDisabled();
+  const { edit } = setup('a', {}, { ...f, links: [] }, UID);
+  expect(screen.queryByRole('button', { name: /Target metric/ })).toBeNull();
+  expect(screen.queryByText('★')).toBeNull();
+  expect(screen.queryByText('★ Target')).toBeNull();
   expect(screen.getByText('Shows on the main canvas once the funnel view ships')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
-  expect(setTarget).toHaveBeenCalledWith(UID);
   expect(edit).not.toHaveBeenCalled();
-});
-
-test('clicking the star on another metric calls setTarget', () => {
-  const f = flow();
-  f.classes[0]!.metrics.push(metric('users', 'ltv', 'LTV', { id: 'users:ltv:SUM', fact: { ...fact('users', 'ltv', 'created_at'), measure: { field: 'ltv', fn: 'SUM' } } }));
-  const { setTarget } = setup('a', {}, { ...f, links: [] }, UID);
-  fireEvent.click(screen.getByRole('button', { name: 'Target metric: LTV' }));
-  expect(setTarget).toHaveBeenCalledWith('users:ltv:SUM');
 });
 
 test("the star metric's plan and fact are read-only with Set in Setup, Goal", () => {
@@ -120,30 +112,36 @@ test('a metric that is not the star keeps editable fact fields and has no Set in
   expect(screen.queryByRole('button', { name: 'Set in Setup, Goal' })).toBeNull();
 });
 
-test('clicking the star of the current target refuses and says why', () => {
-  const { edit } = setup('a', {}, flow(), UID);
-  fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
-  expect(edit).not.toHaveBeenCalled();
-  expect(screen.getByRole('status')).toHaveTextContent('The business needs a target metric. Star another metric to move it.');
-});
-
-describe('edits that would leave the target ineligible are refused', () => {
-  const refused = (edit: ReturnType<typeof setup>['edit']) => { expect(edit).not.toHaveBeenCalled(); expect(screen.getByRole('status')).toHaveTextContent('Move the target metric first'); };
+describe('the goal class refuses edits that would move it', () => {
+  const GOAL = 'This is the goal. Change the critical number in Setup.';
+  const refused = (edit: ReturnType<typeof setup>['edit']) => { expect(edit).not.toHaveBeenCalled(); expect(screen.getByRole('status')).toHaveTextContent(GOAL); };
   test('entity Data Mart changed', () => {
-    const { edit } = setup('a', {}, flow(), UID);
+    const { edit } = setup('c', { goal: dealsGoal }, flow(), DID);
     choose('Entity Data Mart', 'Leads');
     refused(edit);
   });
-  test('target metric removed', () => {
-    const { edit } = setup('a', {}, flow(), UID);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove metric Users' }));
-    refused(edit);
-  });
-  test('its class removed', () => {
-    const { edit } = setup('a', {}, flow(), UID);
+  test('class removed, with no dialog', () => {
+    const { edit } = setup('c', { goal: dealsGoal }, flow(), DID);
     fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
     refused(edit);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+  test('the goal metric cannot be removed', () => {
+    const { edit } = setup('c', { goal: dealsGoal }, flow(), DID);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove metric deal_id' }));
+    refused(edit);
+  });
+  test('a class that holds no goal metric is still the goal when it sits on the goal Data Mart', () => {
+    const f = flow();
+    f.classes[2]!.metrics = [];
+    const { edit } = setup('c', { goal: dealsGoal }, f, null);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+    refused(edit);
+  });
+  test('another class removes as before', () => {
+    setup('a', { goal: dealsGoal }, flow(), DID);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
   });
 });
 
@@ -214,24 +212,18 @@ test('the link metrics offer Pick the metrics and store null for it, and the lin
   expect(screen.queryByRole('button', { name: '+ Add link' })).toBeNull();
 });
 
-test('the critical class shows "Holds the target metric" and no Leads to select', () => {
+test('the goal class has no Leads to select and says it is the goal', () => {
   setup('c', { goal: dealsGoal }, flow(), DID);
-  expect(screen.getByText('Holds the target metric')).toBeInTheDocument();
+  expect(screen.getByText('Nothing, it is the goal')).toBeInTheDocument();
   expect(screen.queryByRole('combobox', { name: 'Leads to' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
 });
 
-test('a star on a class that leads somewhere asks first, then removes its link and sets the target', () => {
-  const { edit, setTarget } = setup('a', { goal: dealsGoal }, flow(), DID);
-  fireEvent.click(screen.getByRole('button', { name: 'Target metric: Users' }));
-  expect(edit).not.toHaveBeenCalled();
-  expect(setTarget).not.toHaveBeenCalled();
-  const dialog = screen.getByRole('alertdialog');
-  expect(within(dialog).getByText('Make Visitors the Company level critical class?')).toBeInTheDocument();
-  expect(within(dialog).getByText('It will stop leading to Buyers.')).toBeInTheDocument();
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Make critical' }));
-  expect(last(edit).flow.links.map((l) => l.id)).toEqual(['l2']);
-  expect(setTarget).toHaveBeenCalledWith(UID);
+test('no sheet has a star mark or a make-critical dialog', () => {
+  setup('c', { goal: dealsGoal }, flow(), DID);
+  expect(screen.queryByTitle('Target metric')).toBeNull();
+  expect(screen.queryByText('★')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Set in Setup, Goal' })).toBeInTheDocument();
 });
 
 test('Recommended and Recommended dimensions stage on the class', () => {

@@ -677,6 +677,33 @@ describe('value flow', () => {
     expect(result.current.props.dirty).toBeGreaterThan(0);
   });
 
+  test('a saved flow without the goal class gets it at load, and opening the tab changes nothing to save', async () => {
+    const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
+    const store = memoryCollections(); await seed(store);
+    const stored = (await loadSetup(store)).settings;
+    await saveSetup(store, stored, { ...stored, flow: { classes: [], links: [] } }, 'Ann', new Date());
+    const { result } = await start(store);
+    expect(result.current.valueFlow!.draft.flow.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    expect(result.current.valueFlow!.saved!.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    await act(async () => result.current.valueFlow!.open());
+    expect(result.current.props.dirty).toBe(0);
+    // nothing is written until a real save
+    expect((await loadSetup(store)).settings.flow).toEqual({ classes: [], links: [] });
+    void EMPTY_SETUP;
+  });
+
+  test('a staged draft without the goal class gets it after a Refresh, and that is no change', async () => {
+    const { saveSetup } = await import('../store/settings');
+    const store = memoryCollections(); await seed(store);
+    const stored = (await loadSetup(store)).settings;
+    await saveSetup(store, stored, { ...stored, flow: { classes: [], links: [] } }, 'Ann', new Date());
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.edit({ flow: { classes: [], links: [] } }));
+    await act(() => result.current.reload());
+    expect(result.current.valueFlow!.draft.flow.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    expect(result.current.props.dirty).toBe(0);
+  });
+
   test('a class shows its Data Mart title, and that alone is not an unsaved change', async () => {
     const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
     const store = memoryCollections(); await seed(store);

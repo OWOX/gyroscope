@@ -7,7 +7,7 @@ import { stackOptions } from '../flow/steps';
 import { boardOrder, depths } from './tree';
 import type { FlowClass, FlowSettings } from './types';
 
-/** The most classes the main canvas holds besides the target's. */
+/** The most classes the main canvas holds besides the goal's. */
 export const CORE_MAX = 7;
 
 /** R1 + R2: Data Marts whose key OWOX can count, or with exactly one connected primary key field, that no other class already defines. */
@@ -33,9 +33,9 @@ export function targetRef(flow: FlowSettings, goal: ProjectSettingsV5['goal']): 
   return cls ? { cls, id } : null;
 }
 
-/** The Company level critical class: the class that holds the target metric, or null. */
+/** The goal class: the class on the goal's own Data Mart, where every flow ends, or null with no goal or no such class. */
 export function criticalClass(flow: FlowSettings, goal: ProjectSettingsV5['goal']): FlowClass | null {
-  return targetRef(flow, goal)?.cls ?? null;
+  return goal ? flow.classes.find((c) => c.entityMartId === goal.martId) ?? null : null;
 }
 
 /** The classes other than the critical one that the main canvas keeps, in the order they are written, and the ones it cuts. Class ids. */
@@ -82,12 +82,11 @@ export function flowWarnings(flow: FlowSettings, graph: Graph, goal: ProjectSett
       for (const path of cls.dimensions) if (!have.has(path)) out.push({ classId: cls.id, text: `${path} isn't in ${entity.title} any more` });
     }
   }
-  const target = targetRef(flow, goal);
-  if (goal && !target) out.push({ classId: null, text: `The target metric ${goal.alias} isn't in the funnel. Star a metric or add one for it.` });
+  const critical = criticalClass(flow, goal);
   const { cut } = coreCut(flow, goal);
   if (cut.length > 0) {
     const names = cut.map((id) => flow.classes.find((c) => c.id === id)!.name).join(', ');
-    out.push({ classId: null, text: target ? `The main canvas shows the ${CORE_MAX} classes nearest ${target.cls.name}; not shown: ${names}` : `The main canvas shows ${CORE_MAX} classes; not shown: ${names}` });
+    out.push({ classId: null, text: critical ? `The main canvas shows the ${CORE_MAX} classes nearest ${critical.name}; not shown: ${names}` : `The main canvas shows ${CORE_MAX} classes; not shown: ${names}` });
   }
   return out;
 }

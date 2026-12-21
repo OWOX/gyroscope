@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { uniqueCountMetric } from '../model/derive';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import { flattenFields } from '../owox/sources';
@@ -7,14 +6,14 @@ import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
-import { newId } from './store';
+import { newClass } from './newClass';
 import { boardLayout, branchOf, causesOf, depths, leadsTo, moveLinkEnd, moveLinkStart, reorder, setLeadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 interface Props {
   flow: FlowSettings;
   target: string | null;
-  /** The Company level critical class, where every flow ends; null when no class holds the target metric. */
+  /** The goal class, where every flow ends; null when there is no goal or no class on its Data Mart. */
   criticalId: string | null;
   graph: Graph;
   warnings: FlowWarning[];
@@ -127,19 +126,6 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
       )}
     </div>
   );
-}
-
-/** The class a Data Mart defines, named after it, with its unique count as the first metric. A composite key counts distinct combinations of all its fields. */
-export function newClass(flow: FlowSettings, graph: Graph, martId: string): FlowClass | null {
-  const node = graph.nodes.find((n) => n.id === martId);
-  if (!node) return null;
-  // OWOX's Unique Count counts every key field, so the metric keeps the id built from the first one; without OWOX's list only a single key can stand in for it
-  const paths = primaryKeyPaths(node.detail.fields);
-  const key = node.blendable.mainUniqueCountKeyFields[0] ?? (paths.length === 1 ? paths[0] : undefined);
-  const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key] });
-  const order = Math.max(-1, ...flow.classes.filter((c) => !flow.links.some((l) => l.from.classId === c.id)).map((c) => c.order)) + 1;
-  const metrics: FlowMetric[] = uc ? [{ id: uc.id, name: uc.alias, fact: { martId, measure: uc.measure, dateField: uc.dateField, kind: 'flow', alias: uc.alias }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }] : [];
-  return { id: newId('c_'), name: node.title, entityMartId: martId, order, metrics, dimensions: [] };
 }
 
 export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
@@ -453,7 +439,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         )}
         <div className="gy-vf-tree">
       {criticalId === null ? (
-        <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
+        <div className="gy-vf-slot">Set the critical number in Setup. Its Data Mart is the goal of the funnel.</div>
       ) : (
         <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, 15rem)`, gridAutoRows: HALF_ROW }}>
           <svg className="gy-vf-links" aria-hidden="true" data-dragging={dragged !== null || undefined}>

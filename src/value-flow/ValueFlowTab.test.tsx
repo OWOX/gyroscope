@@ -81,7 +81,7 @@ test('classes with no path to the critical class sit in the tray, and the ones t
 test('with no critical class every class is not in the tree yet', () => {
   setup({ goal: null, target: null });
   expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
-  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
+  expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -136,7 +136,7 @@ test('clicking a card opens the class in a sheet titled with its name, and Escap
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Deals' }), { key: 'Enter' });
   const critical = screen.getByRole('dialog', { name: 'Deals' });
-  expect(within(critical).getByText('Company level critical class')).toBeInTheDocument();
+  expect(within(critical).getByText('Goal of the funnel')).toBeInTheDocument();
 });
 
 test('the sheet closes from its X, and focus goes back to the card', () => {
@@ -174,12 +174,9 @@ test('members see no add buttons', () => {
   expect(screen.getByText('panel b')).toBeInTheDocument();
 });
 
-test('with every class but the critical one in the tray, admins read the one-line hint', () => {
+test('there is no one-line hint about dragging each class, with every class in the tray or not', () => {
   setup({}, { ...flow, links: [] });
-  expect(screen.getByText('Drag each class onto the class it leads to')).toBeInTheDocument();
-  cleanup();
-  setup({ readOnly: true }, { ...flow, links: [] });
-  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
+  expect(screen.queryByText(/Drag each class/)).toBeNull();
 });
 
 /** A tab that keeps its own draft, so the cards really move when the panel edits the flow. */

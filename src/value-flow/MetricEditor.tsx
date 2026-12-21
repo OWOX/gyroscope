@@ -73,18 +73,17 @@ function SeriesPicker({ fieldLabel, dateLabel, value, graphNodes, none, onChange
 interface Props {
   cls: FlowClass; metric: FlowMetric; nodes: MartNode[]; factMartIds: string[]; readOnly: boolean; isTarget: boolean;
   /** Replaces the metric; the panel remaps links and the target when its id changes. */
-  onChange: (next: FlowMetric) => void; onTarget: () => void; onRemove: () => void;
+  onChange: (next: FlowMetric) => void; onRemove: () => void;
   /** Switches Settings to the Setup tab, where the target's fact and plan are set. */
   onOpenSetup?: () => void;
 }
 
 /** One metric of a class: name, fact, plan, forecast, format, card and target. */
-export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isTarget, onChange, onTarget, onRemove, onOpenSetup }: Props) {
+export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isTarget, onChange, onRemove, onOpenSetup }: Props) {
   const factNode = nodes.find((n) => n.id === m.fact.martId);
   const factMarts = nodes.filter((n) => factMartIds.includes(n.id));
   const joined = m.fact.martId !== cls.entityMartId;
   const onCard = cls.metrics.filter((x) => x.onCard).length;
-  const starOk = !joined && !!m.fact.dateField;
   const setFact = (martId: string, path: string, dateField: string | null | undefined) => {
     const n = nodes.find((x) => x.id === martId)!;
     const cand = numericFields([n]).find((c) => c.path === path) ?? { path, label: path, type: 'NUMERIC', martId, martTitle: n.title };
@@ -117,7 +116,6 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
     <fieldset className="gy-vf-metric" aria-label={`Metric ${who}`}>
       <div className="gy-vf-mh">
         {locked ? <b>{m.name}</b> : <input className="gy-input gy-vf-mname" aria-label={`Name of ${who}`} value={m.name} onChange={(e) => onChange({ ...m, name: e.target.value })} />}
-        {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">
         {compositeCount ? (
@@ -169,7 +167,6 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
         </label>
         {!readOnly && (
           <>
-            <button type="button" className="gy-btn" aria-pressed={isTarget} aria-label={`Target metric: ${who}`} disabled={!starOk} title={starOk ? undefined : 'Only a metric of the entity Data Mart with a date field can be the target'} onClick={onTarget}>★ Target</button>
             <button type="button" className="gy-btn" aria-label={`Remove metric ${who}`} onClick={onRemove}>Remove</button>
           </>
         )}

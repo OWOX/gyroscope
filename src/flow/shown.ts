@@ -176,7 +176,7 @@ export function flowBlocker(a: { range: boolean; ctx: ShownCtx | null }): string
   if (!a.ctx) return "An admin hasn't set up the funnel yet";
   const { ctx } = a;
   const t = treeOf(ctx);
-  if (!t.critical) return 'The funnel has no Company level critical class yet';
+  if (!t.critical) return 'The funnel has no goal yet. An admin sets the critical number in Setup.';
   const own = stepProblem(t.critical, ctx, t);
   if (own) return own;
   const causes = causesOf(ctx.flow, t.critical.id, t.critical.id);

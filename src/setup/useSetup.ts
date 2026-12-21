@@ -16,6 +16,7 @@ import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
+import { withGoalClass } from '../value-flow/newClass';
 import { titleClasses } from '../value-flow/store';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
@@ -37,13 +38,13 @@ export interface ValueFlowState {
   skipped: string[];
   warnings: FlowWarning[];
   readOnly: boolean;
-  /** The ★ metric: the one whose fact is Setup's goal, in the draft flow. Null when the flow has none. */
+  /** The target metric: the one on the goal class whose fact is Setup's goal, in the draft flow. Null when the goal class has none. */
   target: string | null;
-  /** The effective goal (Setup's, picks applied): the ★ metric's fact, date field, plan and name are read from it, never from the flow. */
+  /** The effective goal (Setup's, picks applied): the target metric's fact, date field, plan and name are read from it, never from the flow. */
   goal: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
   edit: (next: FlowDraft) => void;
-  /** Stages a goal pick for the metric, as a click on its ★; admin only, ignored while saving. */
+  /** Stages a goal pick for the metric; admin only, ignored while saving. The Funnel tab no longer calls it. */
   setTarget: (metricId: string) => void;
   /** The tab calls this on mount: an admin with no saved flow stages the proposal. Members: nothing. */
   open: () => void;
@@ -85,7 +86,7 @@ const goalMetricIn = (flow: () => FlowSettings | null | undefined): FindMetric =
 };
 
 const actionOf = (row: Row | undefined, optionId: string, find: FindMetric): Action | undefined => {
-  // a ★ click on the Flow tab: the goal becomes that metric, with its own plan
+  // a goal pick from a flow metric: the goal becomes that metric, with its own plan
   if (optionId.startsWith('flow:')) {
     const m = row && find(optionId.slice(5));
     return m ? { kind: 'set', next: (s) => undismiss({ ...s, goal: { ...m.fact, alias: m.name, plan: m.plan } }, row.id) } : undefined;
@@ -130,7 +131,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const flowDraftNow = useRef<FlowDraft | null>(null);
   const setFlowDraft = (d: FlowDraft | null) => { flowDraftNow.current = d; setFlowDraftState(d); };
   const shownFlow = useRef<FlowDraft | null>(null);
-  // the flow a ★ pick looks its metric up in: the staged one, else the saved one, else the proposal for the loaded settings
+  // the flow a goal pick looks its metric up in: the staged one, else the saved one, else the proposal for the loaded settings
   const fallback = useRef<{ loaded: Loaded; flow: FlowSettings } | null>(null);
   const rawFlow = (l: Loaded): FlowSettings => {
     const own = flowDraftNow.current?.flow ?? l.settings.flow;
@@ -192,7 +193,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const [{ settings: stored }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
       // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
       const titleOf = (martId: string) => graph.nodes.find((n) => n.id === martId)?.title;
-      const flow = titleClasses(stored.flow, titleOf);
+      // the goal's Data Mart always has a class; one added here is part of the baseline, so it is no unsaved change until a real save stores it
+      const flow = withGoalClass(titleClasses(stored.flow, titleOf), stored.goal, graph);
       const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
@@ -205,7 +207,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       if (refresh) { setMessage(null); refreshed.current = true; }
       // a staged draft is retitled too, so a Refresh after a rename adds no change and never shows the old title
       const staged = flowDraftNow.current;
-      if (staged) { const named = titleClasses(staged.flow, titleOf); if (named !== staged.flow) setFlowDraft({ ...staged, flow: named }); }
+      if (staged) { const next = withGoalClass(titleClasses(staged.flow, titleOf), stored.goal, graph, flow); if (next !== staged.flow) setFlowDraft({ ...staged, flow: next }); }
       hold(l);
       onModel(derived, graph);
       setLoading(false);
