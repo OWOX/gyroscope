@@ -613,3 +613,31 @@ describe('inside the sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the unique count of a class', () => {
+  const monthly = fxMart('monthly', [pk('month'), pk('customer_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE')], [], ['month', 'customer_id']);
+  const two = fxGraph([monthly, users]);
+  const mf = (id: string, field: string): FlowMetric => metric('monthly', field, 'Rows', { id, onCard: true });
+  const f = (m: FlowMetric): FlowSettings => ({ classes: [cls('m', 'Monthly', 'monthly', 0, [m])], links: [] });
+
+  test('on a composite key shows read-only text instead of the fact and aggregation dropdowns', () => {
+    setup('m', { graph: two }, f(mf('monthly:month:COUNT_DISTINCT', 'month')));
+    expect(screen.getByText('Unique count by month + customer_id')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Fact of Rows' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Aggregation of Rows' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Fact date field of Rows' })).toBeInTheDocument();
+  });
+
+  test('on a single key keeps the fact and aggregation controls', () => {
+    setup('a', { graph: two });
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Aggregation of Users' })).toBeInTheDocument();
+  });
+
+  test('a metric that counts one field of a composite key by hand keeps its controls', () => {
+    setup('m', { graph: two }, f(mf('monthly:customer_id:COUNT_DISTINCT', 'customer_id')));
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Aggregation of Rows' })).toBeInTheDocument();
+  });
+});

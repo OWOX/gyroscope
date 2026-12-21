@@ -17,10 +17,10 @@ const cls = (id: string, entityMartId: string, order: number, metrics: FlowMetri
 const flow = (classes: FlowClass[], links: FlowSettings['links'] = []): FlowSettings => ({ classes, links });
 const link = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: null }, to: { classId: to, metricId: null }, name: '' });
 
-test('entityCandidates excludes marts without exactly one key and marts used by another class', () => {
+test('entityCandidates offers marts with any primary key, a two-field one too, and not marts without a key or used by another class', () => {
   const f = flow([cls('a', 'users', 0)]);
-  expect(entityCandidates(graph, f).map((n) => n.id)).toEqual(['orders', 'items']);
-  expect(entityCandidates(graph, f, 'a').map((n) => n.id)).toEqual(['users', 'orders', 'items']);
+  expect(entityCandidates(graph, f).map((n) => n.id)).toEqual(['orders', 'items', 'twokeys']);
+  expect(entityCandidates(graph, f, 'a').map((n) => n.id)).toEqual(['users', 'orders', 'items', 'twokeys']);
 });
 
 test('factMarts lists the entity mart first and follows joins transitively, skipping inaccessible ones', () => {

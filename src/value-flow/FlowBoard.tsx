@@ -126,7 +126,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
       {open && (
         <div className="gy-menu gy-vf-picker" style={style}>
           {all.length > 0 && <input ref={search} className="gy-input gy-vf-search" type="search" aria-label="Search Data Marts" placeholder="Search Data Marts" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={searchKey} />}
-          {all.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
+          {all.length === 0 && <div className="gy-vf-empty">No Data Marts left with a primary key</div>}
           {all.length > 0 && candidates.length === 0 && <div className="gy-vf-empty" role="status">No Data Marts match</div>}
           <div role="menu" aria-label="Pick a Data Mart">
             {candidates.map((n) => (
@@ -141,11 +141,13 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   );
 }
 
-/** The class a Data Mart defines, named after it, with its unique count as the first metric. */
+/** The class a Data Mart defines, named after it, with its unique count as the first metric. A composite key counts distinct combinations of all its fields. */
 export function newClass(flow: FlowSettings, graph: Graph, martId: string): FlowClass | null {
   const node = graph.nodes.find((n) => n.id === martId);
   if (!node) return null;
-  const key = node.blendable.mainUniqueCountKeyFields[0] ?? primaryKeyPaths(node.detail.fields)[0];
+  // OWOX's Unique Count counts every key field, so the metric keeps the id built from the first one; without OWOX's list only a single key can stand in for it
+  const paths = primaryKeyPaths(node.detail.fields);
+  const key = node.blendable.mainUniqueCountKeyFields[0] ?? (paths.length === 1 ? paths[0] : undefined);
   const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key] });
   const order = Math.max(-1, ...flow.classes.filter((c) => !flow.links.some((l) => l.from.classId === c.id)).map((c) => c.order)) + 1;
   const metrics: FlowMetric[] = uc ? [{ id: uc.id, name: uc.alias, fact: { martId, measure: uc.measure, dateField: uc.dateField, kind: 'flow', alias: uc.alias }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }] : [];
@@ -228,7 +230,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const node = graph.nodes.find((n) => n.id === c.entityMartId);
     if (!node) return null;
     const k = primaryKeyPaths(node.detail.fields);
-    return { title: node.title, id: k.length === 1 ? `ID ${k[0]}` : 'no unique ID' };
+    return { title: node.title, id: k.length > 0 ? `ID ${k.join(' + ')}` : 'no primary key' };
   };
   const apply = (result: FlowSettings | string) => {
     if (typeof result === 'string') { setProblem(result); return; }

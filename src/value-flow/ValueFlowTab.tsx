@@ -30,7 +30,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
     <div className="gy-vf">
       <div className="gy-vf-main">
         {state.notice && <p className="gy-vf-note">{state.notice}</p>}
-        {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no single primary key</p>)}
+        {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no primary key</p>)}
         {flowWarnings.map((w, i) => <p key={i} className="gy-vf-note gy-vf-warntxt">{w.text}</p>)}
         {allInTray && <p className="gy-vf-note">Drag each class onto the class it leads to</p>}
         <FlowBoard

@@ -1,3 +1,4 @@
+import { metricId } from '../model/derive';
 import { dateCandidates, formatFor, kindFor, numericFields, planCandidates, type FieldCand } from '../setup/recommend/fields';
 import type { MartNode } from '../model/graph';
 import type { AggFn, Measure, MetricFormat, PlanShape } from '../types';
@@ -102,6 +103,9 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
   const dates = factNode ? withCurrent(dateCandidates(factNode).map((c) => ({ value: c.path, label: c.label })), m.fact.dateField) : [];
   const forecastMode = m.forecast === null ? 'none' : m.forecast.kind;
   const who = m.name;
+  // the class's unique count over a composite key counts distinct combinations of every key field, so it has no one fact to pick
+  const keys = nodes.find((n) => n.id === cls.entityMartId)?.blendable.mainUniqueCountKeyFields ?? [];
+  const compositeCount = keys.length > 1 && m.id === metricId(cls.entityMartId, { field: keys[0]!, fn: 'COUNT_DISTINCT' });
   // the target's fact and plan are Setup's goal: shown here, changed there
   const locked = readOnly || isTarget;
 
@@ -112,10 +116,16 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
         {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">
-        <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
-        <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
-          options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
-          onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
+        {compositeCount ? (
+          <div className="gy-vf-f"><span className="gy-vf-fl">{`Fact of ${who}`}</span><span className="gy-vf-ft">{`Unique count by ${keys.join(' + ')}`}</span></div>
+        ) : (
+          <>
+            <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
+            <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
+              options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
+              onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
+          </>
+        )}
         <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={locked} options={[{ value: '', label: 'No date field' }, ...dates]}
           onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} search="Search fields" />
       </div>

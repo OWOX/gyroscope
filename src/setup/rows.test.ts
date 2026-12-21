@@ -137,6 +137,15 @@ describe('rows over a connected project', () => {
     expect(pk.options[0]).toMatchObject({ label: 'Set order_id as the primary key', action: { kind: 'open', path: '/ui/p1/data-marts/orders/data-setup' } });
   });
 
+  test('the core class key check passes for one or two key fields and fails with its own text for none', () => {
+    const two = node('monthly', [f('month', 'DATE', { isPrimaryKey: true }), f('customer_id', 'STRING', { isPrimaryKey: true })], 'month');
+    const none = node('loose', [f('x', 'STRING')]);
+    const check = (n: MartNode) => byId(buildRows(input({ ...filled, coreClasses: [n.id] }, [orders, n])), `check.core.pk:${n.id}`);
+    expect(check(customers)).toMatchObject({ state: 'done', current: 'OK' });
+    expect(check(two)).toMatchObject({ state: 'done', current: 'OK' });
+    expect(check(none)).toMatchObject({ state: 'open', detail: 'Loose has no primary key' });
+  });
+
   test('a core class that does not connect to the goal offers a calculated field on the goal', () => {
     const lone = node('stores', [f('store_id', 'STRING', { isPrimaryKey: true })], 'store_id');
     const r = byId(buildRows(input({ ...filled, coreClasses: ['stores'] }, [orders, lone])), 'check.core.toGoal:stores');

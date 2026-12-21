@@ -230,6 +230,36 @@ it('the upper and lower thirds of a sibling reorder; the middle leads to it', ()
   expect(next(onChange).classes.find((c) => c.id === 'emails')!.order).toBe(0);
 });
 
+it('a card names its key fields, joined by +, or says there is no primary key', () => {
+  const three = fxGraph([
+    fxMart('one', [pk('users_id'), fxField('date', 'DATE')], [], 'users_id'),
+    fxMart('two', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], ['month', 'customer_id']),
+    fxMart('none', [fxField('x', 'STRING')]),
+  ]);
+  const f: FlowSettings = { classes: ['one', 'two', 'none'].map((id, i) => cls(id, id, i, { metrics: [] })), links: [link('one', 'two'), link('two', 'none')] };
+  render(<FlowBoard flow={f} target={null} criticalId="none" graph={three} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+  expect(within(el('one')).getByText(/· ID users_id$/)).toBeInTheDocument();
+  expect(within(el('two')).getByText(/· ID month \+ customer_id$/)).toBeInTheDocument();
+  expect(within(el('none')).getByText(/· no primary key$/)).toBeInTheDocument();
+});
+
+it('the Add class picker offers a two-key Data Mart and adds it with a unique count, and hides one with no key', () => {
+  const g = fxGraph([fxMart('monthly', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], ['month', 'customer_id']), fxMart('none', [fxField('x', 'STRING')])]);
+  const onChange = vi.fn();
+  render(<FlowBoard flow={{ classes: [], links: [] }} target={null} criticalId={null} graph={g} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={onChange} />);
+  fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+  expect(within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Monthly']);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Monthly' }));
+  const added = next(onChange).classes[0]!;
+  expect(added.metrics.map((m) => [m.id, m.fact.measure])).toEqual([['monthly:month:COUNT_DISTINCT', { field: 'month', fn: 'COUNT_DISTINCT' }]]);
+});
+
+it('the picker says so when every Data Mart without a class lacks a primary key', () => {
+  render(<FlowBoard flow={{ classes: [], links: [] }} target={null} criticalId={null} graph={fxGraph([fxMart('none', [fxField('x', 'STRING')])])} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+  expect(screen.getByText('No Data Marts left with a primary key')).toBeInTheDocument();
+});
+
 it('the Add class picker filters Data Marts by what is typed, and Enter takes the first match', () => {
   const { onChange } = setup();
   fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));

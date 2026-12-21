@@ -28,7 +28,7 @@ export const COPY: Record<string, Copy> = {
   ratio: c('{A} per {B}', 'Should the canvas show {A} per {B}, for example Orders per Session?', 'It shows how well one step turns into the next.', 'notice'),
   'check.goal.access': c('Goal Data Mart Access', 'Is the goal Data Mart published and can you access it?', 'Without it the canvas has no number to show.', 'error'),
   'check.goal.pk': c('Goal Data Mart Primary Key', 'Does the goal Data Mart have a primary key?', 'Without a key its rows cannot be counted or joined.', 'error'),
-  'check.core.pk': c('{Class} Primary Key', 'Does {Class} have a single-column primary key?', 'A core entity needs one key to be counted and joined.', 'warning'),
+  'check.core.pk': c('{Class} Primary Key', 'Does {Class} have a primary key?', 'A core entity needs a key, one field or several, to be counted and joined.', 'warning'),
   'check.core.toGoal': c('{Class} Connection to the Goal', 'Does {Class} connect to the goal Data Mart?', 'An unconnected entity cannot be drawn around the goal.', 'warning'),
   'check.access': c('Data Mart Access', 'Can you access every Data Mart the settings use?', 'A Data Mart you cannot read shows no numbers.', 'warning'),
   'ai.credential': c('AI Assistant', 'Is an AI model connected to Gyroscope?', 'Without it, recommendations come from name rules only.', 'warning'),
