@@ -895,7 +895,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-legend { display: flex; gap: 0.875rem; margin-left: auto; font-size: 0.75rem; color: var(--muted-foreground); flex-wrap: wrap; }
 .gy-vf-legend > span { display: inline-flex; align-items: center; gap: 0.3rem; }
 .gy-vf-problem { min-height: 1.25rem; margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--orange); }
-.gy-vf-cols { display: grid; column-gap: 5rem; row-gap: 0; position: relative; padding-bottom: 1rem; }
+.gy-vf-cols { display: grid; column-gap: 5rem; row-gap: 0; position: relative; padding: 0 0 1rem 1rem; }
 .gy-vf-loose { margin-top: 1rem; padding: 0.625rem; border-radius: 0.625rem; background: color-mix(in oklab, var(--muted) 70%, transparent); }
 .gy-vf-loose h4 { margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 600; }
 .gy-vf-looserow { display: flex; flex-wrap: wrap; gap: 0.875rem; }
@@ -910,7 +910,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-dirline::after { content: ''; position: absolute; right: -1px; top: -5px; border-left: 7px solid var(--border); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
 .gy-vf-dirname { color: var(--foreground, inherit); }
 .gy-vf-slot { margin-left: auto; width: 15rem; padding: 0.75rem; border: 1.5px dashed var(--border); border-radius: 0.625rem; font-size: 0.8125rem; color: var(--muted-foreground); text-align: center; }
-.gy-vf-crit { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--primary); margin-bottom: 0.125rem; }
+.gy-vf-crit { font-size: 0.75rem; font-weight: 600; color: var(--primary); margin-bottom: 0.125rem; white-space: nowrap; }
 .gy-vf-rec { flex: none; font-size: 0.6875rem; line-height: 1; padding: 0.125rem 0.25rem; border-radius: 0.5rem; background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
 .gy-vf-foot { margin-top: 0.375rem; padding-top: 0.3125rem; border-top: 1px solid var(--border); font-size: 0.75rem; color: var(--muted-foreground); }
 .gy-vf-leads { margin-top: 0.375rem; font-size: 0.75rem; font-weight: 600; color: var(--primary); }
@@ -920,10 +920,11 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-card[data-drop] { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 8%, var(--card)); box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 22%, transparent); }
 .gy-vf-card[data-reorder="before"] { box-shadow: 0 -4px 0 -1px var(--primary); }
 .gy-vf-card[data-reorder="after"] { box-shadow: 0 4px 0 -1px var(--primary); }
-.gy-vf-plus { position: absolute; left: -0.75rem; bottom: 0.75rem; z-index: 4; }
+.gy-vf-addwrap.gy-vf-plus { position: absolute; left: -0.75rem; bottom: 0.75rem; z-index: 4; }
 .gy-vf-plusbtn { width: 1.375rem; height: 1.375rem; padding: 0; border-radius: 50%; border: 1.5px solid var(--border); background: var(--card); color: var(--muted-foreground); font: inherit; font-size: 0.9375rem; line-height: 1; cursor: pointer; opacity: 0.7; }
 .gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-plusbtn:focus-visible, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; }
 .gy-vf-plusbtn:hover { color: var(--primary); border-color: var(--primary); }
+.gy-vf-cardwrap:has([aria-expanded="true"]) { z-index: 5; }
 .gy-vf-plus .gy-vf-picker { top: auto; bottom: 100%; margin: 0 0 0.25rem; }
 .gy-vf-critical { border-width: 2px; }
 .gy-vf-cardwrap { position: relative; z-index: 2; align-self: start; padding: 0.25rem 0; }
