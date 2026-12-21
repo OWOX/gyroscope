@@ -87,3 +87,15 @@ Exact spacing, the dot colour mix, and how the free zone and the tree share widt
 ## Not in scope
 
 Pan and zoom, free positioning of cards, any change to stored settings.
+
+## Addendum: composite primary keys (asked 2026, Dec 21)
+
+A Data Mart with several primary key fields has a composite primary key. It can define a class. The object of such a class is one distinct combination of its key fields (for "Revenue. Fact", one month of one customer).
+
+1. The picker offers a Data Mart when OWOX can count its key (`mainUniqueCountKeyFields` is not empty), or when it has exactly one primary key path and that field is connected. A composite-key Data Mart that lost a key part (OWOX returns no key list) is not offered, and neither is a single-key one whose key is disconnected. The rule "exactly one primary key" is gone from the picker, from the proposal built from Setup, and from the Setup check on core classes; those two accept any primary key path. A Data Mart with no primary key cannot be a class.
+2. The count of a class's objects is OWOX's own Unique Count, which counts distinct primary keys of any shape. Gyroscope already asks for it (`uniqueCount` in `src/metrics/query.ts` and `src/flow/queries.ts`), so no query changes are expected. Confirm this in the code before relying on it, and confirm in the OWOX backend (`/Users/flakss/Projects/owox-data-marts/apps/backend`, read only) that Unique Count covers every primary key field.
+3. A card shows "ID month + customer_id" for a composite key OWOX can count, "ID users_id" for a single key, and "no primary key" when the Data Mart has no key or its composite key lost a part.
+4. In the class sheet, the unique count metric of a class with a composite key shows its fact as read-only text "Unique count by month + customer_id" in place of the fact and aggregation dropdowns, because it is not a count of one field. A single key keeps today's controls.
+5. Copy: the picker's empty state is "No Data Marts left with a primary key". The note for a Data Mart skipped by the proposal is "Not added: <title> has no primary key". The Setup check passes for any primary key and its failing text is "<title> has no primary key".
+6. Stored settings keep their shape and version. Classes saved before this change behave as before.
+7. Accepted asymmetry. On a composite key, COUNT_DISTINCT of the first key field is the Unique Count, while COUNT_DISTINCT of any other key field is a plain count of that field.

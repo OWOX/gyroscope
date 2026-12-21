@@ -1,7 +1,7 @@
 import type { Blocked, ClassNode, Edge, Measure, MetricChoice, MetricDef, Model, PlanDef, ProjectSettingsV5 } from '../types';
 import { allFieldPaths, DATE_TYPES, flattenFields, type Blendable, type MartDetail } from '../owox/sources';
 import { hashString } from '../lib/hash';
-import { buildEdges, classDepths, hasPrimaryKey, joinDepths, joinEdges, relatedToCore } from './graph';
+import { buildEdges, classDepths, compositeFirstKey, hasPrimaryKey, joinDepths, joinEdges, primaryKeyPaths, relatedToCore } from './graph';
 import { inboundCounts } from './core';
 import type { MartNode } from './graph';
 import type { Graph } from './graph-load';
@@ -14,7 +14,10 @@ export const ratioMetricId = (numerator: string, denominator: string) => `ratio:
 
 const isDate = (type: string) => DATE_TYPES.has(type.toUpperCase());
 
-/** The Data Mart's unique-count metric over its first key field, or null without one. */
+/**
+ * The Data Mart's unique-count metric, or null without one. Its id is built from the first key field only, but OWOX counts distinct combinations of all of them.
+ * If OWOX reorders a composite key's fields, the id changes with the first one.
+ */
 export function uniqueCountMetric(detail: MartDetail, blendable: Blendable): MetricDef | null {
   const key = blendable.mainUniqueCountKeyFields[0];
   if (key === undefined) return null;
@@ -124,10 +127,16 @@ export function deriveModel(s: ProjectSettingsV5, g: Graph): Derived {
 
   const fmt = (id: string) => s.formats[id] ?? { format: 'number' as const, currency: null };
   const usable = (c: MetricChoice) => { const n = byId.get(c.martId); return !!n && has(n.detail, c.measure.field) && has(n.detail, c.dateField); };
+  // a count of the key field the unique count is named after is the unique count; with no key list from OWOX (a key field is disconnected) a composite key still counts as one, so the count fails loudly
+  const isUnique = (c: MetricChoice) => {
+    const n = byId.get(c.martId);
+    // only a composite key: a single key's count is the same number either way, and its metric stays as it was saved
+    return !!n && primaryKeyPaths(n.detail.fields).length > 1 && c.measure.fn === 'COUNT_DISTINCT' && c.measure.field === (n.blendable.mainUniqueCountKeyFields[0] ?? compositeFirstKey(n.detail));
+  };
   const def = (c: MetricChoice, role: MetricDef['role'], source: string, plan: MetricDef['plan']): MetricDef => {
     const id = metricId(c.martId, c.measure);
     const field = flattenFields(byId.get(c.martId)!.detail.fields).find((x) => x.path === c.measure.field)?.field;
-    return { id, martId: c.martId, alias: c.alias, measure: c.measure, kind: c.kind, dateField: c.dateField, role, source, isUniqueCount: false, plan, shown: true, ...fmt(id), forecast: null, calculated: !!field?.calculated, description: field?.description ?? null };
+    return { id, martId: c.martId, alias: c.alias, measure: c.measure, kind: c.kind, dateField: c.dateField, role, source, isUniqueCount: isUnique(c), plan, shown: true, ...fmt(id), forecast: null, calculated: !!field?.calculated, description: field?.description ?? null };
   };
 
   const metrics = new Map<string, MetricDef>();

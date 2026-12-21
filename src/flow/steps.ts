@@ -1,5 +1,6 @@
 import type { MetricChoice, MetricDef, Model } from '../types';
 import type { FlowClass } from '../value-flow/types';
+import { compositeFirstKey } from '../model/graph';
 import { flattenFields, type MartDetail } from '../owox/sources';
 import { fieldAt, typeCategory } from '../model/aggregations';
 import { cardMetricName, fieldLabel, metricName } from '../model/metricName';
@@ -52,6 +53,11 @@ export function metricOptions(classId: string, model: Model, detail: MartDetail 
     const label = onCard ? cardMetricName(onCard, detail) : fm.name;
     if (fm.fact.martId !== cls.entityMartId) { others.push({ id: fm.id, label, hint: `Read from ${martTitle?.(fm.fact.martId) ?? fm.fact.martId}, not available in the flow yet` }); continue; }
     const fn = fm.fact.measure.fn;
+    // without OWOX's key list the card has no Count, but a count of a composite key's first field is still not a count of that one field
+    if (detail && fm.fact.martId === cls.entityMartId && fn === 'COUNT_DISTINCT' && fm.fact.measure.field === compositeFirstKey(detail)) {
+      offered.push({ id: fm.id, metric: { kind: 'uniqueCount' }, label: fm.name, recommended: fm.recommended });
+      continue;
+    }
     if (onCard?.ratio || (fn !== 'SUM' && fn !== 'COUNT_DISTINCT')) { others.push({ id: fm.id, label, hint: NOT_ADDABLE }); continue; }
     const field = detail ? fieldAt(detail, fm.fact.measure.field) : undefined;
     const gone = detail ? [fm.fact.measure.field, fm.fact.dateField].find((p) => p !== null && !fieldAt(detail, p)) : undefined;

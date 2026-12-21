@@ -7,7 +7,7 @@ const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const users = fxMart('users', [pk('user_id'), fxField('ltv', 'NUMERIC'), fxField('signup', 'DATE')], [{ aliasPath: 'orders', dataMartId: 'orders' }, { aliasPath: 'orders.items', dataMartId: 'items' }, { aliasPath: 'hidden', dataMartId: 'secret', isAccessibleForReporting: false }, { aliasPath: 'hidden.deep', dataMartId: 'deep' }]);
 const orders = fxMart('orders', [pk('order_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE')]);
 const items = fxMart('items', [pk('item_id')]);
-const twoKeys = fxMart('twokeys', [pk('a'), pk('b')]);
+const twoKeys = fxMart('twokeys', [pk('a'), pk('b')], [], ['a', 'b']);
 const noKey = fxMart('nokey', [fxField('x', 'STRING')]);
 const graph = fxGraph([users, orders, items, twoKeys, noKey]);
 
@@ -17,10 +17,10 @@ const cls = (id: string, entityMartId: string, order: number, metrics: FlowMetri
 const flow = (classes: FlowClass[], links: FlowSettings['links'] = []): FlowSettings => ({ classes, links });
 const link = (id: string, from: string, to: string) => ({ id, from: { classId: from, metricId: null }, to: { classId: to, metricId: null }, name: '' });
 
-test('entityCandidates excludes marts without exactly one key and marts used by another class', () => {
+test('entityCandidates offers marts with any primary key, a two-field one too, and not marts without a key or used by another class', () => {
   const f = flow([cls('a', 'users', 0)]);
-  expect(entityCandidates(graph, f).map((n) => n.id)).toEqual(['orders', 'items']);
-  expect(entityCandidates(graph, f, 'a').map((n) => n.id)).toEqual(['users', 'orders', 'items']);
+  expect(entityCandidates(graph, f).map((n) => n.id)).toEqual(['orders', 'items', 'twokeys']);
+  expect(entityCandidates(graph, f, 'a').map((n) => n.id)).toEqual(['users', 'orders', 'items', 'twokeys']);
 });
 
 test('factMarts lists the entity mart first and follows joins transitively, skipping inaccessible ones', () => {
@@ -85,4 +85,18 @@ test('flowWarnings says so when the goal has no metric in the flow, and not when
   expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
   const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
   expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
+});
+
+test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {
+  const gone = fxMart('gone', [fxField('id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' })]);
+  expect(entityCandidates(fxGraph([orders, gone]), flow([])).map((n) => n.id)).toEqual(['orders']);
+});
+
+test('entityCandidates offers a Data Mart OWOX can count, or one connected single key, and not a composite key that lost a part', () => {
+  const dis = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' });
+  const counted = fxMart('counted', [pk('a'), pk('b')], [], ['a', 'b']);
+  const lostPart = fxMart('lostpart', [pk('a'), dis('b')], [], []);
+  const goneKey = fxMart('gonekey', [dis('a')], [], []);
+  const single = fxMart('single', [pk('a')], [], []);
+  expect(entityCandidates(fxGraph([counted, lostPart, goneKey, single]), flow([])).map((n) => n.id)).toEqual(['counted', 'single']);
 });

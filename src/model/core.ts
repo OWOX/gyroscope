@@ -1,9 +1,4 @@
 import type { Edge } from '../types';
-import { primaryKeyPaths } from './graph';
-import type { MartDetail } from '../owox/sources';
-
-/** Exactly one primary key path. */
-export const singleKey = (detail: MartDetail): boolean => primaryKeyPaths(detail.fields).length === 1;
 
 /** Distinct Data Marts whose calculated fields reference each target. */
 export function inboundCounts(edges: Edge[]): Map<string, number> {

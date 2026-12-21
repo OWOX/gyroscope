@@ -1,6 +1,5 @@
 import { countsContext } from '../../model/derive';
 import { hasPrimaryKey, joinReachable } from '../../model/graph';
-import { singleKey } from '../../model/core';
 import { pickPrimaryKey } from '../recommend/fixes';
 import type { Row, RowState } from '../types';
 import { dataMartPage, make, martTitle, openOption, setOption, type Ctx } from './common';
@@ -38,7 +37,7 @@ export function checkRows(ctx: Ctx): Row[] {
     const vars = { Class: node.title };
     const k = pickPrimaryKey(node);
     rows.push(make(ctx, 'check.core.pk', `check.core.pk:${id}`, 'checks', vars, {
-      state: singleKey(node.detail) ? 'done' : 'open', current: singleKey(node.detail) ? OK : null, group: node.title, groupId: id, detail: singleKey(node.detail) ? undefined : `${node.title} has no single-column primary key`,
+      state: hasPrimaryKey(node.detail) ? 'done' : 'open', current: hasPrimaryKey(node.detail) ? OK : null, group: node.title, groupId: id, detail: hasPrimaryKey(node.detail) ? undefined : `${node.title} has no primary key`,
       options: [openOption('open', pkLabel(k), dataMartPage(ctx, id))],
     }));
     const linked = ctx.edges.some((e) => (e.from === goal.martId && e.to === id) || (e.from === id && e.to === goal.martId)) || joined.has(id);

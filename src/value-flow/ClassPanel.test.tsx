@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '../test-host';
+import { cleanup, fireEvent, render, screen, within } from '../test-host';
 import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
@@ -611,5 +611,56 @@ describe('inside the sheet', () => {
     expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the unique count of a class', () => {
+  const monthly = fxMart('monthly', [pk('month'), pk('customer_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE'), fxField('shipped_at', 'DATE')], [], ['month', 'customer_id']);
+  const two = fxGraph([monthly, users]);
+  const mf = (id: string, field: string): FlowMetric => metric('monthly', field, 'Rows', { id, onCard: true });
+  const f = (m: FlowMetric): FlowSettings => ({ classes: [cls('m', 'Monthly', 'monthly', 0, [m])], links: [] });
+
+  test('on a composite key shows read-only text instead of the fact and aggregation dropdowns', () => {
+    setup('m', { graph: two }, f(mf('monthly:month:COUNT_DISTINCT', 'month')));
+    expect(screen.getByText('Unique count by month + customer_id')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Fact of Rows' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Aggregation of Rows' })).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Fact date field of Rows' })).toBeInTheDocument();
+  });
+
+  test('renaming it, changing its date field or format keeps its id, and it can be removed', () => {
+    const id = 'monthly:month:COUNT_DISTINCT';
+    const { edit } = setup('m', { graph: two }, f(mf(id, 'month')));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name of Rows' }), { target: { value: 'Months of customers' } });
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, name: 'Months of customers', fact: { measure: { field: 'month', fn: 'COUNT_DISTINCT' } } });
+    choose('Fact date field of Rows', /shipped_at/);
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, fact: { dateField: 'shipped_at', measure: { field: 'month', fn: 'COUNT_DISTINCT' } } });
+    choose('Format of Rows', 'Percent');
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, format: 'percent' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove metric Rows' }));
+    expect(last(edit).flow.classes[0]!.metrics).toEqual([]);
+  });
+
+  test('without OWOX\'s key list, a count of the first key field of a composite key is read-only text too', () => {
+    const lost = fxGraph([fxMart('monthly', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], []), users]);
+    setup('m', { graph: lost }, f(mf('monthly:month:COUNT_DISTINCT', 'month')));
+    expect(screen.getByText('Unique count by month + customer_id')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Aggregation of Rows' })).toBeNull();
+    cleanup();
+    setup('m', { graph: lost }, f(mf('monthly:customer_id:COUNT_DISTINCT', 'customer_id')));
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
+  });
+
+  test('on a single key keeps the fact and aggregation controls', () => {
+    setup('a', { graph: two });
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Aggregation of Users' })).toBeInTheDocument();
+  });
+
+  test('a metric that counts one field of a composite key by hand keeps its controls', () => {
+    setup('m', { graph: two }, f(mf('monthly:customer_id:COUNT_DISTINCT', 'customer_id')));
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Aggregation of Rows' })).toBeInTheDocument();
   });
 });

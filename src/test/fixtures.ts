@@ -13,10 +13,10 @@ export const seedShared = (store: { collections<T>(name: string): { put(id: stri
 /** A schema field for a fixture Data Mart. */
 export const fxField = (name: string, type: string, over: object = {}) => ({ name, type, isPrimaryKey: false, ...over });
 /** A fixture Data Mart; `sources` are the joins OWOX offers from it (aliasPath → Data Mart id). */
-export const fxMart = (id: string, fields: object[], sources: { aliasPath: string; dataMartId: string; isAccessibleForReporting?: boolean }[] = [], key?: string): import('../model/graph').MartNode => ({
+export const fxMart = (id: string, fields: object[], sources: { aliasPath: string; dataMartId: string; isAccessibleForReporting?: boolean }[] = [], key?: string | string[]): import('../model/graph').MartNode => ({
   id, title: id[0]!.toUpperCase() + id.slice(1), contexts: [],
   detail: { id, title: id, fields: fields as never },
-  blendable: { availableSources: sources.map((s) => ({ isAccessibleForReporting: true, ...s, title: s.dataMartId })), mainUniqueCountKeyFields: key ? [key] : [], blendedFields: [] },
+  blendable: { availableSources: sources.map((s) => ({ isAccessibleForReporting: true, ...s, title: s.dataMartId })), mainUniqueCountKeyFields: key === undefined ? [] : [key].flat(), blendedFields: [] },
 });
 /** A graph over the given fixture Data Marts. */
 export const fxGraph = (nodes: import('../model/graph').MartNode[]): import('../model/graph-load').Graph => ({

@@ -96,7 +96,7 @@ test('a card with a missing fact field shows its warning', () => {
 
 test('shows the skipped notice and the state notice', () => {
   setup({ skipped: ['Ad Costs'], notice: 'Hello notice' });
-  expect(screen.getByText('Not added: Ad Costs has no single primary key')).toBeInTheDocument();
+  expect(screen.getByText('Not added: Ad Costs has no primary key')).toBeInTheDocument();
   expect(screen.getByText('Hello notice')).toBeInTheDocument();
 });
 
@@ -105,7 +105,7 @@ test('adding a class lists only entity candidates', () => {
   fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
   const list = screen.getByRole('menu', { name: 'Pick a Data Mart' });
   expect(within(list).queryAllByRole('menuitem')).toHaveLength(0);
-  expect(screen.getByText('No Data Marts left with exactly one primary key')).toBeInTheDocument();
+  expect(screen.getByText('No Data Marts left with a primary key')).toBeInTheDocument();
 });
 
 test('adding a class from a candidate adds it unplaced, with its unique count', () => {

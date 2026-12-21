@@ -1,5 +1,6 @@
+import { metricId } from '../model/derive';
 import { dateCandidates, formatFor, kindFor, numericFields, planCandidates, type FieldCand } from '../setup/recommend/fields';
-import type { MartNode } from '../model/graph';
+import { compositeFirstKey, primaryKeyPaths, type MartNode } from '../model/graph';
 import type { AggFn, Measure, MetricFormat, PlanShape } from '../types';
 import { ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
 import { useId } from 'react';
@@ -102,6 +103,13 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
   const dates = factNode ? withCurrent(dateCandidates(factNode).map((c) => ({ value: c.path, label: c.label })), m.fact.dateField) : [];
   const forecastMode = m.forecast === null ? 'none' : m.forecast.kind;
   const who = m.name;
+  // the class's unique count over a composite key counts distinct combinations of every key field, so it has no one fact to pick
+  const entity = nodes.find((n) => n.id === cls.entityMartId);
+  const counted = entity?.blendable.mainUniqueCountKeyFields ?? [];
+  // without OWOX's key list (a key field is disconnected) the schema's key paths stand in, so the count cannot be turned into a one-field count
+  const lostList = counted.length === 0 && !!entity && m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'COUNT_DISTINCT' && m.fact.measure.field === compositeFirstKey(entity.detail);
+  const keys = lostList ? primaryKeyPaths(entity!.detail.fields) : counted;
+  const compositeCount = lostList || (keys.length > 1 && m.id === metricId(cls.entityMartId, { field: keys[0]!, fn: 'COUNT_DISTINCT' }));
   // the target's fact and plan are Setup's goal: shown here, changed there
   const locked = readOnly || isTarget;
 
@@ -112,10 +120,16 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
         {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">
-        <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
-        <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
-          options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
-          onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
+        {compositeCount ? (
+          <div className="gy-vf-f"><span className="gy-vf-fl">{`Fact of ${who}`}</span><span className="gy-vf-ft">{`Unique count by ${keys.join(' + ')}`}</span></div>
+        ) : (
+          <>
+            <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
+            <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
+              options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
+              onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
+          </>
+        )}
         <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={locked} options={[{ value: '', label: 'No date field' }, ...dates]}
           onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} search="Search fields" />
       </div>

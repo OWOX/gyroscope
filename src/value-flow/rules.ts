@@ -1,6 +1,5 @@
 import { metricId } from '../model/derive';
-import { singleKey } from '../model/core';
-import { joinReachable, type MartNode } from '../model/graph';
+import { connectedKeyPaths, joinReachable, primaryKeyPaths, type MartNode } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import { allFieldPaths } from '../owox/sources';
 import type { ProjectSettingsV5 } from '../types';
@@ -11,10 +10,10 @@ import type { FlowClass, FlowSettings } from './types';
 /** The most classes the main canvas holds besides the target's. */
 export const CORE_MAX = 7;
 
-/** R1 + R2: Data Marts with exactly one primary key that no other class already defines. */
+/** R1 + R2: Data Marts whose key OWOX can count, or with exactly one connected primary key field, that no other class already defines. */
 export function entityCandidates(graph: Graph, flow: FlowSettings, exceptClassId?: string): MartNode[] {
   const used = new Set(flow.classes.filter((c) => c.id !== exceptClassId).map((c) => c.entityMartId));
-  return graph.nodes.filter((n) => singleKey(n.detail) && !used.has(n.id));
+  return graph.nodes.filter((n) => (n.blendable.mainUniqueCountKeyFields.length > 0 || (primaryKeyPaths(n.detail.fields).length === 1 && connectedKeyPaths(n.detail.fields).length === 1)) && !used.has(n.id));
 }
 
 /** R3: the entity Data Mart first, then every Data Mart an accessible join reaches from it, at any depth. */
