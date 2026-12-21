@@ -44,6 +44,42 @@ The Value flow tab has three zones today: a toolbar with "+ Add class", the tree
 
 The Save button in the Settings header (`SetupSaveControls` inside `.gy-settings-header`) gets the OWOX default size: height 2.25rem, padding 0 1rem, font-size 0.875rem. Other buttons keep their size.
 
+### 4. No class name field
+
+Done in `bfa7cda`. A class carries its Data Mart name. The sheet has no "Class name" field, and picking another entity Data Mart renames the class.
+
+### 5. Searchable dropdowns, Data Mart over field
+
+Asked 2026, Dec 21, option 2.1 picked by the admin.
+
+1. Every dropdown in the class sheet is the searchable `Select` from `src/ui/Select.tsx` (a text input filters the list). No native `<select>` is left in `ClassPanel` or `MetricEditor`. Read only mode still shows plain text.
+2. `SelectOption` gains an optional `group` string. An option with a group is drawn on two lines: the group on top (small, muted), the label under it. Search matches the label, the group and the keywords. The closed control shows "group · label".
+3. One dropdown replaces each "Data Mart" + "field" pair. The group is the Data Mart title, the label is the field.
+   1. "Fact of <metric>": every numeric field of the entity Data Mart and of the Data Marts it joins. Picking a field of another Data Mart resets the date field to that mart's first date candidate. Picking a field of the same mart keeps the date field.
+   2. "Plan of <metric>": "Not set" first, then every series field of every usable Data Mart. The plan's date field keeps its own dropdown, shown once a plan is set.
+   3. "Forecast field of <metric>" (when the forecast is "A Data Mart field"): the same list without "Not set", with its own date field dropdown.
+4. The link dropdowns "From metric to <class>" and "To metric of <class>" list the class's metrics with the metric's fact Data Mart title as the group.
+5. "Recommended dimensions" (`MultiSelect`) gets a search input if it has none, and each item shows the entity Data Mart title over the dimension.
+6. "Entity Data Mart", "Leads to", aggregation, date fields, plan shape, forecast kind and format are single-line searchable dropdowns.
+7. A current value that is no longer in the list (a removed field or mart) stays visible and selected, as today.
+8. Every dropdown opens above the sheet without clipping, and Escape in an open list closes only the list.
+9. Search placeholders: "Search fields" for field lists, "Search Data Marts" for "Entity Data Mart", "Search classes" for "Leads to", "Search" elsewhere.
+
+### 6. Arrow ends can be dragged
+
+Asked 2026, Dec 21, option 2.3 picked by the admin.
+
+1. Each arrow on the canvas has two handles for an editor: one at its beginning (the right edge of the class it comes from) and one near its end. Arrows into the same class meet before a shared arrowhead, so each arrow's end handle sits on its own curve, where the handles of sibling arrows do not overlap. Handles are small circles, faint until the arrow or handle is hovered, with a grab cursor. Read only mode has none.
+2. Dragging uses pointer events. While dragging, a dashed line runs from the fixed end to the pointer, the card under the pointer is highlighted the way a drop target is today, and cards that would be refused are dimmed. Escape or a pointer cancel ends the drag with no change.
+3. End handle dropped on a placed card: the class the arrow comes from now leads to that card (`setLeadsTo`). The link keeps its name and its from metric; its to metric is cleared.
+4. Beginning handle dropped on any other card, placed or free: that class takes over the arrow. It now leads to the arrow's target, any link it had before is replaced, and the class the arrow came from goes to the free cards with its causes still attached to it. The link keeps its name and its to metric; its from metric is cleared. This is one pure function in `src/value-flow/tree.ts`, `moveLinkStart(flow, linkId, newFromId, criticalId): FlowSettings | string`, with unit tests.
+5. Either handle dropped on empty canvas: the link is removed and the class it came from goes to the free cards.
+6. A drop on the card the handle already belongs to changes nothing.
+7. Refusals use the existing texts in the status line ("This would make a loop", "Holds the target metric") and change nothing. The Company level critical class can never take over a beginning.
+8. The handles are pointer only. The keyboard path stays the "Leads to" dropdown in the sheet.
+9. Dragging whole cards works as before.
+10. The toolbar hint for an editor reads "Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it."
+
 ## Left to the builder
 
 Exact spacing, the dot colour mix, and how the free zone and the tree share width on narrow screens.
