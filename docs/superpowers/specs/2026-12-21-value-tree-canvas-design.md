@@ -99,3 +99,32 @@ A Data Mart with several primary key fields has a composite primary key. It can 
 5. Copy: the picker's empty state is "No Data Marts left with a primary key". The note for a Data Mart skipped by the proposal is "Not added: <title> has no primary key". The Setup check passes for any primary key and its failing text is "<title> has no primary key".
 6. Stored settings keep their shape and version. Classes saved before this change behave as before.
 7. Accepted asymmetry. On a composite key, COUNT_DISTINCT of the first key field is the Unique Count, while COUNT_DISTINCT of any other key field is a plain count of that field.
+
+## Addendum: the goal is a Data Mart, suggestions below the canvas (asked 2026, Dec 21)
+
+Terms in the app: the Settings tab and the view on the main canvas are named "Funnel".
+
+### A. The goal is a Data Mart
+
+1. The goal of the funnel is the Data Mart that owns the critical number, which is Setup's goal (`settings.goal.martId`; Setup reads it from the project description). It is no longer "the class that holds the starred target metric".
+2. `criticalClass(flow, goal)` in `src/value-flow/rules.ts` returns the class whose `entityMartId` is `goal.martId`, or null when there is no goal or no such class. Everything that uses the critical class keeps working through it (tree layout, refusals, write-back, the Funnel view).
+3. The goal class is always in the funnel. When a flow is loaded with the graph at hand and it has no class on the goal Data Mart, one is added, built like a new class. This happens where `titleClasses` runs today (`useSetup.reload`), for the saved baseline and for a staged draft alike, so it does not count as an unsaved change; it is stored on the next real save. With no goal in Setup nothing is added.
+4. The goal class cannot be removed, cannot lead to another class, and its entity Data Mart cannot be changed on the Funnel tab. The refusal text is "This is the goal. Change the critical number in Setup."
+5. The target star is gone from the Funnel tab: no "★ Target" button and no star marks in the class sheet, no "Make … the Company level critical class?" dialog, and `setTarget` is no longer called from this tab. The critical number, its date field and its plan are set in Setup, as today. The goal metric still shows in the goal class's sheet as read-only with the "Set in Setup, Goal" button, as today for the target metric.
+6. The words "Company level critical class" appear nowhere in the app. Replacements: the sheet description of the goal class is "Goal of the funnel"; the dashed slot on an empty canvas reads "Set the critical number in Setup. Its Data Mart is the goal of the funnel."; the Funnel view blocker reads "The funnel has no goal yet. An admin sets the critical number in Setup."; the warning "The target metric … isn't in the funnel. Star a metric or add one for it." is removed, because the goal class is always present.
+7. On the canvas the goal class is the rightmost card and carries no label or special border.
+8. Stored settings keep their shape and version. A flow saved earlier, where the critical class was the class holding the target metric, resolves to the same class (the star was only allowed on a metric of the class's own Data Mart).
+
+### B. Below the canvas
+
+1. The canvas holds only the tree. The free zone on its left is gone.
+2. Below the canvas is one row, a `section` with `aria-label="Not in the funnel"` and the visible heading "Mentioned in contexts and the project description". It holds, in this order:
+   1. Saved classes that are not in the tree (they keep their metrics), as cards.
+   2. Suggested Data Marts: every Data Mart that is mentioned in the project description or in a context's description, can define a class (the picker's rule), and has no class yet. A Data Mart is mentioned when the description contains a link to it (`/data-marts/<id>`) or its exact title. Order: project description first, then contexts in their order, each by first position in the text. Each Data Mart once.
+   3. The dashed "+ Add class" card with its search picker, for any other Data Mart. Absent when read only.
+3. Suggested cards look like class cards (same component, same badges) with a dashed border.
+4. Dragging a card from the row onto a card in the tree puts it in the tree, leading to that card. A suggested Data Mart becomes a class at that moment. Dragging a tree card onto the row takes it out of the tree (it stays as a saved class in the row). A drop on empty canvas no longer unlinks.
+5. Clicking a saved class card opens its sheet, as today. Clicking a suggested card (or Enter or Space on it) makes it a class, which stays in the row, and opens its sheet, where "Leads to" places it.
+6. When the row would be empty for a member (read only, nothing unplaced, no suggestions), it is not rendered. Members see saved unplaced classes and suggestions read-only, and cannot drag or click to add.
+7. The note "Drag each class onto the class it leads to" (`allInTray`) is removed.
+8. Arrow handles: an end dropped on empty canvas still removes the link, and the class goes to the row.
