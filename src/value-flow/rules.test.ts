@@ -7,7 +7,7 @@ const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const users = fxMart('users', [pk('user_id'), fxField('ltv', 'NUMERIC'), fxField('signup', 'DATE')], [{ aliasPath: 'orders', dataMartId: 'orders' }, { aliasPath: 'orders.items', dataMartId: 'items' }, { aliasPath: 'hidden', dataMartId: 'secret', isAccessibleForReporting: false }, { aliasPath: 'hidden.deep', dataMartId: 'deep' }]);
 const orders = fxMart('orders', [pk('order_id'), fxField('revenue', 'NUMERIC'), fxField('date', 'DATE')]);
 const items = fxMart('items', [pk('item_id')]);
-const twoKeys = fxMart('twokeys', [pk('a'), pk('b')]);
+const twoKeys = fxMart('twokeys', [pk('a'), pk('b')], [], ['a', 'b']);
 const noKey = fxMart('nokey', [fxField('x', 'STRING')]);
 const graph = fxGraph([users, orders, items, twoKeys, noKey]);
 
@@ -90,4 +90,13 @@ test('flowWarnings says so when the goal has no metric in the flow, and not when
 test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {
   const gone = fxMart('gone', [fxField('id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' })]);
   expect(entityCandidates(fxGraph([orders, gone]), flow([])).map((n) => n.id)).toEqual(['orders']);
+});
+
+test('entityCandidates offers a Data Mart OWOX can count, or one connected single key, and not a composite key that lost a part', () => {
+  const dis = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' });
+  const counted = fxMart('counted', [pk('a'), pk('b')], [], ['a', 'b']);
+  const lostPart = fxMart('lostpart', [pk('a'), dis('b')], [], []);
+  const goneKey = fxMart('gonekey', [dis('a')], [], []);
+  const single = fxMart('single', [pk('a')], [], []);
+  expect(entityCandidates(fxGraph([counted, lostPart, goneKey, single]), flow([])).map((n) => n.id)).toEqual(['counted', 'single']);
 });

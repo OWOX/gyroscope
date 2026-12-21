@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '../test-host';
+import { cleanup, fireEvent, render, screen, within } from '../test-host';
 import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
@@ -639,6 +639,16 @@ describe('the unique count of a class', () => {
     expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ id, format: 'percent' });
     fireEvent.click(screen.getByRole('button', { name: 'Remove metric Rows' }));
     expect(last(edit).flow.classes[0]!.metrics).toEqual([]);
+  });
+
+  test('without OWOX\'s key list, a count of the first key field of a composite key is read-only text too', () => {
+    const lost = fxGraph([fxMart('monthly', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], []), users]);
+    setup('m', { graph: lost }, f(mf('monthly:month:COUNT_DISTINCT', 'month')));
+    expect(screen.getByText('Unique count by month + customer_id')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Aggregation of Rows' })).toBeNull();
+    cleanup();
+    setup('m', { graph: lost }, f(mf('monthly:customer_id:COUNT_DISTINCT', 'customer_id')));
+    expect(screen.queryByText(/^Unique count by/)).toBeNull();
   });
 
   test('on a single key keeps the fact and aggregation controls', () => {

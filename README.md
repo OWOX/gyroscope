@@ -32,6 +32,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 6. Save in the Settings header has the standard button size.
 7. A class now always carries its Data Mart's name. Custom class names saved earlier are replaced by it.
 8. A Data Mart with several primary key fields can be a class. Its key is the combination of those fields, and its count is the number of distinct combinations. The Add class list has a search field.
+9. On a Data Mart with several primary key fields, a count of distinct values of its first key field is now the count of distinct key combinations. A goal, a context metric or a card metric built on it shows the new number, and its plan is compared with that number. To count one key field, pick another field or a different aggregation.
 
 ### 0.8.0
 
