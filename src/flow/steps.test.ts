@@ -90,6 +90,24 @@ describe('class metrics from Settings', () => {
     expect(o.others).toEqual([{ id: rateId, label: 'Rate', hint: 'No Sum or Count unique' }, { id: spendId, label: 'Spend', hint: 'Read from Ad costs, not available in the flow yet' }]);
     expect(o.offered[2]!.hint).toBe('New accounts');
   });
+  it('puts a metric on a field the Data Mart no longer has among the dimmed ones, never recommended or the default', () => {
+    const dead = fm('users:dead:SUM', 'Dead', 'users', 'dead', 'SUM', true);
+    const goneDate = { ...fm('users:late:SUM', 'Late', 'users', 'signups', 'SUM', true), fact: { ...fm('x', 'x', 'users', 'signups', 'SUM').fact, dateField: 'old_date' } };
+    const withDead = { ...cls, metrics: [dead, goneDate, ...cls.metrics] } as unknown as FlowClass;
+    const o = metricOptions('users', usersModel, usersDetail, withDead, title);
+    expect(o.offered.map((x) => x.label)).toEqual(['Count', 'Revenue', 'Signups']);
+    expect(o.others).toContainEqual({ id: 'users:dead:SUM', label: 'Dead', hint: "dead isn't in users any more" });
+    expect(o.others).toContainEqual({ id: 'users:late:SUM', label: 'Late', hint: "old_date isn't in users any more" });
+    expect(defaultMetric('users', usersModel, usersDetail, withDead)).toEqual({ kind: 'metric', metricId: signupsId });
+    const onlyDead = { ...cls, metrics: [dead] } as unknown as FlowClass;
+    expect(defaultMetric('users', usersModel, usersDetail, onlyDead)).toEqual({ kind: 'uniqueCount' });
+    expect(resolveStep('users', { metric: { kind: 'metric', metricId: 'users:dead:SUM' } }, usersModel, usersDetail, withDead)!.metric).toEqual({ kind: 'metric', metricId: signupsId });
+  });
+  it('keeps offering every metric while the Data Mart is not loaded', () => {
+    const dead = fm('users:dead:SUM', 'Dead', 'users', 'dead', 'SUM', true);
+    const o = metricOptions('users', usersModel, undefined, { ...cls, metrics: [dead] } as unknown as FlowClass, title);
+    expect(o.offered.map((x) => x.label)).toEqual(['Count', 'Dead']);
+  });
   it('a step defaults to the first recommended metric', () => {
     expect(defaultMetric('users', usersModel, usersDetail, cls)).toEqual({ kind: 'metric', metricId: signupsId });
   });

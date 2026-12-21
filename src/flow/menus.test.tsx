@@ -112,6 +112,14 @@ describe('recommended first', () => {
     expect(metric.some((i) => i.kind === 'expand')).toBe(false);
   });
 
+  it('Metric has no Show all when every recommended metric is gone', () => {
+    const dead = withClass({ metrics: rich.metrics.map((m) => (m.recommended ? { ...m, fact: { ...m.fact, measure: { field: 'gone', fn: 'COUNT_DISTINCT' } } } : m)) });
+    const metric = group(items(dead), 'Metric').items;
+    expect(labels(metric)).toEqual(['Count', 'Revenue', 'Statuses', 'Rate', 'Spend']);
+    expect(metric.some((i) => i.kind === 'expand')).toBe(false);
+    expect(metric[2]).toMatchObject({ disabled: true, hint: "gone isn't in Mart O any more" });
+  });
+
   it('Stack by lists recommended dimensions first, then Show all', () => {
     const stack = group(items(rich), 'Stack by').items;
     expect(labels(stack)).toEqual(['No stacking', 'paid', 'Show all']);

@@ -124,7 +124,11 @@ export function resolveShown(saved: string[] | null, ctx: ShownCtx): { ids: stri
   const dropped: string[] = [];
   for (const mart of saved) {
     const cls = t.byMart.get(mart);
-    if (!cls) continue;
+    if (!cls) {
+      const known = ctx.model.classes.find((c) => c.martId === mart);
+      if (known) dropped.push(known.title);
+      continue;
+    }
     if (ids.includes(mart)) continue;
     if (stepProblem(cls, ctx, t) !== null) { dropped.push(cls.name); continue; }
     if (ids.length < FLOW_MAX) ids.push(mart);

@@ -55,6 +55,7 @@ test('reads a flow saved with stages as a tree', () => {
   expect(f.classes[0]).not.toHaveProperty(LEGACY);
   expect(f.classes[0]!.metrics[0]).toMatchObject({ recommended: false });
   expect(f.links.map((l) => l.id)).toEqual(['l1']);
+  expect(f.links[0]).toMatchObject({ from: { classId: 'a', metricId: 'm' }, to: { classId: 'b', metricId: 'm' } });
 });
 
 test('keeps a link whose metric pair is not picked', () => {

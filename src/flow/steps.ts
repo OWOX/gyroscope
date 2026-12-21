@@ -54,6 +54,8 @@ export function metricOptions(classId: string, model: Model, detail: MartDetail 
     const fn = fm.fact.measure.fn;
     if (onCard?.ratio || (fn !== 'SUM' && fn !== 'COUNT_DISTINCT')) { others.push({ id: fm.id, label, hint: NOT_ADDABLE }); continue; }
     const field = detail ? fieldAt(detail, fm.fact.measure.field) : undefined;
+    const gone = detail ? [fm.fact.measure.field, fm.fact.dateField].find((p) => p !== null && !fieldAt(detail, p)) : undefined;
+    if (gone) { others.push({ id: fm.id, label, hint: `${gone} isn't in ${martTitle?.(cls.entityMartId) ?? detail?.title ?? cls.entityMartId} any more` }); continue; }
     const hint = onCard ? (field?.description || onCard.description || undefined) : field?.description;
     offered.push({ id: fm.id, metric: { kind: 'metric', metricId: fm.id }, label, recommended: fm.recommended, ...withHint(hint), ...(onCard ? {} : { fact: fm.fact }) });
   }

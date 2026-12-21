@@ -67,7 +67,8 @@ describe('shown classes', () => {
   it('a class whose only addable metric is in Settings but not on the card can be a step', () => {
     const sumFact = { martId: 'visitors', measure: { field: 'sessions', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Sessions' };
     const flow = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'visitors' ? { ...c, metrics: [{ id: 'visitors:sessions:SUM', name: 'Sessions', fact: sumFact, recommended: false }] } : c)) } as unknown as FlowSettings;
-    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow, model: modelOf(IDS, ['visitors']) })).toBeNull();
+    const details = new Map(ctx.details!).set('visitors', { id: 'visitors', title: 'visitors', fields: [{ name: 'sessions', type: 'FLOAT', isPrimaryKey: false }, { name: 'date', type: 'DATE', isPrimaryKey: false }] } as unknown as MartDetail);
+    expect(addProblem(['revenue', 'users'], 'visitors', { ...ctx, flow, details, model: modelOf(IDS, ['visitors']) })).toBeNull();
   });
   it('refuses the last removal', () => { expect(removeProblem(['revenue', 'users'], 'users', ctx)).toBe('A flow needs 2 or more classes'); });
   it('refuses a class that can not be a step, in order', () => {
@@ -86,6 +87,11 @@ describe('shown classes', () => {
   it('a saved list keeps what still holds and names what dropped', () => {
     expect(resolveShown(['visitors', 'gone', 'tickets', 'ads', 'users'], noAdsJoin)).toEqual({ ids: ['revenue', 'visitors', 'users'], dropped: ['Support tickets', 'Ad campaigns'] });
   });
+  it('names a saved Data Mart that no class of the flow holds when the model still has it, and skips one the model lacks', () => {
+    const flow = { ...ctx.flow, classes: ctx.flow.classes.filter((c) => c.id !== 'tickets'), links: ctx.flow.links };
+    expect(resolveShown(['visitors', 'tickets', 'users'], { ...ctx, flow })).toEqual({ ids: ['revenue', 'visitors', 'users'], dropped: ['Support tickets'] });
+    expect(resolveShown(['visitors', 'nowhere', 'users'], { ...ctx, flow }).dropped).toEqual([]);
+  });
   it('a saved list with one class left falls back to the default', () => {
     expect(resolveShown(['gone'], ctx).ids).toEqual(defaultShown(ctx));
     expect(resolveShown(null, ctx)).toEqual({ ids: defaultShown(ctx), dropped: [] });
@@ -102,6 +108,11 @@ describe('shown classes', () => {
     expect(flowBlocker({ range: true, ctx: { ...ctx, flow: noUsersMetrics, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
     expect(flowBlocker({ range: true, ctx: { ...ctx, blendables: new Map() } })).toBe("Users and Revenue have no relationship, so the flow can't join them");
     expect(flowBlocker({ range: true, ctx })).toBeNull();
+  });
+  it('a class whose only Settings metric is on a missing field and that has no count is not a step', () => {
+    const deadMetric = { id: 'users:gone:SUM', name: 'Gone', fact: { martId: 'users', measure: { field: 'gone', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'gone' }, recommended: true };
+    const flow = { ...ctx.flow, classes: ctx.flow.classes.map((c) => (c.id === 'users' ? { ...c, metrics: [deadMetric] } : c)) } as unknown as FlowSettings;
+    expect(flowBlocker({ range: true, ctx: { ...ctx, flow, model: modelOf(IDS, ['users']) } })).toBe('Users has no metric a flow can add up');
   });
   it('skips the schema checks until details and blendables load', () => {
     expect(flowBlocker({ range: true, ctx: { ...ctx, details: undefined, blendables: undefined } })).toBeNull();
