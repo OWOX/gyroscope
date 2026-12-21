@@ -1,5 +1,7 @@
 # Value flow: design
 
+Revised 2026, Dec 21 by [Value tree](2026-12-21-value-tree-design.md): stage columns are gone and members choose the Flow view's classes.
+
 Date: 2026, Dec 17. Status: approved 2026, Dec 17.
 
 ## Problem
