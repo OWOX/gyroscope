@@ -27,7 +27,7 @@ interface Props {
 }
 
 /** `s*` is where the arrow starts, `e*` its handle near the end, and `tip*` where the arrowhead lands. */
-interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number; sx: number; sy: number; ex: number; ey: number; tipX: number; tipY: number }
+interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number; hit: string; sx: number; sy: number; ex: number; ey: number; tipX: number; tipY: number }
 /** The last segment of the arrows into one class: from the point they meet to the class's left edge. */
 interface Stub { to: string; d: string; from: string[] }
 /** Where a dragged card is over another: its upper or lower third reorders siblings, the middle leads to it. */
@@ -36,9 +36,8 @@ type Zone = 'before' | 'after' | 'into';
 /** How far left of a card the arrows into it meet. */
 const MEET = 16;
 
-/** How far along its curve an arrow's end handle sits, so the handles of arrows that meet before one arrowhead stay apart. */
-const END_AT = 0.75;
-const bezier = (t: number, a: number, b: number, c: number, d: number) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t ** 2 * c + t ** 3 * d;
+/** How far the centre of an arrow's end handle sits before its tip, so it covers the arrowhead and not the card. */
+const END_BACK = 5;
 
 /** How far the pointer must move from the handle before a grab becomes a drag, so a plain click changes nothing. */
 const DRAG_FROM = 4;
@@ -158,7 +157,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         const mx = (x1 + meet) / 2;
         links.push({
           id: l.id, from: l.from.classId, to: l.to.classId, name: l.name, d: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${meet} ${y2}`, mx, my: (y1 + y2) / 2,
-          sx: x1, sy: y1, ex: bezier(END_AT, x1, mx, mx, meet), ey: bezier(END_AT, y1, y1, y2, y2), tipX: edge, tipY: y2,
+          hit: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${meet} ${y2}L${edge} ${y2}`, sx: x1, sy: y1, ex: edge - END_BACK, ey: y2, tipX: edge, tipY: y2,
         });
         const stub = stubs.get(l.to.classId);
         if (stub) stub.from.push(l.from.classId);
@@ -392,27 +391,27 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
               <marker id="gy-vf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ah" /></marker>
               <marker id="gy-vf-ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ahs" /></marker>
             </defs>
+            {geo.stubs.map((st) => {
+              const sel = selectedId !== null && (st.to === selectedId || st.from.includes(selectedId));
+              return <path key={st.to} data-stub-to={st.to} d={st.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />;
+            })}
             {geo.links.map((g) => {
               const sel = selectedId !== null && (g.from === selectedId || g.to === selectedId);
               const w = g.name.length * 6.2 + 14;
               return (
                 <g key={g.id} data-link-id={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined} data-moving={dragged?.linkId === g.id || undefined}>
                   <path d={g.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} />
-                  {!readOnly && <path d={g.d} className="gy-vf-hit" />}
+                  {!readOnly && <path d={g.hit} className="gy-vf-hit" />}
                   {g.name && <rect x={g.mx - w / 2} y={g.my - 10} width={w} height={20} rx={10} className="gy-vf-pill" />}
                   {g.name && <text x={g.mx} y={g.my + 4} textAnchor="middle" className="gy-vf-lbl">{g.name}</text>}
-                  {!readOnly && <circle data-handle="start" cx={g.sx} cy={g.sy} r={6} className="gy-vf-handle" onPointerDown={grab(g.id, 'start')} />}
-                  {!readOnly && <circle data-handle="end" cx={g.ex} cy={g.ey} r={6} className="gy-vf-handle" onPointerDown={grab(g.id, 'end')} />}
+                  {!readOnly && <circle data-handle="start" cx={g.sx} cy={g.sy} r={5} className="gy-vf-handle" onPointerDown={grab(g.id, 'start')} />}
+                  {!readOnly && <circle data-handle="end" cx={g.ex} cy={g.ey} r={5} className="gy-vf-handle" onPointerDown={grab(g.id, 'end')} />}
                 </g>
               );
             })}
             {dragged && moving && board && (
               <line className="gy-vf-ghost" x1={dragged.end === 'end' ? moving.sx : moving.tipX} y1={dragged.end === 'end' ? moving.sy : moving.tipY} x2={dragged.x - board.left} y2={dragged.y - board.top} />
             )}
-            {geo.stubs.map((st) => {
-              const sel = selectedId !== null && (st.to === selectedId || st.from.includes(selectedId));
-              return <path key={st.to} data-stub-to={st.to} d={st.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />;
-            })}
           </svg>
           {layout.cells.map((cell) => { const c = flow.classes.find((x) => x.id === cell.id); return c ? card(c, true, cell) : null; })}
         </div>
