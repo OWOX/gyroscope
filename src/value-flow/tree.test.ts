@@ -62,4 +62,27 @@ describe('tree helpers', () => {
     expect(defaultPath(f, 'revenue', (c) => c.id !== 'visitors', 8)).toEqual(['revenue', 'users']);
     expect(defaultPath(f, 'revenue', (c) => c.id !== 'revenue', 8)).toEqual([]);
   });
+  it('setLeadsTo ignores the critical class link when it was moved into another class', () => {
+    const g = flowOf([['users', 'revenue']]);
+    const r = setLeadsTo(g, 'revenue', 'users', 'users');
+    expect(typeof r).not.toBe('string');
+    expect((r as FlowSettings).links.filter((l) => l.from.classId === 'revenue').map((l) => l.to.classId)).toEqual(['users']);
+  });
+  it('setLeadsTo accepts a class under the critical class despite its stored link', () => {
+    const g = flowOf([['revenue', 'users'], ['users', 'revenue']]);
+    const r = setLeadsTo(g, 'users', 'revenue', 'revenue');
+    expect(typeof r).not.toBe('string');
+    expect((r as FlowSettings).links.filter((l) => l.from.classId === 'users').map((l) => l.to.classId)).toEqual(['revenue']);
+  });
+  it('only the first outgoing link counts', () => {
+    const g = flowOf([['a', 'x'], ['a', 'revenue']]);
+    expect(causesOf(g, 'revenue', 'revenue')).toEqual([]);
+    expect(causesOf(g, 'x').map((c) => c.id)).toEqual(['a']);
+    expect(depths(g, 'revenue').has('a')).toBe(false);
+  });
+  it('causesOf never returns the critical class when given', () => {
+    const g = flowOf([['revenue', 'users'], ['users', 'revenue']]);
+    expect(causesOf(g, 'users', 'revenue')).toEqual([]);
+    expect(branchOf(g, 'users', 'revenue')).toEqual(new Set(['users']));
+  });
 });
