@@ -6,6 +6,7 @@ import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
+import { mentionedMarts } from './mentions';
 import { newClass } from './newClass';
 import { boardLayout, branchOf, causesOf, depths, leadsTo, moveLinkEnd, moveLinkStart, reorder, setLeadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
@@ -67,6 +68,9 @@ const under = (x: number, y: number): Under => {
   if (hit?.closest('.gy-vf-addwrap, .gy-vf-picker')) return { kind: 'none' };
   return hit?.closest('.gy-vf-canvas') ? { kind: 'canvas' } : { kind: 'none' };
 };
+
+/** The id prefix of a suggested card, which has no class yet. */
+const SUGGEST = 'suggest:';
 
 /** A grid row is half a board row, so a card spans two and a class centred between its causes sits on the line between them. */
 const HALF_ROW = 'minmax(4.75rem, auto)';
@@ -135,7 +139,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const [geo, setGeo] = useState<{ links: Geo[]; stubs: Stub[] }>({ links: [], stubs: [] });
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; zone: Zone } | null>(null);
-  const [canvasOver, setCanvasOver] = useState(false);
+  const [rowOver, setRowOver] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [arrow, setArrow] = useState<ArrowDrag | null>(null);
   // the arrow whose handles show; it changes on entering another arrow's own curve, not on the shared stub
@@ -157,10 +161,11 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const arrowRef = useRef<ArrowDrag | null>(null);
   const layout = boardLayout(flow, criticalId);
   const depth = depths(flow, criticalId);
+  // every saved class that is not in the tree, with the classes that lead to it
   const loose = unplaced(flow, criticalId);
-  const classIds = new Set(flow.classes.map((c) => c.id));
-  // a free card is a class with no outgoing link; the classes that lead to it ride along in its count
-  const trayCards = loose.filter((c) => { const to = leadsTo(flow, c.id)?.to.classId; return to === undefined || !classIds.has(to); });
+  // Data Marts the descriptions mention that can define a class and have none yet, in the order of the descriptions
+  const free = new Map(entityCandidates(graph, flow).map((n) => [n.id, n]));
+  const suggested = mentionedMarts(graph.inputs, graph.inputs.marts).flatMap((id) => (free.has(id) ? [free.get(id)!] : []));
   const dragging = !readOnly && dragId !== null;
   const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
 
@@ -317,11 +322,14 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const addClass = (martId: string) => {
     const c = newClass(flow, graph, martId);
     if (c) onChange({ ...flow, classes: [...flow.classes, c] });
+    return c;
   };
   const addCause = (toId: string) => (martId: string) => {
     const c = newClass(flow, graph, martId);
     if (c) apply(setLeadsTo({ ...flow, classes: [...flow.classes, c] }, c.id, toId, criticalId));
   };
+  // a suggested card makes its Data Mart a class that is not in the tree yet, and opens it
+  const adopt = (martId: string) => { const c = addClass(martId); if (c) onSelect(c.id); };
   const cardKey = (e: KeyboardEvent, id: string) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } };
 
   // the class a card leads to, which also names its siblings; the critical class leads nowhere
@@ -336,24 +344,35 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const f = (e.clientY - r.top) / r.height;
     return f < 1 / 3 ? 'before' : f > 2 / 3 ? 'after' : 'into';
   };
-  const endDrag = () => { setDragId(null); setOver(null); setCanvasOver(false); edge(null); };
+  const endDrag = () => { setDragId(null); setOver(null); setRowOver(false); edge(null); };
   const dropOnCard = (e: DragEvent, targetId: string) => {
     e.preventDefault();
     const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
     const zone = zoneOf(e, targetId);
     endDrag();
     if (!id || id === targetId) return;
+    // a suggested Data Mart becomes a class at the moment it is dropped on the class it leads to
+    if (id.startsWith(SUGGEST)) {
+      const c = newClass(flow, graph, id.slice(SUGGEST.length));
+      if (c) apply(setLeadsTo({ ...flow, classes: [...flow.classes, c] }, c.id, targetId, criticalId));
+      return;
+    }
     if (zone === 'into') { apply(setLeadsTo(flow, id, targetId, criticalId)); return; }
     const siblings = causesOf(flow, parentOf(targetId)!, criticalId);
     const after = siblings.slice(siblings.findIndex((s) => s.id === targetId) + 1).find((s) => s.id !== id);
     apply(reorder(flow, id, zone === 'before' ? targetId : after?.id ?? null, criticalId));
   };
-  // a drop that no placed card took lands here and takes the class out of the tree
-  const dropOnCanvas = (e: DragEvent) => {
+  // a card of the tree dropped on the row below takes it out of the tree, and the classes that lead to it with it
+  const dropOnRow = (e: DragEvent) => {
     e.preventDefault();
     const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
     endDrag();
-    if (id && id !== criticalId) apply(setLeadsTo(flow, id, null, criticalId));
+    if (id && id !== criticalId && flow.classes.some((c) => c.id === id)) apply(setLeadsTo(flow, id, null, criticalId));
+  };
+  const outDrag = readOnly ? {} : {
+    onDragOver: (e: DragEvent) => { if (dragId === null || !depth.has(dragId)) return; e.preventDefault(); setRowOver(true); },
+    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRowOver(false); },
+    onDrop: dropOnRow,
   };
 
   // a placed card takes drops on its whole wrapper (the + button and the padding included), so they never fall through to the canvas
@@ -362,7 +381,6 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       if (dragId === null) return;
       e.preventDefault();
       e.stopPropagation();
-      setCanvasOver(false);
       const zone = zoneOf(e, id);
       setOver((o) => (o?.id === id && o.zone === zone ? o : { id, zone }));
     },
@@ -370,23 +388,25 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     onDrop: (e: DragEvent) => { e.stopPropagation(); dropOnCard(e, id); },
   };
 
-  const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }) => {
+  const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }, suggest = false) => {
     const info = idOf(c);
     const ws = warnOf(c.id);
     const isCritical = c.id === criticalId;
     const canDrag = !readOnly && !isCritical;
+    const martId = c.entityMartId;
     const hot = over?.id === c.id && dragId !== c.id;
     const wouldLoop = dimmed?.has(c.id) ?? false;
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
     const props = {
-      'aria-label': c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, tabIndex: 0,
-      className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}`,
+      'aria-label': c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
+      className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
       'data-dragging': dragId === c.id || undefined,
       'data-drop': into || arrowHot === c.id || undefined,
       'data-reorder': (hot && placed && over!.zone !== 'into') ? over!.zone : undefined,
-      onClick: () => onSelect(c.id), onKeyDown: (e: KeyboardEvent) => cardKey(e, c.id),
+      onClick: suggest ? (readOnly ? undefined : () => adopt(martId)) : () => onSelect(c.id),
+      onKeyDown: suggest ? (readOnly ? undefined : (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); adopt(martId); } }) : (e: KeyboardEvent) => cardKey(e, c.id),
       onDragStart: canDrag ? (e: DragEvent) => { e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
       onDragEnd: canDrag ? endDrag : undefined,
     };
@@ -407,7 +427,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
       </>
     );
-    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role="button" {...props}>{body}</div></div>;
+    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role={suggest && readOnly ? undefined : 'button'} {...props}>{body}</div></div>;
     return (
       <div
         key={c.id} className="gy-vf-cardwrap" role="none" data-placed
@@ -421,22 +441,11 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     );
   };
 
-  const showFree = !readOnly || loose.length > 0;
-  const canvasDrag = readOnly ? {} : {
-    onDragOver: (e: DragEvent) => { if (dragId === null) return; e.preventDefault(); setCanvasOver(true); },
-    onDragLeave: (e: DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCanvasOver(false); },
-    onDrop: dropOnCanvas,
-  };
+  const showRow = !readOnly || loose.length > 0 || suggested.length > 0;
   return (
     <div className="gy-vf-board-wrap">
       <p role="status" className="gy-vf-problem">{problem}</p>
-      <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} onDragLeaveCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) edge(null); }} {...canvasDrag}>
-        {showFree && (
-          <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
-            {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}
-            {!readOnly && <AddClass flow={flow} graph={graph} icons={martIcons} onPick={addClass} />}
-          </section>
-        )}
+      <div className="gy-vf-canvas" ref={canvasRef} data-arrowing={dragged !== null || undefined} onDragOverCapture={(e) => { if (dragId !== null && !readOnly) edge(e.clientX); }} onDragLeaveCapture={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) edge(null); }}>
         <div className="gy-vf-tree">
       {criticalId === null ? (
         <div className="gy-vf-slot">Set the critical number in Setup. Its Data Mart is the goal of the funnel.</div>
@@ -482,6 +491,20 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
       )}
         </div>
       </div>
+      {showRow && (
+        <section className="gy-vf-row" aria-label="Not in the funnel" data-drop={(dragging && rowOver) || undefined} {...outDrag}>
+          <h3 className="gy-vf-rowh">Mentioned in contexts and the project description</h3>
+          <div className="gy-vf-rowcards">
+            {loose.length + suggested.length > 0 && (
+              <div className="gy-vf-rowlist" role="list">
+                {loose.map((c) => card(c, false))}
+                {suggested.map((n) => card({ id: SUGGEST + n.id, name: n.title, entityMartId: n.id, order: 0, metrics: [], dimensions: [] }, false, undefined, true))}
+              </div>
+            )}
+            {!readOnly && <div className="gy-vf-cardwrap"><AddClass flow={flow} graph={graph} icons={martIcons} onPick={(id) => { addClass(id); }} /></div>}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

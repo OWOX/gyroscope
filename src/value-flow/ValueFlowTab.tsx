@@ -38,8 +38,8 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
         <Sheet
           title={flow.classes.find((c) => c.id === current)?.name ?? ''}
           description={current === criticalId ? 'Goal of the funnel' : 'Class of the value tree'}
-          // the card may have moved between the free zone and the tree meanwhile, or be gone after Remove class
-          returnTo={() => document.querySelector<HTMLElement>(`[data-class-id="${current}"]`) ?? document.querySelector<HTMLElement>('.gy-vf-loose .gy-vf-add')}
+          // the card may have moved between the row and the tree meanwhile, or be gone after Remove class
+          returnTo={() => document.querySelector<HTMLElement>(`[data-class-id="${current}"]`) ?? document.querySelector<HTMLElement>('.gy-vf-row .gy-vf-add')}
           onClose={() => setSelected(null)}
         >
           {panel(current, () => setSelected(null), onOpenSetup)}

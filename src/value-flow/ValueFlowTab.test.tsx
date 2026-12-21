@@ -65,22 +65,22 @@ test('draws one arrow per link between placed classes, with its name when set', 
   expect(document.querySelectorAll('.gy-vf-pill')).toHaveLength(1);
 });
 
-test('classes with no path to the critical class sit in the tray, and the ones that lead to a tray class ride in its count', () => {
+test('classes with no path to the critical class sit in the row below the canvas, each as a card', () => {
   const loose: FlowSettings = {
     ...flow,
     classes: [...flow.classes, cls('d', 'Leads', 'orders2', 0, []), cls('e', 'Tickets', 'tickets', 1, [])],
     links: [...flow.links, { id: 'l3', from: { classId: 'd', metricId: null }, to: { classId: 'e', metricId: null }, name: '' }],
   };
   setup({}, loose);
-  const section = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Tickets', '+ Add class']);
+  const section = screen.getByRole('region', { name: 'Not in the funnel' });
+  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Leads', 'Tickets', '+ Add class']);
   expect(within(section).queryByText(/cause/)).toBeNull();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
-test('with no critical class every class is not in the tree yet', () => {
+test('with no goal class every class is in the row', () => {
   setup({ goal: null, target: null });
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Visitors', 'Buyers', 'Deals']);
   expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });

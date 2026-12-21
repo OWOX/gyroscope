@@ -33,12 +33,12 @@ const flow: FlowSettings = {
 const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: '', dropEffect: '' });
 const el = (name: string) => screen.getByRole('treeitem', { name: new RegExp(`^${name}`) });
 
-const setup = (over: { flow?: FlowSettings; criticalId?: string | null; readOnly?: boolean } = {}) => {
+const setup = (over: { flow?: FlowSettings; criticalId?: string | null; readOnly?: boolean; graph?: typeof graph } = {}) => {
   const onChange = vi.fn();
   const onSelect = vi.fn();
   render(
     <FlowBoard
-      flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId={over.criticalId === undefined ? 'revenue' : over.criticalId} graph={graph} warnings={[]}
+      flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId={over.criticalId === undefined ? 'revenue' : over.criticalId} graph={over.graph ?? graph} warnings={[]}
       readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}} onSelect={onSelect} onChange={onChange}
     />,
   );
@@ -105,14 +105,21 @@ it('the critical class card cannot be dragged', () => {
 });
 
 const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+const ROW = 'Not in the funnel';
+const row = () => screen.getByRole('region', { name: ROW });
+/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
+const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
+  ...graph,
+  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
+});
+const open = flow;
 
-it('dropping on the free zone takes the class and its causes out of the tree', () => {
+it('dropping on the row below the canvas takes the class and its causes out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
-  fireEvent.dragOver(zone, { dataTransfer: dt });
-  fireEvent.drop(zone, { dataTransfer: dt });
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  fireEvent.drop(row(), { dataTransfer: dt });
   const out = next(onChange);
   expect(unplaced(out, 'revenue').map((c) => c.id).sort()).toEqual(['ads', 'emails', 'tickets', 'visitors']);
   expect(out.links.map((l) => l.id)).toContain('ads-visitors');
@@ -120,14 +127,14 @@ it('dropping on the free zone takes the class and its causes out of the tree', (
   expect(depths(out, 'revenue').has('users')).toBe(true);
 });
 
-it('a drop anywhere on the canvas outside a placed card takes the class out of the tree', () => {
+it('a drop on empty canvas no longer takes a class out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
   fireEvent.dragOver(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
   fireEvent.drop(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
-  expect(onChange).toHaveBeenCalledTimes(1);
-  expect(leadsTo(next(onChange), 'visitors')).toBeNull();
+  fireEvent.drop(canvas(), { dataTransfer: dt });
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it('a drop on a placed card links it and does not also unlink it from the canvas', () => {
@@ -137,33 +144,26 @@ it('a drop on a placed card links it and does not also unlink it from the canvas
   expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
 });
 
-it('the critical class is never unlinked by a drop on the canvas', () => {
+it('the critical class is never taken out of the tree by a drop on the row', () => {
   const { onChange } = setup();
-  fireEvent.drop(canvas(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
+  fireEvent.drop(row(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it('the free zone shows a dashed outline while a drop on the canvas is possible and the pointer is off the cards', () => {
+it('the row shows a dashed outline while a card of the tree is dragged over it, and not for a card already in it', () => {
   setup();
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
   const dt = dataTransfer();
-  expect(zone).not.toHaveAttribute('data-drop');
+  expect(row()).not.toHaveAttribute('data-drop');
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  expect(zone).not.toHaveAttribute('data-drop');
-  fireEvent.dragOver(canvas(), { dataTransfer: dt });
-  expect(zone).toHaveAttribute('data-drop');
-  fireEvent.dragOver(el('Users'), { dataTransfer: dt });
-  expect(zone).not.toHaveAttribute('data-drop');
+  expect(row()).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  expect(row()).toHaveAttribute('data-drop');
+  fireEvent.dragLeave(row(), { dataTransfer: dt });
+  expect(row()).not.toHaveAttribute('data-drop');
   fireEvent.dragEnd(el('Visitors'));
-  expect(zone).not.toHaveAttribute('data-drop');
-});
-
-it('the free zone shows no outline when the dragged class is already free', () => {
-  setup();
-  const dt = dataTransfer();
   fireEvent.dragStart(screen.getByRole('button', { name: 'Support tickets' }), { dataTransfer: dt });
-  fireEvent.dragOver(canvas(), { dataTransfer: dt });
-  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  expect(row()).not.toHaveAttribute('data-drop');
 });
 
 it('a drop on a card\'s + button or on its wrapper links the class and does not unlink it', () => {
@@ -177,35 +177,126 @@ it('a drop on a card\'s + button or on its wrapper links the class and does not 
   expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('users');
 });
 
-it('the free zone holds the dashed Add class card, and the toolbar has no Add class button', () => {
+it('the canvas holds only the tree, and the row below it has a heading, the saved unplaced classes and the dashed Add class card', () => {
   setup();
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(zone).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
+  expect(document.querySelector('.gy-vf-loose')).toBeNull();
+  expect(canvas()).not.toContainElement(row());
+  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
+  expect(row().querySelector('h3, h4')).toHaveTextContent('Mentioned in contexts and the project description');
+  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Support tickets', '+ Add class']);
+  expect(within(row()).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
   expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
   expect(document.querySelector('.gy-vf-bar')).toBeNull();
-  expect(zone.querySelector('h4')).toBeNull();
-  expect(canvas()).toContainElement(zone);
 });
 
-it('the free zone is there for an editor even when every class is placed', () => {
+it('the row is there for an editor even when every class is placed', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all });
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
   expect(screen.queryByRole('list')).toBeNull();
-  expect(within(zone).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
+  expect(within(row()).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
 });
 
-it('a tray card counts the classes that come with it', () => {
+it('a class taken out of the tree is in the row with the classes that lead to it', () => {
   const { onChange } = setup();
-  drag(el('Visitors'), screen.getByRole('region', { name: 'Not in the tree yet' }));
+  drag(el('Visitors'), row());
   const out = next(onChange);
-  expect(out.links.find((l) => l.from.classId === 'visitors')).toBeUndefined();
   cleanup();
   setup({ flow: out });
-  const list = screen.getByRole('list');
-  const cards = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  expect(cards).toEqual(['Visitors', 'Support tickets']);
-  expect(within(list).queryByText(/cause/)).toBeNull();
+  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Support tickets', '+ Add class']);
+});
+
+describe('suggested Data Marts', () => {
+  const names = () => within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const suggested = (name: string) => within(row()).getByRole('button', { name });
+
+  it('follow the saved classes in the row, in the order of the descriptions, and come before the Add class card', () => {
+    setup({ graph: described() });
+    // Partners, Tickets and Ads have a class already
+    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+  });
+
+  it('come in the order of the descriptions: the project first, then each context, each by first position', () => {
+    const small: FlowSettings = { classes: [flow.classes.find((c) => c.id === 'revenue')!], links: [] };
+    const g = described({ projectDescription: 'Users first, then [partners](https://x.io/ui/p/data-marts/partners/overview).', contexts: ['Spare, and Visitors before it? No, Visitors after Spare.', 'Emails'] });
+    setup({ flow: small, graph: g });
+    expect(names()).toEqual(['Users', 'Partners', 'Spare', 'Visitors', 'Emails', '+ Add class']);
+  });
+
+  it('are a class card with a dashed border, the same badges and no label for its state', () => {
+    setup({ graph: described() });
+    const spare = suggested('Spare');
+    expect(spare).toHaveAttribute('data-suggested');
+    expect(spare.querySelector('.gy-vf-head svg')).not.toBeNull();
+    expect(spare.querySelector('.gy-vf-sub')).toHaveTextContent('ID spare_id');
+    expect(spare.querySelector('.gy-vf-badges .gy-vf-badge')).toHaveTextContent('2 fields');
+    expect(suggested('Support tickets')).not.toHaveAttribute('data-suggested');
+  });
+
+  it('list a Data Mart only when it can define a class and has no class yet', () => {
+    const marts = ids.map(mart);
+    const bare = fxMart('bare', [fxField('x', 'STRING')]);
+    const g = { ...fxGraph([...marts, bare]), };
+    g.inputs = { ...g.inputs, projectDescription: 'Bare, Spare and Users.', contexts: [] };
+    setup({ graph: g });
+    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+  });
+
+  it('become a class that leads to the card they are dropped on', () => {
+    const { onChange } = setup({ graph: described() });
+    drag(suggested('Spare'), el('Users'));
+    const out = next(onChange);
+    const added = out.classes.find((c) => c.entityMartId === 'spare')!;
+    expect(added.name).toBe('Spare');
+    expect(added.metrics.map((m) => m.id)).toEqual(['spare:spare_id:COUNT_DISTINCT']);
+    expect(leadsTo(out, added.id)?.to.classId).toBe('users');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('dropped on the row, or on the canvas, change nothing', () => {
+    const { onChange } = setup({ graph: described() });
+    drag(suggested('Spare'), row());
+    drag(suggested('Spare'), screen.getByRole('tree', { name: 'Value tree' }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('become a class on a click and open its sheet, and stay in the row', () => {
+    const { onChange, onSelect } = setup({ graph: described() });
+    fireEvent.click(suggested('Spare'));
+    const out = next(onChange);
+    const added = out.classes.find((c) => c.entityMartId === 'spare')!;
+    expect(leadsTo(out, added.id)).toBeNull();
+    expect(onSelect).toHaveBeenCalledWith(added.id);
+    cleanup();
+    setup({ flow: out, graph: described() });
+    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+    expect(suggested('Spare')).not.toHaveAttribute('data-suggested');
+  });
+
+  it('become a class on Enter and on Space too', () => {
+    for (const key of ['Enter', ' ']) {
+      const { onChange, onSelect } = setup({ graph: described() });
+      fireEvent.keyDown(suggested('Spare'), { key });
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
+  });
+
+  it('a member sees them and can neither drag nor click one into a class', () => {
+    const { onChange, onSelect } = setup({ graph: described(), readOnly: true });
+    expect([...row().querySelectorAll('[data-class-id]')].map((c) => c.getAttribute('aria-label'))).toEqual(['Support tickets', 'Spare']);
+    const spare = within(row()).getByText('Spare').closest('[data-class-id]') as HTMLElement;
+    expect(spare).not.toHaveAttribute('draggable');
+    fireEvent.click(spare);
+    fireEvent.keyDown(spare, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('are none when nothing is mentioned', () => {
+    setup({ graph: described({ projectDescription: null, contexts: [] }) });
+    expect(names()).toEqual(['Support tickets', '+ Add class']);
+  });
 });
 
 it('dropping a tray card on a class puts it in the tree', () => {
@@ -325,7 +416,7 @@ it('shows the slot and no tree when there is no critical class', () => {
   expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
   expect(screen.getByRole('list')).toBeInTheDocument();
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Users', 'Partners', 'Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -393,13 +484,13 @@ it('a member cannot drag or add', () => {
   expect(screen.queryByRole('button', { name: '+ Add class' })).toBeNull();
   fireEvent.dragStart(el('Users'), { dataTransfer: dataTransfer() });
   expect(el('Users')).not.toHaveAttribute('data-dim');
-  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).toBeInTheDocument();
+  expect(row()).toBeInTheDocument();
 });
 
-it('a member with nothing unplaced sees no free zone', () => {
+it('a member with nothing unplaced and nothing mentioned sees no row', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all, readOnly: true });
-  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
+  expect(screen.queryByRole('region', { name: ROW })).toBeNull();
 });
 
 it('is a tree for assistive technology', () => {
@@ -430,6 +521,14 @@ describe('arrow handles', () => {
   const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1, buttons: 1 }); };
   const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+const ROW = 'Not in the funnel';
+const row = () => screen.getByRole('region', { name: ROW });
+/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
+const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
+  ...graph,
+  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
+});
+const open = flow;
 
   it('an editor gets a handle at both ends of every arrow, a member none', () => {
     setup();
@@ -750,6 +849,14 @@ describe('the canvas scrolls by itself while something is dragged to its edge', 
   let frames: FrameRequestCallback[] = [];
   const cancelled = vi.fn();
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+const ROW = 'Not in the funnel';
+const row = () => screen.getByRole('region', { name: ROW });
+/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
+const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
+  ...graph,
+  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
+});
+const open = flow;
   /** Runs the queued animation frames once, as the browser would on its next frame. */
   const frame = () => { const run = frames; frames = []; act(() => { run.forEach((cb) => cb(0)); }); };
   /** A canvas 500 px wide, at x 0, that can scroll to 100, with the tree sliding left as it scrolls. */
