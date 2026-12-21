@@ -65,12 +65,10 @@ it('places cards by distance from the critical class', () => {
   expect([col('Ad campaigns'), col('Visitors'), col('Users'), col('Revenue')]).toEqual(['1', '2', '3', '4']);
 });
 
-it('draws a direction bar from "Starts here" to the critical class', () => {
+it('has no direction bar above the tree', () => {
   setup();
-  const bar = document.querySelector('.gy-vf-dir') as HTMLElement;
-  expect(within(bar).getByText('Starts here')).toBeInTheDocument();
-  expect(within(bar).getByText('Revenue')).toBeInTheDocument();
-  expect(bar.querySelector('.gy-vf-dirline')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.queryByText('Starts here')).not.toBeInTheDocument();
+  expect(document.querySelector('.gy-vf-dir')).toBeNull();
 });
 
 it('dropping a card on another makes it lead there', () => {

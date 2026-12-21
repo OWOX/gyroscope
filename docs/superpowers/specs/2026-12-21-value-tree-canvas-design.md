@@ -24,7 +24,7 @@ The Value flow tab has three zones today: a toolbar with "+ Add class", the tree
 4. The Add class card is the existing `AddClass` picker with a dashed card as its button: text "+ Add class", same width as a class card, 1.5px dashed border. It is absent when read only. The toolbar no longer has an Add class button. The hint and the legend stay in the toolbar.
 5. In read only mode with no unplaced classes the free zone is not rendered.
 6. A dragged card dropped on the canvas anywhere outside a placed card takes the class out of the tree (what a drop on the tray did). While such a drop is possible and the pointer is over the canvas but not over a card, the free zone shows a dashed primary outline.
-7. The "Starts here" direction bar sits inside the canvas, above the tree only (not above the free zone).
+7. The "Starts here" direction bar is removed (asked 2026, Dec 21). The tree reads left to right without it.
 8. When no class holds the target metric, the dashed "Star the target metric to set the Company level critical class" slot stays at the right of the canvas.
 9. The "+" on a placed card, which adds a cause, is unchanged.
 10. The `allInTray` note in `ValueFlowTab` stays.

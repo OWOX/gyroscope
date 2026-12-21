@@ -108,7 +108,6 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
   const trayCards = loose.filter((c) => { const to = leadsTo(flow, c.id)?.to.classId; return to === undefined || !classIds.has(to); });
   const dragging = !readOnly && dragId !== null;
   const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
-  const criticalName = flow.classes.find((c) => c.id === criticalId)?.name ?? null;
 
   // arrow geometry from the measured card boxes: each arrow curves from a card's right edge to a point MEET px left of the class it leads to, and one arrowhead runs on from there
   useLayoutEffect(() => {
@@ -282,11 +281,6 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
           </section>
         )}
         <div className="gy-vf-tree">
-          <div className="gy-vf-dir">
-            <span className="gy-vf-dirend">Starts here</span>
-            <span className="gy-vf-dirline" aria-hidden="true" />
-            <span className="gy-vf-dirend gy-vf-dirname">{criticalName}</span>
-          </div>
       {criticalId === null ? (
         <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
       ) : (

@@ -909,10 +909,6 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-small { padding: 0.4375rem 0.625rem; }
 .gy-vf-small .gy-vf-cn { font-size: 0.8125rem; }
 .gy-vf-small .gy-vf-foot { margin-top: 0.125rem; }
-.gy-vf-dir { display: flex; align-items: center; gap: 0.625rem; margin: 0.25rem 0 0.5rem; font-size: 0.8125rem; font-weight: 600; color: var(--muted-foreground); }
-.gy-vf-dirline { flex: 1; position: relative; height: 0; border-top: 1.5px solid var(--border); }
-.gy-vf-dirline::after { content: ''; position: absolute; right: -1px; top: -5px; border-left: 7px solid var(--border); border-top: 4.5px solid transparent; border-bottom: 4.5px solid transparent; }
-.gy-vf-dirname { color: var(--foreground, inherit); }
 .gy-vf-slot { margin-left: auto; background: var(--card); width: 15rem; padding: 0.75rem; border: 1.5px dashed var(--border); border-radius: 0.625rem; font-size: 0.8125rem; color: var(--muted-foreground); text-align: center; }
 .gy-vf-crit { font-size: 0.75rem; font-weight: 600; color: var(--primary); margin-bottom: 0.125rem; white-space: nowrap; }
 .gy-vf-rec { flex: none; font-size: 0.6875rem; line-height: 1; padding: 0.125rem 0.25rem; border-radius: 0.5rem; background: color-mix(in oklab, var(--primary) 14%, transparent); color: var(--primary); }
