@@ -85,8 +85,14 @@ function Dots({ m }: { m: FlowMetric }) {
 }
 
 /** A dashed "+ Add class" card, or the small "+" on a placed card, that opens the Data Marts able to define a class. */
-export function AddClass({ flow, graph, onPick, plus }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string } }) {
+export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string }; icons?: Record<string, string | null> }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const toggle = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  // after useBelow has fixed the list in place, so taking focus never scrolls the canvas
+  useEffect(() => { if (open) search.current?.focus({ preventScroll: true }); else setQuery(''); }, [open]);
+  const shut = () => { setOpen(false); toggle.current?.focus(); };
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -96,20 +102,39 @@ export function AddClass({ flow, graph, onPick, plus }: { flow: FlowSettings; gr
   }, [open]);
   // fixed, so the canvas's scroll box never clips the list
   const style = useBelow(box, open);
-  const candidates = open ? entityCandidates(graph, flow) : [];
+  const all = open ? entityCandidates(graph, flow) : [];
+  const term = query.trim().toLowerCase();
+  const candidates = term ? all.filter((n) => n.title.toLowerCase().includes(term)) : all;
+  const pick = (id: string) => { shut(); onPick(id); };
+  // from the search field, the arrow keys step into the list and Enter takes the first match
+  const searchKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); box.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus(); }
+    else if (e.key === 'Enter' && candidates[0]) { e.preventDefault(); pick(candidates[0].id); }
+  };
+  const itemKey = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const to = e.key === 'ArrowDown' ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+    (to instanceof HTMLButtonElement ? to : box.current?.querySelector<HTMLElement>('.gy-vf-search'))?.focus();
+  };
   return (
-    <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
+    <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); shut(); } }}>
       {plus
-        ? <button type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
-        : <button type="button" className="gy-vf-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
+        ? <button ref={toggle} type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
+        : <button ref={toggle} type="button" className="gy-vf-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
       {open && (
-        <div role="menu" aria-label="Pick a Data Mart" className="gy-menu gy-vf-picker" style={style}>
-          {candidates.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
-          {candidates.map((n) => (
-            <button key={n.id} type="button" role="menuitem" className="gy-menu-item" onClick={() => { setOpen(false); onPick(n.id); }}>
-              <MartIcon icon={null} size={14} aria-hidden="true" />{n.title}
-            </button>
-          ))}
+        <div className="gy-menu gy-vf-picker" style={style}>
+          {all.length > 0 && <input ref={search} className="gy-input gy-vf-search" type="search" aria-label="Search Data Marts" placeholder="Search Data Marts" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={searchKey} />}
+          {all.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
+          {all.length > 0 && candidates.length === 0 && <div className="gy-vf-empty" role="status">No Data Marts match</div>}
+          <div role="menu" aria-label="Pick a Data Mart">
+            {candidates.map((n) => (
+              <button key={n.id} type="button" role="menuitem" className="gy-menu-item" onClick={() => pick(n.id)} onKeyDown={itemKey}>
+                <MartIcon icon={icons?.[n.id] ?? null} size={14} aria-hidden="true" />{n.title}
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -416,7 +441,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         ref={(el) => { if (el) wraps.current.set(c.id, el); else wraps.current.delete(c.id); }}
       >
         <div role="treeitem" aria-level={(depth.get(c.id) ?? 0) + 1} aria-selected={selectedId === c.id} {...props}>{body}</div>
-        {!readOnly && <AddClass plus={{ label: `Add a class that leads to ${c.name}` }} flow={flow} graph={graph} onPick={addCause(c.id)} />}
+        {!readOnly && <AddClass plus={{ label: `Add a class that leads to ${c.name}` }} flow={flow} graph={graph} icons={martIcons} onPick={addCause(c.id)} />}
       </div>
     );
   };
@@ -435,7 +460,7 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
         {showFree && (
           <section className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && canvasOver && !loose.some((c) => c.id === dragId)) || undefined}>
             {trayCards.length > 0 && <div className="gy-vf-looserow" role="list" >{trayCards.map((c) => card(c, false))}</div>}
-            {!readOnly && <AddClass flow={flow} graph={graph} onPick={addClass} />}
+            {!readOnly && <AddClass flow={flow} graph={graph} icons={martIcons} onPick={addClass} />}
           </section>
         )}
         <div className="gy-vf-tree">

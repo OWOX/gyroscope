@@ -105,7 +105,7 @@ test('adding a class lists only entity candidates', () => {
   fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
   const list = screen.getByRole('menu', { name: 'Pick a Data Mart' });
   expect(within(list).queryAllByRole('menuitem')).toHaveLength(0);
-  expect(within(list).getByText('No Data Marts left with exactly one primary key')).toBeInTheDocument();
+  expect(screen.getByText('No Data Marts left with exactly one primary key')).toBeInTheDocument();
 });
 
 test('adding a class from a candidate adds it unplaced, with its unique count', () => {
