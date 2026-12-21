@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { uniqueCountMetric } from '../model/derive';
 import { primaryKeyPaths } from '../model/graph';
 import type { Graph } from '../model/graph-load';
@@ -6,7 +6,7 @@ import { MartIcon } from '../ui/MartIcon';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
 import { newId } from './store';
-import { boardLayout, unplaced } from './tree';
+import { boardLayout, branchOf, causesOf, depths, leadsTo, reorder, setLeadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 interface Props {
@@ -26,6 +26,13 @@ interface Props {
 }
 
 interface Geo { id: string; from: string; to: string; name: string; d: string; mx: number; my: number }
+/** The last segment of the arrows into one class: from the point they meet to the class's left edge. */
+interface Stub { to: string; d: string; from: string[] }
+/** Where a dragged card is over another: its upper or lower third reorders siblings, the middle leads to it. */
+type Zone = 'before' | 'after' | 'into';
+
+/** How far left of a card the arrows into it meet. */
+const MEET = 16;
 
 /** A grid row is half a board row, so a card spans two and a class centred between its causes sits on the line between them. */
 const HALF_ROW = 'minmax(4.75rem, auto)';
@@ -42,7 +49,7 @@ function Dots({ m }: { m: FlowMetric }) {
 }
 
 /** A "+ Add class" button that opens the Data Marts able to define a class. */
-export function AddClass({ flow, graph, onPick, primary }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; primary?: boolean }) {
+export function AddClass({ flow, graph, onPick, primary, plus }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; primary?: boolean; plus?: { label: string } }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -53,8 +60,10 @@ export function AddClass({ flow, graph, onPick, primary }: { flow: FlowSettings;
   }, [open]);
   const candidates = open ? entityCandidates(graph, flow) : [];
   return (
-    <div className="gy-vf-addwrap" ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button type="button" className={primary ? 'gy-btn' : 'gy-vf-add'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>
+    <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
+      {plus
+        ? <button type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
+        : <button type="button" className={primary ? 'gy-btn' : 'gy-vf-add'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
       {open && (
         <div role="menu" aria-label="Pick a Data Mart" className="gy-menu gy-vf-picker">
           {candidates.length === 0 && <div className="gy-vf-empty">No Data Marts left with exactly one primary key</div>}
@@ -83,26 +92,43 @@ export function newClass(flow: FlowSettings, graph: Graph, martId: string): Flow
 export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange, children }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
-  const [geo, setGeo] = useState<Geo[]>([]);
+  const [geo, setGeo] = useState<{ links: Geo[]; stubs: Stub[] }>({ links: [], stubs: [] });
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; zone: Zone } | null>(null);
+  const [trayOver, setTrayOver] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const layout = boardLayout(flow, criticalId);
+  const depth = depths(flow, criticalId);
   const loose = unplaced(flow, criticalId);
+  const classIds = new Set(flow.classes.map((c) => c.id));
+  // a tray card is a class with no outgoing link; the classes that lead to it ride along in its count
+  const trayCards = loose.filter((c) => { const to = leadsTo(flow, c.id)?.to.classId; return to === undefined || !classIds.has(to); });
+  const dragging = !readOnly && dragId !== null;
+  const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
+  const criticalName = flow.classes.find((c) => c.id === criticalId)?.name ?? null;
 
-  // arrow geometry from the measured card boxes: from a card's right edge to the left edge of the class it leads to
+  // arrow geometry from the measured card boxes: each arrow curves from a card's right edge to a point MEET px left of the class it leads to, and one arrowhead runs on from there
   useLayoutEffect(() => {
     const measure = () => {
       const board = boardRef.current;
       if (!board) return;
       const box = board.getBoundingClientRect();
-      const next: Geo[] = [];
+      const links: Geo[] = [];
+      const stubs = new Map<string, Stub>();
       for (const l of flow.links) {
-        if (l.from.classId === criticalId) continue;
+        if (l.from.classId === criticalId || leadsTo(flow, l.from.classId)?.id !== l.id) continue;
         const fa = wraps.current.get(l.from.classId); const ta = wraps.current.get(l.to.classId);
         if (!fa || !ta) continue;
         const A = fa.getBoundingClientRect(); const B = ta.getBoundingClientRect();
-        const x1 = A.right - box.left; const y1 = A.top + 28 - box.top; const x2 = B.left - box.left - 2; const y2 = B.top + 28 - box.top;
-        const mx = (x1 + x2) / 2;
-        next.push({ id: l.id, from: l.from.classId, to: l.to.classId, name: l.name, d: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`, mx, my: (y1 + y2) / 2 });
+        const x1 = A.right - box.left; const y1 = A.top + A.height / 2 - box.top;
+        const edge = B.left - box.left - 2; const y2 = B.top + B.height / 2 - box.top; const meet = B.left - box.left - MEET;
+        const mx = (x1 + meet) / 2;
+        links.push({ id: l.id, from: l.from.classId, to: l.to.classId, name: l.name, d: `M${x1} ${y1}C${mx} ${y1} ${mx} ${y2} ${meet} ${y2}`, mx, my: (y1 + y2) / 2 });
+        const stub = stubs.get(l.to.classId);
+        if (stub) stub.from.push(l.from.classId);
+        else stubs.set(l.to.classId, { to: l.to.classId, d: `M${meet} ${y2}L${edge} ${y2}`, from: [l.from.classId] });
       }
+      const next = { links, stubs: [...stubs.values()] };
       setGeo((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     };
     measure();
@@ -120,70 +146,165 @@ export function FlowBoard({ flow, target, criticalId, graph, warnings, readOnly,
     const k = primaryKeyPaths(node.detail.fields);
     return { title: node.title, id: k.length === 1 ? `ID ${k[0]}` : 'no unique ID' };
   };
+  const apply = (result: FlowSettings | string) => {
+    if (typeof result === 'string') { setProblem(result); return; }
+    setProblem(null);
+    if (result !== flow) onChange(result);
+  };
   const addClass = (martId: string) => {
     const c = newClass(flow, graph, martId);
     if (c) onChange({ ...flow, classes: [...flow.classes, c] });
   };
+  const addCause = (toId: string) => (martId: string) => {
+    const c = newClass(flow, graph, martId);
+    if (c) apply(setLeadsTo({ ...flow, classes: [...flow.classes, c] }, c.id, toId, criticalId));
+  };
   const cardKey = (e: KeyboardEvent, id: string) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } };
+
+  // the class a card leads to, which also names its siblings; the critical class leads nowhere
+  const parentOf = (id: string) => (id === criticalId ? null : leadsTo(flow, id)?.to.classId ?? null);
+  const zoneOf = (e: DragEvent, targetId: string): Zone => {
+    if (dragId === null || dragId === targetId) return 'into';
+    const parent = parentOf(targetId);
+    if (parent === null || parentOf(dragId) !== parent) return 'into';
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (r.height <= 0) return 'into';
+    const f = (e.clientY - r.top) / r.height;
+    return f < 1 / 3 ? 'before' : f > 2 / 3 ? 'after' : 'into';
+  };
+  const endDrag = () => { setDragId(null); setOver(null); setTrayOver(false); };
+  const dropOnCard = (e: DragEvent, targetId: string) => {
+    e.preventDefault();
+    const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
+    const zone = zoneOf(e, targetId);
+    endDrag();
+    if (!id || id === targetId) return;
+    if (zone === 'into') { apply(setLeadsTo(flow, id, targetId, criticalId)); return; }
+    const siblings = causesOf(flow, parentOf(targetId)!, criticalId);
+    const after = siblings.slice(siblings.findIndex((s) => s.id === targetId) + 1).find((s) => s.id !== id);
+    apply(reorder(flow, id, zone === 'before' ? targetId : after?.id ?? null, criticalId));
+  };
+  const dropOnTray = (e: DragEvent) => {
+    e.preventDefault();
+    const id = dragId ?? e.dataTransfer?.getData('text/plain') ?? null;
+    endDrag();
+    if (id && id !== criticalId) apply(setLeadsTo(flow, id, null, criticalId));
+  };
 
   const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }) => {
     const info = idOf(c);
     const ws = warnOf(c.id);
+    const isCritical = c.id === criticalId;
+    const canDrag = !readOnly && !isCritical;
+    const hot = over?.id === c.id && dragId !== c.id;
+    const wouldLoop = dimmed?.has(c.id) ?? false;
+    const into = hot && over!.zone === 'into' && !wouldLoop && placed;
+    const recDims = c.dimensions.length;
+    const branch = placed ? 0 : branchOf(flow, c.id, criticalId).size - 1;
+    const props = {
+      'aria-label': c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, tabIndex: 0,
+      className: `gy-vf-card${placed ? '' : ' gy-vf-small'}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${isCritical ? ' gy-vf-critical' : ''}`,
+      draggable: canDrag || undefined,
+      'data-dim': (wouldLoop && dragId !== null) || undefined,
+      'data-dragging': dragId === c.id || undefined,
+      'data-drop': into || undefined,
+      'data-reorder': (hot && placed && over!.zone !== 'into') ? over!.zone : undefined,
+      onClick: () => onSelect(c.id), onKeyDown: (e: KeyboardEvent) => cardKey(e, c.id),
+      onDragStart: canDrag ? (e: DragEvent) => { e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
+      onDragEnd: canDrag ? endDrag : undefined,
+      onDragOver: !readOnly && placed ? (e: DragEvent) => {
+        if (dragId === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const zone = zoneOf(e, c.id);
+        setOver((o) => (o?.id === c.id && o.zone === zone ? o : { id: c.id, zone }));
+      } : undefined,
+      onDragLeave: !readOnly && placed ? () => setOver((o) => (o?.id === c.id ? null : o)) : undefined,
+      onDrop: !readOnly && placed ? (e: DragEvent) => { e.stopPropagation(); dropOnCard(e, c.id); } : undefined,
+    };
+    const body = (
+      <>
+        {isCritical && <div className="gy-vf-crit">Company level critical class</div>}
+        <div className="gy-vf-cn">{c.name}</div>
+        {placed && info && <div className="gy-vf-em"><MartIcon icon={martIcons[c.entityMartId]} size={14} aria-hidden="true" /><span>{info.title} · {info.id}</span></div>}
+        {placed && c.metrics.filter((m) => m.onCard).map((m) => (
+          <div key={m.id} className="gy-vf-m">
+            <span className="gy-vf-mn">{target === m.id && <span className="gy-vf-star" title="Target metric">★</span>}{target === m.id ? ' ' : ''}{m.name}</span>
+            {m.recommended && <span className="gy-vf-rec" role="img" title="Recommended" aria-label="Recommended">✓</span>}
+            <Dots m={m} />
+          </div>
+        ))}
+        {placed && ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
+        {placed && recDims > 0 && <div className="gy-vf-foot">{`${recDims} recommended ${recDims === 1 ? 'dimension' : 'dimensions'}`}</div>}
+        {!placed && branch > 0 && <div className="gy-vf-foot">{`+${branch} ${branch === 1 ? 'cause' : 'causes'}`}</div>}
+        {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
+      </>
+    );
+    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role="button" {...props}>{body}</div></div>;
     return (
       <div
-        key={c.id} className="gy-vf-cardwrap" data-placed={placed || undefined}
+        key={c.id} className="gy-vf-cardwrap" role="none" data-placed
         style={at ? { gridColumnStart: String(at.col + 1), gridRowStart: String(Math.round(at.row * 2) + 1), gridRowEnd: 'span 2' } : undefined}
-        ref={placed ? (el) => { if (el) wraps.current.set(c.id, el); else wraps.current.delete(c.id); } : undefined}
+        ref={(el) => { if (el) wraps.current.set(c.id, el); else wraps.current.delete(c.id); }}
       >
-        <div
-          role="button" tabIndex={0} aria-label={c.name} aria-pressed={selectedId === c.id} data-class-id={c.id} data-warn={ws.length > 0 || undefined}
-          className={`gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${c.id === criticalId ? ' gy-vf-critical' : ''}`}
-          onClick={() => onSelect(c.id)} onKeyDown={(e) => cardKey(e, c.id)}
-        >
-          <div className="gy-vf-cn">{c.name}</div>
-          {info && <div className="gy-vf-em"><MartIcon icon={martIcons[c.entityMartId]} size={14} aria-hidden="true" /><span>{info.title} · {info.id}</span></div>}
-          {c.metrics.filter((m) => m.onCard).map((m) => (
-            <div key={m.id} className="gy-vf-m">
-              <span className="gy-vf-mn">{target === m.id && <span className="gy-vf-star" title="Target metric">★</span>}{target === m.id ? ' ' : ''}{m.name}</span>
-              <Dots m={m} />
-            </div>
-          ))}
-          {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
-        </div>
+        <div role="treeitem" aria-level={(depth.get(c.id) ?? 0) + 1} aria-selected={selectedId === c.id} {...props}>{body}</div>
+        {!readOnly && <AddClass plus={{ label: `Add a class that leads to ${c.name}` }} flow={flow} graph={graph} onPick={addCause(c.id)} />}
       </div>
     );
   };
 
+  const showTray = loose.length > 0 || dragging;
   return (
     <div className="gy-vf-board-wrap">
       <div className="gy-vf-bar">
         {!readOnly && <AddClass primary flow={flow} graph={graph} onPick={addClass} />}
         {children}
       </div>
-      <div className="gy-vf-cols" ref={boardRef} style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, minmax(200px, 1fr))`, gridAutoRows: HALF_ROW }}>
-        <svg className="gy-vf-links" aria-hidden="true">
-          <defs>
-            <marker id="gy-vf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ah" /></marker>
-            <marker id="gy-vf-ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ahs" /></marker>
-          </defs>
-          {geo.map((g) => {
-            const sel = selectedId !== null && (g.from === selectedId || g.to === selectedId);
-            const w = g.name.length * 6.2 + 14;
-            return (
-              <g key={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined}>
-                <path d={g.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />
-                {g.name && <rect x={g.mx - w / 2} y={g.my - 10} width={w} height={20} rx={10} className="gy-vf-pill" />}
-                {g.name && <text x={g.mx} y={g.my + 4} textAnchor="middle" className="gy-vf-lbl">{g.name}</text>}
-              </g>
-            );
-          })}
-        </svg>
-        {layout.cells.map((cell) => { const c = flow.classes.find((x) => x.id === cell.id); return c ? card(c, true, cell) : null; })}
+      <div className="gy-vf-dir">
+        <span className="gy-vf-dirend">Starts here</span>
+        <span className="gy-vf-dirline" aria-hidden="true" />
+        <span className="gy-vf-dirend gy-vf-dirname">{criticalName}</span>
       </div>
-      {loose.length > 0 && (
-        <section className="gy-vf-loose" aria-label="Not in the tree yet">
+      <p role="status" className="gy-vf-problem">{problem}</p>
+      {criticalId === null ? (
+        <div className="gy-vf-slot">Star the target metric to set the Company level critical class</div>
+      ) : (
+        <div className="gy-vf-cols" ref={boardRef} role="tree" aria-label="Value tree" style={{ gridTemplateColumns: `repeat(${Math.max(layout.cols, 1)}, minmax(200px, 1fr))`, gridAutoRows: HALF_ROW }}>
+          <svg className="gy-vf-links" aria-hidden="true">
+            <defs>
+              <marker id="gy-vf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ah" /></marker>
+              <marker id="gy-vf-ahs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" className="gy-vf-ahs" /></marker>
+            </defs>
+            {geo.links.map((g) => {
+              const sel = selectedId !== null && (g.from === selectedId || g.to === selectedId);
+              const w = g.name.length * 6.2 + 14;
+              return (
+                <g key={g.id} data-from={g.from} data-to={g.to} data-selected={sel || undefined}>
+                  <path d={g.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} />
+                  {g.name && <rect x={g.mx - w / 2} y={g.my - 10} width={w} height={20} rx={10} className="gy-vf-pill" />}
+                  {g.name && <text x={g.mx} y={g.my + 4} textAnchor="middle" className="gy-vf-lbl">{g.name}</text>}
+                </g>
+              );
+            })}
+            {geo.stubs.map((st) => {
+              const sel = selectedId !== null && (st.to === selectedId || st.from.includes(selectedId));
+              return <path key={st.to} data-stub-to={st.to} d={st.d} className={`gy-vf-path${sel ? ' gy-vf-sel' : ''}`} markerEnd={`url(#${sel ? 'gy-vf-ahs' : 'gy-vf-ah'})`} />;
+            })}
+          </svg>
+          {layout.cells.map((cell) => { const c = flow.classes.find((x) => x.id === cell.id); return c ? card(c, true, cell) : null; })}
+        </div>
+      )}
+      {showTray && (
+        <section
+          className="gy-vf-loose" aria-label="Not in the tree yet" data-drop={(dragging && trayOver) || undefined}
+          onDragOver={readOnly ? undefined : (e) => { if (dragId === null) return; e.preventDefault(); setTrayOver(true); }}
+          onDragLeave={readOnly ? undefined : () => setTrayOver(false)}
+          onDrop={readOnly ? undefined : dropOnTray}
+        >
           <h4>{`Not in the tree yet (${loose.length})`}</h4>
-          <div className="gy-vf-looserow">{loose.map((c) => card(c, false))}</div>
+          {trayCards.length > 0
+            ? <div className="gy-vf-looserow" role="list" aria-label="Not in the tree yet">{trayCards.map((c) => card(c, false))}</div>
+            : <p className="gy-vf-empty">Drag a class onto the class it leads to</p>}
         </section>
       )}
     </div>

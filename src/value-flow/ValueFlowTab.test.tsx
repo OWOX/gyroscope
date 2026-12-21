@@ -42,10 +42,10 @@ const setup = (over: Partial<ValueFlowState> = {}, f: FlowSettings = flow) => {
 test('draws a card per class in the tree, with the target starred', () => {
   const { open } = setup();
   expect(open).toHaveBeenCalledTimes(1);
-  const cards = screen.getAllByRole('button', { name: /^(Visitors|Buyers|Deals)$/ });
+  const cards = screen.getAllByRole('treeitem', { name: /^(Visitors|Buyers|Deals)$/ });
   expect(cards.map((c) => c.getAttribute('aria-label')).sort()).toEqual(['Buyers', 'Deals', 'Visitors']);
-  expect(within(screen.getByRole('button', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
-  expect(within(screen.getByRole('button', { name: 'Deals' })).getByText('★')).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).getByText('★')).toBeInTheDocument();
   expect(screen.queryByText(/Not in the tree yet/)).toBeNull();
 });
 
@@ -64,7 +64,7 @@ test('draws one arrow per link between placed classes, with its name when set', 
   expect(document.querySelectorAll('.gy-vf-pill')).toHaveLength(1);
 });
 
-test('classes with no path to the critical class sit under the board and have no arrows', () => {
+test('classes with no path to the critical class sit in the tray, and the ones that lead to a tray class ride in its count', () => {
   const loose: FlowSettings = {
     ...flow,
     classes: [...flow.classes, cls('d', 'Leads', 'orders2', 0, []), cls('e', 'Tickets', 'tickets', 1, [])],
@@ -73,19 +73,21 @@ test('classes with no path to the critical class sit under the board and have no
   setup({}, loose);
   expect(screen.getByRole('heading', { name: 'Not in the tree yet (2)' })).toBeInTheDocument();
   const section = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Leads', 'Tickets']);
+  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Tickets']);
+  expect(within(section).getByText('+1 cause')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
 test('with no critical class every class is not in the tree yet', () => {
   setup({ goal: null, target: null });
   expect(screen.getByRole('heading', { name: 'Not in the tree yet (3)' })).toBeInTheDocument();
+  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
 test('a card with a missing fact field shows its warning', () => {
   setup({ warnings: [{ classId: 'a', metricId: 'm', text: "gone isn't in Users any more" }, { classId: null, text: 'The main canvas shows 7 classes; not shown: K7' }] });
-  const card = screen.getByRole('button', { name: 'Visitors' });
+  const card = screen.getByRole('treeitem', { name: 'Visitors' });
   expect(within(card).getByText("gone isn't in Users any more")).toBeInTheDocument();
   expect(card).toHaveAttribute('data-warn', 'true');
   expect(screen.getByText('The main canvas shows 7 classes; not shown: K7')).toBeInTheDocument();
@@ -125,17 +127,18 @@ test('adding a class from a candidate adds it unplaced, with its unique count', 
 
 test('clicking a card opens the panel and Escape closes it', () => {
   setup();
-  fireEvent.click(screen.getByRole('button', { name: 'Buyers' }));
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
   expect(screen.getByText('panel b')).toBeInTheDocument();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Buyers' }), { key: 'Escape' });
+  fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Buyers' }), { key: 'Escape' });
   expect(screen.queryByText('panel b')).toBeNull();
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Deals' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Deals' }), { key: 'Enter' });
   expect(screen.getByText('panel c')).toBeInTheDocument();
 });
 
 test('admins read the tree hint; members read the short one', () => {
   setup();
-  expect(screen.getByText('Click a card to edit its metrics and what it leads to.')).toBeInTheDocument();
+  expect(screen.getByText('Drag a class onto the class it leads to. Click a card to edit its metrics.')).toBeInTheDocument();
+  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
   cleanup();
   setup({ readOnly: true });
   expect(screen.getByText('Click a card to see its metrics.')).toBeInTheDocument();
@@ -144,6 +147,14 @@ test('admins read the tree hint; members read the short one', () => {
 test('members see no add buttons', () => {
   setup({ readOnly: true });
   expect(screen.queryByRole('button', { name: '+ Add class' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Buyers' }));
+  fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
   expect(screen.getByText('panel b')).toBeInTheDocument();
+});
+
+test('with every class but the critical one in the tray, admins read the one-line hint', () => {
+  setup({}, { ...flow, links: [] });
+  expect(screen.getByText('Drag each class onto the class it leads to')).toBeInTheDocument();
+  cleanup();
+  setup({ readOnly: true }, { ...flow, links: [] });
+  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
 });

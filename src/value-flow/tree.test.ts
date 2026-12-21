@@ -84,4 +84,12 @@ describe('tree helpers', () => {
     expect(causesOf(g, 'users', 'revenue')).toEqual([]);
     expect(branchOf(g, 'users', 'revenue')).toEqual(new Set(['users']));
   });
+  it('reorder among a class\'s causes never renumbers the critical class', () => {
+    const g = flowOf([['revenue', 'users'], ['ads', 'users'], ['emails', 'users']], { revenue: 5, ads: 0, emails: 1 });
+    const r = reorder(g, 'emails', 'ads', 'revenue');
+    expect(r.classes.find((c) => c.id === 'revenue')!.order).toBe(5);
+    expect(causesOf(r, 'users', 'revenue').map((c) => c.id)).toEqual(['emails', 'ads']);
+    expect(r.classes.find((c) => c.id === 'emails')!.order).toBe(0);
+    expect(r.classes.find((c) => c.id === 'ads')!.order).toBe(1);
+  });
 });

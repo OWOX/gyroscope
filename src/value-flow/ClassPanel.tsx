@@ -66,7 +66,7 @@ export function ClassPanel({ state, classId, onClose, onOpenSetup }: { state: Va
   const nudge = (d: -1 | 1) => {
     const other = siblings[pos + d];
     if (!other) return;
-    commit({ flow: reorder(flow, classId, d < 0 ? other.id : siblings[pos + 2]?.id ?? null) });
+    commit({ flow: reorder(flow, classId, d < 0 ? other.id : siblings[pos + 2]?.id ?? null, criticalId) });
   };
   const leadsOptions = [
     { value: '', label: 'Nothing (not in the tree)' },

@@ -81,11 +81,11 @@ export function setLeadsTo(flow: FlowSettings, classId: string, toId: string | n
   return { ...flow, links: [...links, link], classes: flow.classes.map((c) => (c.id === classId ? { ...c, order } : c)) };
 }
 
-/** classId placed before beforeId among the classes that lead to the same class (null: last). Orders renumbered 0, 1, 2. */
-export function reorder(flow: FlowSettings, classId: string, beforeId: string | null): FlowSettings {
+/** classId placed before beforeId among the classes that lead to the same class (null: last). Orders renumbered 0, 1, 2. Pass criticalId so the siblings are the ones the board and the panel list. */
+export function reorder(flow: FlowSettings, classId: string, beforeId: string | null, criticalId: string | null = null): FlowSettings {
   const target = leadsTo(flow, classId)?.to.classId;
   if (!target) return flow;
-  const ids = causesOf(flow, target).map((c) => c.id).filter((id) => id !== classId);
+  const ids = causesOf(flow, target, criticalId).map((c) => c.id).filter((id) => id !== classId);
   const at = beforeId === null ? -1 : ids.indexOf(beforeId);
   ids.splice(at < 0 ? ids.length : at, 0, classId);
   return { ...flow, classes: flow.classes.map((c) => (ids.includes(c.id) ? { ...c, order: ids.indexOf(c.id) } : c)) };
