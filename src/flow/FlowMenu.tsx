@@ -3,7 +3,7 @@ import { Check, ChevronRight, CircleHelp, type LucideIcon } from 'lucide-react';
 import { useBelow } from '../ui/anchor';
 
 export type FlowMenuItem =
-  | { kind: 'action'; label: string; icon: LucideIcon; hint?: string; onSelect: () => void }
+  | { kind: 'action'; label: string; icon: LucideIcon; hint?: string; disabled?: boolean; indent?: number; onSelect: () => void }
   | { kind: 'radio'; label: string; checked: boolean; disabled?: boolean; hint?: string; separatorBefore?: boolean; onSelect: () => void }
   | { kind: 'group'; label: string; icon: LucideIcon; items: FlowMenuItem[] };
 
@@ -60,7 +60,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
             </div>
           );
         }
-        const dim = item.kind === 'radio' && item.disabled;
+        const dim = item.disabled;
         return (
           <div key={key} role="none">
             {item.kind === 'radio' && item.separatorBefore && <div className="gy-menu-sep" role="separator" />}
@@ -69,6 +69,7 @@ function Level({ items, label, top, focusFirst, onBack, onClose, done }: { items
               role={item.kind === 'radio' ? 'menuitemradio' : 'menuitem'}
               aria-checked={item.kind === 'radio' ? item.checked : undefined}
               aria-disabled={dim || undefined} data-dim={dim || undefined}
+              style={item.kind === 'action' && item.indent ? { paddingLeft: `calc(0.5rem + ${item.indent} * 1rem)` } : undefined}
               onMouseEnter={close}
               onClick={() => { if (dim) return; done(); item.onSelect(); }}
             >

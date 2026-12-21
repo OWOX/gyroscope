@@ -1,7 +1,7 @@
 import type { CollectionsLike } from '../store/collections';
 import type { Model } from '../types';
 import type { MartDetail } from '../owox/sources';
-import { EMPTY_FLOW, type FlowMetric, type FlowPrefs, type FlowRule, type FlowStepPrefs, type RuleOperator } from './types';
+import { EMPTY_FLOW, FLOW_MAX, type FlowMetric, type FlowPrefs, type FlowRule, type FlowStepPrefs, type RuleOperator } from './types';
 import { metricOptions, stackOptions } from './steps';
 import { sameRule } from './rules';
 
@@ -35,13 +35,14 @@ function ruleOf(v: unknown): FlowRule | null {
 export function readFlowPrefs(raw: unknown): FlowPrefs {
   if (!isRecord(raw) || raw.v !== 1) return EMPTY_FLOW;
   const selected = [...new Set((Array.isArray(raw.selected) ? raw.selected : []).filter((x): x is string => typeof x === 'string'))].slice(0, SELECTED_MAX);
+  const shown = Array.isArray(raw.shown) ? [...new Set(raw.shown.filter((x): x is string => typeof x === 'string'))].slice(0, FLOW_MAX) : null;
   const steps: Record<string, FlowStepPrefs> = {};
   if (isRecord(raw.steps)) for (const [id, s] of Object.entries(raw.steps)) { const step = stepOf(s); if (step) steps[id] = step; }
   const collapsed = (Array.isArray(raw.collapsed) ? raw.collapsed : [])
     .filter((c): c is { classId: string; key: string } => isRecord(c) && typeof c.classId === 'string' && typeof c.key === 'string')
     .map((c) => ({ classId: c.classId, key: c.key }));
   const rules = (Array.isArray(raw.rules) ? raw.rules : []).flatMap((r) => { const rule = ruleOf(r); return rule ? [rule] : []; });
-  return { on: raw.on === true, selected, steps, collapsed, rules };
+  return { on: raw.on === true, selected, shown, steps, collapsed, rules };
 }
 
 export async function loadFlowPrefs(store: CollectionsLike): Promise<FlowPrefs> {

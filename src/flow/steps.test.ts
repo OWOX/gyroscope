@@ -1,23 +1,6 @@
 import type { Model } from '../types';
-import { defaultMetric, flowBlocker, metricOptions, resolveStep, stackOptions, stepMetricId, stepOrder } from './steps';
-import { blendables, details, flowOf, goalFor, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
-
-describe('stepOrder', () => {
-  it('walks the default path from the critical class, left to right, skipping classes not on the model', () => {
-    const flow = flowOf(['S', 'gone', 'C', 'O']);
-    expect(stepOrder(model, flow, goalFor('O'))).toEqual(['S', 'C', 'O']);
-  });
-  it('follows the first cause at each class and ignores the others', () => {
-    const flow = flowOf(['C', 'O']);
-    flow.classes.push({ ...flowOf(['S']).classes[0]!, id: 'fc-S', order: 1 });
-    flow.links.push({ id: 'x', from: { classId: 'fc-S', metricId: null }, to: { classId: 'fc-O', metricId: null }, name: '' });
-    expect(stepOrder(model, flow, goalFor('O'))).toEqual(['C', 'O']);
-  });
-  it('is empty without a flow or a critical class', () => {
-    expect(stepOrder(model, null, goalFor('O'))).toEqual([]);
-    expect(stepOrder(model, flowOf(['S', 'O']), null)).toEqual([]);
-  });
-});
+import { defaultMetric, metricOptions, resolveStep, stackOptions, stepMetricId } from './steps';
+import { details, KEY_METRIC_OF_ORDERS, model } from './fixtures.test-util';
 
 describe('metrics', () => {
   it('offers the card\'s own metrics a flow can add up, in card order, named as the card names them', () => {
@@ -70,26 +53,5 @@ describe('stackOptions', () => {
   it('drops a saved stack field that is gone, keeps one that exists', () => {
     expect(resolveStep('O', { metric: { kind: 'uniqueCount' }, stack: 'gone' }, model, details.get('O'))!.stack).toBeNull();
     expect(resolveStep('O', { metric: { kind: 'uniqueCount' }, stack: 'status' }, model, details.get('O'))!.stack?.path).toBe('status');
-  });
-});
-
-describe('flowBlocker', () => {
-  const base = { range: true, flow: flowOf(['S', 'O']), goal: goalFor('O'), model, visibleIds: null, details, blendables };
-  it('passes a valid flow', () => { expect(flowBlocker(base)).toBeNull(); });
-  it('gives the first failing reason, in order', () => {
-    expect(flowBlocker({ ...base, range: false, flow: null })).toBe('Pick a date range to see a flow');
-    expect(flowBlocker({ ...base, flow: flowOf(['O']), goal: goalFor('O') })).toBe('The value flow needs 2 or more classes on the canvas');
-    expect(flowBlocker({ ...base, visibleIds: new Set(['O']) })).toBe("You don't have access to Sessions");
-    expect(flowBlocker({ ...base, flow: flowOf(['O', 'C']), goal: goalFor('C'), blendables: new Map([...blendables, ['O', { availableSources: [{ aliasPath: 'c', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true }], mainUniqueCountKeyFields: [], blendedFields: [] }]]) })).toBe('Customers has no metric a flow can add up');
-    expect(flowBlocker({ ...base, blendables: new Map() })).toBe("Sessions and Orders have no relationship, so the flow can't join them");
-  });
-  it('without a flow names the admin', () => {
-    expect(flowBlocker({ ...base, flow: null })).toBe("An admin hasn't set up the value flow yet");
-  });
-  it('blocks a step whose details did not load, as no access', () => {
-    expect(flowBlocker({ ...base, details: new Map([...details].filter(([id]) => id !== 'S')) })).toBe("You don't have access to Sessions");
-  });
-  it('skips the schema checks until details and blendables load', () => {
-    expect(flowBlocker({ ...base, details: undefined, blendables: undefined })).toBeNull();
   });
 });

@@ -22,6 +22,11 @@ const VALUE_FLOW: FlowSettings = {
   ],
   links: [{ id: 'fl-1', from: { classId: 'fc-s', metricId: null }, to: { classId: 'fc-o', metricId: null }, name: '' }],
 };
+/** Customers also lead to Orders: a second branch the member can add. */
+const TREE_FLOW: FlowSettings = {
+  classes: [...VALUE_FLOW.classes, { id: 'fc-c', name: 'Customers', entityMartId: CID, order: 1, metrics: [], dimensions: [] }],
+  links: [...VALUE_FLOW.links, { id: 'fl-2', from: { classId: 'fc-c', metricId: null }, to: { classId: 'fc-o', metricId: null }, name: '' }],
+};
 /** Both steps stacked, Flow on. */
 const FLOW_ON: FlowPrefs = { ...EMPTY_FLOW, on: true, steps: { [SID]: SESSIONS_STEP, [OID]: ORDERS_STEP } };
 
@@ -47,7 +52,7 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
       [OID]: { availableSources: [
         { aliasPath: 'sessions', dataMartId: SID, title: 'Sessions', isAccessibleForReporting: true },
         { aliasPath: 'customers', dataMartId: CID, title: 'Customers', isAccessibleForReporting: true },
-      ], mainUniqueCountKeyFields: ['id'], blendedFields: [{ name: 'sessions__source', aliasPath: 'sessions', originalFieldName: 'source' }, { name: 'sessions__date', aliasPath: 'sessions', originalFieldName: 'date' }] },
+      ], mainUniqueCountKeyFields: ['id'], blendedFields: [{ name: 'sessions__source', aliasPath: 'sessions', originalFieldName: 'source' }, { name: 'sessions__date', aliasPath: 'sessions', originalFieldName: 'date' }, { name: 'customers__created_at', aliasPath: 'customers', originalFieldName: 'created_at' }] },
       [SID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
       [CID]: { availableSources: [], mainUniqueCountKeyFields: ['id'], blendedFields: [] },
     },
@@ -55,6 +60,7 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
       reads.push({ id, options });
       const column = (options.column as string[] | undefined) ?? [];
       const unique = (options.uniqueCount as string[] | undefined) ?? [];
+      if (id === OID && unique.includes('customers')) return [{ status: 'paid', customers__unique_count: 20, 'revenue | SUM': 70 }];
       if (id === OID && (column.some((c) => c.includes('__')) || unique.includes('sessions'))) {
         if (opts.failLink?.on) throw new Error('boom');
         return [{ 'sessions__source': 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }];
@@ -224,5 +230,58 @@ describe('Flow on the canvas', () => {
     await flowSvg();
     expect(traversals() - before).toBe(1);
     expect(screen.queryByText(/Couldn't load the flow/)).toBeNull();
+  });
+
+  describe('choosing the shown classes', () => {
+    const titles = () => [...document.querySelectorAll('.gy-flow-step')].map((el) => el.getAttribute('aria-label'));
+
+    it('+ Add class adds a class from the tree and saves the member choice', async () => {
+      const { deps, store } = await setup({ prefs: FLOW_ON, flow: TREE_FLOW });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      await settled();
+      expect(titles()).toEqual(['Sessions', 'Orders']);
+      fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+      expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Customers']);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Customers' }));
+      await waitFor(() => expect(titles()).toEqual(['Sessions', 'Customers', 'Orders']));
+      await flowSvg();
+      await waitFor(async () => expect((await loadFlowPrefs(store)).shown).toEqual([OID, SID, CID]), { timeout: 2000 });
+      expect(screen.getByRole('button', { name: '+ Add class' })).toBeDisabled();
+    });
+
+    it('Remove from flow removes the step', async () => {
+      const { deps, store } = await setup({ prefs: { ...FLOW_ON, shown: [OID, SID, CID] }, flow: TREE_FLOW });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      await waitFor(() => expect(titles()).toEqual(['Sessions', 'Customers', 'Orders']));
+      fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from flow' }));
+      await waitFor(() => expect(titles()).toEqual(['Customers', 'Orders']));
+      await waitFor(async () => expect((await loadFlowPrefs(store)).shown).toEqual([OID, CID]), { timeout: 2000 });
+    });
+
+    it('a saved choice that no longer joins drops with a note', async () => {
+      const gone: FlowSettings = {
+        classes: [...VALUE_FLOW.classes, { id: 'fc-a', name: 'Ad campaigns', entityMartId: 'ads', order: 1, metrics: [], dimensions: [] }],
+        links: [...VALUE_FLOW.links, { id: 'fl-3', from: { classId: 'fc-a', metricId: null }, to: { classId: 'fc-s', metricId: null }, name: '' }],
+      };
+      const { deps } = await setup({ prefs: { ...FLOW_ON, shown: [OID, SID, 'ads'] }, flow: gone });
+      render(<App ctx={ctx()} deps={deps} />);
+      await flowSvg();
+      expect(await screen.findByText('Not shown any more: Ad campaigns')).toBeInTheDocument();
+      expect(titles()).toEqual(['Sessions', 'Orders']);
+    });
+
+    it('the Flow button is off until a class leads to the critical class', async () => {
+      const alone: FlowSettings = { classes: VALUE_FLOW.classes, links: [] };
+      const { deps } = await setup({ flow: alone });
+      render(<App ctx={ctx()} deps={deps} />);
+      await waitFor(() => expect(card(OID)).toBeTruthy());
+      const flow = screen.getByRole('button', { name: 'Flow' });
+      await waitFor(() => expect(flow).toHaveAccessibleDescription('Nothing leads to Orders yet'));
+      expect(flow).toBeDisabled();
+    });
   });
 });

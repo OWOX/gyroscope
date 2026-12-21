@@ -1,4 +1,4 @@
-import { ChartColumnStacked, Funnel, FunnelX, Gauge, Layers, SquareStack } from 'lucide-react';
+import { ChartColumnStacked, Funnel, FunnelX, Gauge, Layers, SquareStack, X } from 'lucide-react';
 import type { Model } from '../types';
 import type { MartDetail } from '../owox/sources';
 import type { FlowMenuItem } from './FlowMenu';
@@ -11,8 +11,8 @@ const sameMetric = (a: FlowMetric, b: FlowMetric) => a.kind === b.kind && (a.kin
 const hintOf = (hint?: string) => (hint ? { hint } : {});
 
 /** The step's Metric and Stack by choices; a new metric keeps the stack, a new stack keeps the metric. */
-export function stepMenuItems(a: { step: FlowStep; prefs: FlowStepPrefs; model: Model; detail: MartDetail | undefined; onChange: (s: FlowStepPrefs) => void }): FlowMenuItem[] {
-  const { step, prefs, model, detail, onChange } = a;
+export function stepMenuItems(a: { step: FlowStep; prefs: FlowStepPrefs; model: Model; detail: MartDetail | undefined; onChange: (s: FlowStepPrefs) => void; remove?: { problem: string | null; onSelect: () => void } }): FlowMenuItem[] {
+  const { step, prefs, model, detail, onChange, remove } = a;
   const { offered, others } = metricOptions(step.classId, model, detail);
   const metric: FlowMenuItem[] = [
     ...offered.map((o): FlowMenuItem => ({ kind: 'radio', label: o.label, checked: sameMetric(o.metric, prefs.metric), ...hintOf(o.hint), onSelect: () => onChange({ ...prefs, metric: o.metric }) })),
@@ -25,6 +25,7 @@ export function stepMenuItems(a: { step: FlowStep; prefs: FlowStepPrefs; model: 
   return [
     { kind: 'group', label: 'Metric', icon: Gauge, items: metric },
     { kind: 'group', label: 'Stack by', icon: ChartColumnStacked, items: stack },
+    ...(remove ? [{ kind: 'action', label: 'Remove from flow', icon: X, disabled: !!remove.problem, ...hintOf(remove.problem ?? undefined), onSelect: remove.onSelect } satisfies FlowMenuItem] : []),
   ];
 }
 
@@ -32,10 +33,10 @@ const FILTER_HINT = 'Keeps only the rows that match';
 const SLICE_HINT = 'Keeps every row and narrows this Data Mart before the join';
 
 /** A node's Collapse or Expand (not for the critical class, whose ribbons go nowhere), and Include and Exclude for a stacked value. */
-export function nodeMenuItems(a: { step: FlowStep; index: number; root: boolean; key: string; joined: boolean; collapsed: boolean; onCollapse: () => void; onRule: (r: FlowRule) => void }): FlowMenuItem[] {
-  const { step, root, key, joined, collapsed, onCollapse, onRule } = a;
+export function nodeMenuItems(a: { step: FlowStep; index: number; critical: boolean; key: string; joined: boolean; collapsed: boolean; onCollapse: () => void; onRule: (r: FlowRule) => void }): FlowMenuItem[] {
+  const { step, critical, key, joined, collapsed, onCollapse, onRule } = a;
   const items: FlowMenuItem[] = [];
-  if (!root) items.push({ kind: 'action', label: collapsed ? 'Expand' : 'Collapse', icon: SquareStack, onSelect: onCollapse });
+  if (!critical) items.push({ kind: 'action', label: collapsed ? 'Expand' : 'Collapse', icon: SquareStack, onSelect: onCollapse });
   if (step.stack && key !== OTHER_KEY && key !== TOTAL_KEY) {
     const name = labelOf(key);
     const rule = (label: string, icon: typeof Funnel, make: (slice: boolean) => FlowRule): FlowMenuItem => (joined

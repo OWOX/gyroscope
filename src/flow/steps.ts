@@ -1,25 +1,12 @@
-import type { MetricDef, Model, ProjectSettingsV5 } from '../types';
-import { flattenFields, type Blendable, type MartDetail } from '../owox/sources';
+import type { MetricDef, Model } from '../types';
+import { flattenFields, type MartDetail } from '../owox/sources';
 import { fieldAt, typeCategory } from '../model/aggregations';
 import { cardMetricName, fieldLabel, metricName } from '../model/metricName';
-import { joinOf } from './join';
-import { criticalClass } from '../value-flow/rules';
-import { defaultPath } from '../value-flow/tree';
-import type { FlowSettings } from '../value-flow/types';
-import { FLOW_MAX, FLOW_MIN, type FlowMetric, type FlowStep, type FlowStepPrefs, type StackField } from './types';
+import type { FlowMetric, FlowStep, FlowStepPrefs, StackField } from './types';
 
 /** `id` is the card metric the option stands for. */
 export interface MetricOption { id: string; metric: FlowMetric; label: string; hint?: string }
 export interface MetricOptions { offered: MetricOption[]; others: { id: string; label: string }[] }
-
-/** Interim until the flow view reads the tree: the default path's entity Data Marts that are classes on the canvas, left to right. */
-export function stepOrder(model: Model, flow: FlowSettings | null, goal: ProjectSettingsV5['goal']): string[] {
-  if (!flow) return [];
-  const byId = new Map(flow.classes.map((c) => [c.id, c]));
-  const known = new Set(model.classes.map((c) => c.id));
-  const path = defaultPath(flow, criticalClass(flow, goal)?.id ?? null, () => true, FLOW_MAX);
-  return path.flatMap((id) => { const m = byId.get(id)?.entityMartId; return m && known.has(m) ? [m] : []; }).reverse();
-}
 
 const metricsOf = (classId: string, model: Model): MetricDef[] => {
   const byId = new Map(model.metrics.map((m) => [m.id, m]));
@@ -86,35 +73,4 @@ export function resolveStep(classId: string, prefs: FlowStepPrefs | undefined, m
   const unit = !def ? cls.title : def.measure.fn === 'SUM' ? name : `unique ${name}`;
   const stack = prefs?.stack ? stackOptions(detail).find((f) => f.path === prefs.stack) ?? null : null;
   return { classId, martId: cls.martId, title: cls.title, metric, measure: def ? def.measure : null, metricLabel: chosen.label, unit, dateField, stack, parent: null, col: 0 };
-}
-
-/** The default path: each step leads to the next, one column each, and the last is the critical class. */
-export const asChain = (steps: FlowStep[]): FlowStep[] => steps.map((s, i) => ({ ...s, parent: i + 1 < steps.length ? i + 1 : null, col: i }));
-
-/** Why the Flow button is off, or null. Checks run in a fixed order and the first failure wins. */
-export function flowBlocker(a: {
-  range: boolean; flow: FlowSettings | null; goal: ProjectSettingsV5['goal']; model: Model; visibleIds: ReadonlySet<string> | null;
-  details: ReadonlyMap<string, MartDetail> | undefined; blendables: ReadonlyMap<string, Blendable> | undefined;
-}): string | null {
-  if (!a.range) return 'Pick a date range to see a flow';
-  if (!a.flow) return "An admin hasn't set up the value flow yet";
-  const ids = stepOrder(a.model, a.flow, a.goal);
-  if (ids.length < FLOW_MIN) return `The value flow needs ${FLOW_MIN} or more classes on the canvas`;
-  if (ids.length > FLOW_MAX) return `A flow takes up to ${FLOW_MAX} classes`;
-  const title = (id: string) => a.model.classes.find((c) => c.id === id)?.title ?? id;
-  const hidden = ids.find((id) => a.visibleIds && !a.visibleIds.has(id));
-  if (hidden !== undefined) return `You don't have access to ${title(hidden)}`;
-  if (a.details) {
-    const unread = ids.find((id) => !a.details!.has(id));
-    if (unread !== undefined) return `You don't have access to ${title(unread)}`;
-    const bare = ids.find((id) => defaultMetric(id, a.model, a.details!.get(id)) === null);
-    if (bare !== undefined) return `${title(bare)} has no metric a flow can add up`;
-  }
-  if (a.blendables) {
-    for (let i = 1; i < ids.length; i++) {
-      const [x, y] = [ids[i - 1]!, ids[i]!];
-      if (!joinOf(x, y, a.blendables)) return `${title(x)} and ${title(y)} have no relationship, so the flow can't join them`;
-    }
-  }
-  return null;
 }

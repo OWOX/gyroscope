@@ -872,8 +872,11 @@ button.gy-badge:hover { color: var(--foreground); }
 /* Mirrored, the head's tips open leftwards so they stay on the page. */
 .gy-flow-pop[data-flip] .gy-card-head .gy-hint-left { left: auto; right: -0.25rem; }
 .gy-flow-plot { position: relative; min-width: 0; min-height: 2rem; }
-/* before the chart is drawn, the loading bar and the error sit under the heads (56px: HEAD_H) */
+/* before the chart is drawn, the loading bar and the error sit under the heads (56px: HEAD_H); FlowCanvas sets both to fit the tallest column of heads */
 .gy-flow-plot[data-pending] { min-height: calc(56px + 2rem); padding-top: 56px; }
+/* the label spans the room to the next icon; only its own text and button take the pointer, so a ribbon under its empty area keeps its hover */
+.gy-flow-label { pointer-events: none; }
+.gy-flow-label .gy-card-title, .gy-flow-label .gy-flow-metric { pointer-events: auto; }
 .gy-flow-error { display: flex; align-items: center; gap: 0.75rem; margin: 0; font-size: 0.8125rem; }
 .gy-flow-error p { margin: 0; }
 .gy-flow-notes { display: grid; gap: 0.25rem; }

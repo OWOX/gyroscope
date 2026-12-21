@@ -28,6 +28,20 @@ describe('stepMenuItems', () => {
     expect(metric.map((i) => i.kind === 'radio' && i.checked)).toEqual([false, true]);
   });
 
+  it('ends with Remove from flow, dimmed with its reason', () => {
+    const onSelect = vi.fn();
+    const items = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: 'A flow needs 2 or more classes', onSelect } });
+    expect(items.at(-1)).toMatchObject({ kind: 'action', label: 'Remove from flow', disabled: true, hint: 'A flow needs 2 or more classes' });
+    const free = stepMenuItems({ step: orders, prefs, model, detail: details.get('O'), onChange: vi.fn(), remove: { problem: null, onSelect } }).at(-1)!;
+    expect(free).toMatchObject({ label: 'Remove from flow', disabled: false });
+    if (free.kind === 'action') free.onSelect();
+    expect(onSelect).toHaveBeenCalled();
+  });
+
+  it('the critical class has no Remove from flow', () => {
+    expect(build().items.map((i) => i.label)).not.toContain('Remove from flow');
+  });
+
   it('lists No stacking, then the stack fields', () => {
     const { items } = build();
     const stack = group(items, 'Stack by').items;
@@ -62,14 +76,14 @@ describe('stepMenuItems', () => {
 describe('nodeMenuItems', () => {
   const run = (over: Partial<Parameters<typeof nodeMenuItems>[0]> = {}) => {
     const onRule = vi.fn(); const onCollapse = vi.fn();
-    const items = nodeMenuItems({ step: orders, index: 0, root: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
+    const items = nodeMenuItems({ step: orders, index: 0, critical: false, key: 'paid', joined: false, collapsed: false, onCollapse, onRule, ...over });
     return { items, onRule, onCollapse };
   };
 
-  it('offers Collapse or Expand, not on the last step', () => {
+  it('offers Collapse or Expand, not on the critical class', () => {
     expect(run().items[0]).toMatchObject({ kind: 'action', label: 'Collapse' });
     expect(run({ collapsed: true }).items[0]).toMatchObject({ label: 'Expand' });
-    expect(run({ root: true }).items.map((i) => i.label)).not.toContain('Collapse');
+    expect(run({ critical: true }).items.map((i) => i.label)).not.toContain('Collapse');
   });
 
   it('offers no Include or Exclude on Other, Total or an unstacked step', () => {

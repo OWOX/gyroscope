@@ -8,7 +8,7 @@ import { shownModel } from '../model/shown';
 import { Card, type MartInfo } from './Card';
 import { LoadingBar, type LoadingProgress } from './LoadingBar';
 import { OntologyCard } from './OntologyCard';
-import { FlowCanvas, RuleChips, type FlowCanvasProps, type FlowCardPick } from '../flow/FlowCanvas';
+import { AddClassButton, FlowCanvas, RuleChips, type FlowCanvasProps, type FlowCardPick } from '../flow/FlowCanvas';
 import { removeRule } from '../flow/prefs';
 import { contextsOf, layoutFor, ontologyLayout, type Connector } from './layout';
 
@@ -272,7 +272,10 @@ export function Canvas({ mode, model: full, cache, comparisonOn, refreshing, vis
       <div className="gy-toolbar">
         <div className="gy-chips">
           {flow ? (
-            <RuleChips rules={flow.prefs.rules} steps={flow.steps} model={flow.model} details={flow.details} onRemove={(i) => flow.onPrefs(removeRule(flow.prefs, i))} />
+            <>
+              <RuleChips rules={flow.prefs.rules} steps={flow.steps} model={flow.model} details={flow.details} onRemove={(i) => flow.onPrefs(removeRule(flow.prefs, i))} />
+              <AddClassButton tree={flow.tree} />
+            </>
           ) : (
             <>
               <button type="button" className="gy-chip" aria-pressed={chips.size === 0} onClick={() => setChips(new Set())}>All</button>

@@ -26,7 +26,8 @@ import { LeaveDialog } from './ui/LeaveDialog';
 import { ClassPanel } from './value-flow/ClassPanel';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
 import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn } from './flow/prefs';
-import { asChain, flowBlocker, resolveStep, stepOrder } from './flow/steps';
+import { resolveStep } from './flow/steps';
+import { addOptions, arrange, flowBlocker, removeProblem, resolveShown, type ShownCtx } from './flow/shown';
 import { EMPTY_FLOW, type FlowPrefs, type FlowStep } from './flow/types';
 
 export interface AppDeps {
@@ -263,13 +264,15 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   };
   useEffect(() => () => { if (flowSave.current) clearTimeout(flowSave.current); }, []);
 
-  // the steps are the saved value flow's classes; the schema checks wait for the details and blendables, and a step with no loaded details is a blocker of its own
+  // the steps are the member's shown classes of the saved value tree; the schema checks wait for the details and blendables, and a step with no loaded details is a blocker of its own
   const savedFlow = setup.settings?.flow ?? null;
-  const flowIds = useMemo(() => (model ? stepOrder(model, savedFlow, setup.settings?.goal ?? null) : []), [model, savedFlow, setup.settings?.goal]);
+  const goal = setup.settings?.goal ?? null;
   const flowPending = !detailsNow || !blendablesNow;
-  const blocker = model
-    ? setup.settings === null ? 'Loading the value flow…' : flowBlocker({ range: !!range, flow: savedFlow, goal: setup.settings?.goal ?? null, model, visibleIds: visible, details: flowPending ? undefined : detailsNow, blendables: flowPending ? undefined : blendablesNow })
-    : null;
+  const shownCtx = useMemo<ShownCtx | null>(
+    () => (model && savedFlow ? { flow: savedFlow, goal, model, visibleIds: visible, details: detailsNow, blendables: blendablesNow } : null),
+    [model, savedFlow, goal, visible, detailsNow, blendablesNow],
+  );
+  const blocker = model ? (setup.settings === null ? 'Loading the value flow…' : flowBlocker({ range: !!range, ctx: shownCtx })) : null;
   // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
   // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.
   const prevBlocker = useRef<string | null | undefined>(undefined);
@@ -280,11 +283,29 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     if (prev === null && blocker && flowPrefs.on) changeFlow(setOn(flowPrefs, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, detailsNow, visible, flowPrefs, blocker]);
+  // the member's choice checked against the tree; a class that no longer holds drops and is named
+  const shown = useMemo(() => (shownCtx ? resolveShown(flowPrefs.shown, shownCtx) : { ids: [] as string[], dropped: [] as string[] }), [shownCtx, flowPrefs.shown]);
   const flowSteps = useMemo<FlowStep[] | null>(() => {
-    if (!model || !detailsNow) return null;
-    const steps = flowIds.map((id) => resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id)));
-    return steps.every((s): s is FlowStep => s !== null) ? asChain(steps) : null;
-  }, [model, detailsNow, flowIds, flowPrefs.steps]);
+    if (!model || !detailsNow || !shownCtx) return null;
+    const placed = arrange(shown.ids, shownCtx);
+    const steps = placed.ids.map((id, i): FlowStep | null => {
+      const step = resolveStep(id, flowPrefs.steps[id], model, detailsNow.get(id));
+      return step && { ...step, parent: placed.parent[i] ?? null, col: placed.col[i]! };
+    });
+    return steps.every((s): s is FlowStep => s !== null) ? steps : null;
+  }, [model, detailsNow, shownCtx, shown, flowPrefs.steps]);
+  const flowTree = useMemo(() => {
+    if (!shownCtx) return null;
+    const ids = shown.ids;
+    return {
+      options: addOptions(ids, shownCtx),
+      onAdd: (id: string) => changeFlow({ ...flowPrefs, shown: [...ids, id] }),
+      removeProblem: (id: string) => removeProblem(ids, id, shownCtx),
+      onRemove: (id: string) => changeFlow({ ...flowPrefs, shown: ids.filter((x) => x !== id) }),
+      dropped: shown.dropped,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownCtx, shown, flowPrefs]);
 
   const refresh = useCallback(async (force: boolean): Promise<boolean> => {
     if (!model || !range) return false;
@@ -425,7 +446,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
             mode={range ? 'metrics' : 'ontology'}
             tools={<RangeControls range={range} compare={range === null && compare.kind === 'off' ? compareOf(settings) : compare} now={now()} weekStart={settings.weekStart} refreshing={refreshing} onChange={changeRange} onRefresh={refreshAll} onSettings={() => openSettings()} flow={<FlowButton on={flowOn} blocker={blocker} onToggle={() => changeFlow(setOn(flowPrefs, !flowPrefs.on))} />} />}
             onPick={pickCard}
-            flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps ? { owox, model, steps: flowSteps, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
+            flow={flowOn && range && flowWindow && detailsNow && blendablesNow && flowSteps && flowTree ? { owox, model, steps: flowSteps, tree: flowTree, window: flowWindow, prefs: flowPrefs, onPrefs: changeFlow, details: detailsNow, blendables: blendablesNow, version: flowVersion } : null}
             model={model} cache={cache} visibleIds={visible} details={detailsNow} marts={marts}
             compareLabel={range ? compareLabel(range, compare, now(), settings.weekStart) ?? undefined : undefined}
             progress={progress}

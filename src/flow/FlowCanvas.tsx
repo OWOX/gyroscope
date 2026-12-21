@@ -1,5 +1,6 @@
+import { createPortal } from 'react-dom';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { MoreHorizontal, X } from 'lucide-react';
+import { MoreHorizontal, Plus, X } from 'lucide-react';
 import { LINGER_MS, type MartInfo } from '../ui/Card';
 import { MartIcon } from '../ui/MartIcon';
 import type { ClassNode, DateWindow, Model } from '../types';
@@ -17,12 +18,25 @@ import { ruleText } from './rules';
 import { metricOptions, stackOptions, stepMetricId } from './steps';
 import type { FlowPrefs, FlowRule, FlowStep } from './types';
 import { useFlowData, type FlowPlan } from './useFlowData';
+import type { addOptions } from './shown';
+
+/** What a member does with the tree's classes: add one, remove a step, and the classes a saved choice lost. Every id is an entity Data Mart id. */
+export interface FlowTreeControls {
+  options: ReturnType<typeof addOptions>;
+  onAdd: (id: string) => void;
+  /** Why a step can't be removed, or null. */
+  removeProblem: (id: string) => string | null;
+  onRemove: (id: string) => void;
+  /** Names of the saved classes that no longer hold. */
+  dropped: string[];
+}
 
 export interface FlowCanvasProps {
   owox: OwoxLike;
   model: Model;
-  /** Resolved, in step order. */
+  /** Resolved, left to right by column, each with its parent and column. */
   steps: FlowStep[];
+  tree: FlowTreeControls;
   /** spec.factWindow ?? spec.range. */
   window: DateWindow;
   prefs: FlowPrefs;
@@ -48,6 +62,28 @@ const PENDING_BLOCK_H = 160;
 
 type Open = { kind: 'step'; index: number; anchor: Element } | { kind: 'node'; index: number; key: string; anchor: Element };
 
+/** The toolbar's "+ Add class": a menu of the tree's classes that aren't shown, indented by depth; one that can't be added is dimmed with its reason. */
+export function AddClassButton({ tree }: { tree: FlowTreeControls }): ReactNode {
+  const [anchor, setAnchor] = useState<Element | null>(null);
+  const none = tree.options.length === 0;
+  const items: FlowMenuItem[] = tree.options.map((o) => ({
+    kind: 'action', label: o.name, icon: Plus, indent: o.depth, disabled: !!o.problem, ...(o.problem ? { hint: o.problem } : {}), onSelect: () => tree.onAdd(o.id),
+  }));
+  return (
+    <>
+      <button
+        type="button" className="gy-btn gy-flow-btn gy-flow-add" aria-haspopup="menu" aria-expanded={!!anchor} disabled={none}
+        {...(none ? { title: 'Every class of the value flow is shown' } : {})}
+        onClick={(e) => { const el = e.currentTarget; setAnchor((a) => (a ? null : el)); }}
+      >
+        + Add class
+      </button>
+      {/* in the body: placed in the toolbar's flex row, the menu would shift the button before it is measured */}
+      {anchor && createPortal(<FlowMenu anchor={anchor} label="Add a class" items={items} onClose={() => setAnchor(null)} />, document.body)}
+    </>
+  );
+}
+
 /** One chip per rule, in the toolbar; a rule on a class that is not a step is dimmed and not applied. */
 export function RuleChips({ rules, steps, model, details, onRemove }: {
   rules: FlowRule[]; steps: FlowStep[]; model: Model; details: ReadonlyMap<string, MartDetail> | undefined; onRemove: (index: number) => void;
@@ -72,7 +108,7 @@ export function RuleChips({ rules, steps, model, details, onRemove }: {
 }
 
 /** The Sankey with each step's Data Mart icon above its nodes: hovering the icon shows the card, a click keeps it. The steps share the width evenly. */
-export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, details, blendables, version, marts, card }: FlowCanvasProps): ReactNode {
+export function FlowCanvas({ owox, model, steps, tree, window: range, prefs, onPrefs, details, blendables, version, marts, card }: FlowCanvasProps): ReactNode {
   const stepIds = steps.map((s) => s.classId);
   const activeRules = prefs.rules.filter((r) => stepIds.includes(r.classId));
   // `joins[i]` and `plan.links[i]` belong to step i and its parent; null for the critical class
@@ -168,7 +204,7 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
   };
 
   const nodeItems = (index: number, key: string): FlowMenuItem[] => nodeMenuItems({
-    step: steps[index]!, index, root: steps[index]!.parent === null, key, joined: joinedAt(index),
+    step: steps[index]!, index, critical: steps[index]!.parent === null, key, joined: joinedAt(index),
     collapsed: collapsed.has(nodeId(index, key)),
     onCollapse: () => onPrefs(toggleCollapsed(prefs, steps[index]!.classId, key)),
     onRule: (rule) => onPrefs(addRule(prefs, rule)),
@@ -187,6 +223,9 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     if (b) return b.y - HEAD_H;
     return steps.slice(0, s).filter((o) => o.col === steps[s]!.col).length * (HEAD_H + PENDING_BLOCK_H);
   };
+  // before the chart is drawn the plot is as tall as its tallest column of stacked heads
+  const tallest = Math.max(1, ...Array.from({ length: cols }, (_, c) => steps.filter((o) => o.col === c).length));
+  const pendingH = (tallest - 1) * (HEAD_H + PENDING_BLOCK_H) + HEAD_H;
   const r = rem();
   // the card's padding + border, and its width: one decision, used by both the card and the step's label, so they agree and never change on hover
   const INSET = 0.75 * r + 2;
@@ -248,7 +287,8 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
     if (!step) return null;
     if (menu.kind === 'step') {
       const own = { metric: step.metric, ...(step.stack ? { stack: step.stack.path } : {}) };
-      const items = stepMenuItems({ step, prefs: own, model, detail: details.get(step.classId), onChange: (next) => onPrefs(setStepPrefs(prefs, step.classId, next)) });
+      const remove = step.parent === null ? undefined : { problem: tree.removeProblem(step.classId), onSelect: () => tree.onRemove(step.classId) };
+      const items = stepMenuItems({ step, prefs: own, model, detail: details.get(step.classId), onChange: (next) => onPrefs(setStepPrefs(prefs, step.classId, next)), ...(remove ? { remove } : {}) });
       return <FlowMenu anchor={menu.anchor} label={`${step.title} step`} items={items} onClose={close} />;
     }
     const items = nodeItems(menu.index, menu.key);
@@ -264,7 +304,10 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
 
   return (
     <div className="gy-flow-canvas">
-      <div className="gy-flow-plot" ref={plot} data-pending={chartShown ? undefined : true}>
+      <div
+        className="gy-flow-plot" ref={plot} data-pending={chartShown ? undefined : true}
+        style={chartShown ? undefined : { paddingTop: pendingH, minHeight: `calc(${pendingH}px + 2rem)` }}
+      >
         <div
           className="gy-flow-head"
           onKeyDown={(e) => {
@@ -337,10 +380,11 @@ export function FlowCanvas({ owox, model, steps, window: range, prefs, onPrefs, 
           />
         )}
       </div>
-      {!error && data && (note || data.capped) && (
+      {((!error && data && (note || data.capped)) || tree.dropped.length > 0) && (
         <div className="gy-flow-notes">
-          {note && <p className="gy-muted">{note}</p>}
-          {data.capped && <p className="gy-muted">Showing the largest 5,000 combinations; smaller flows are left out.</p>}
+          {tree.dropped.length > 0 && <p className="gy-muted">Not shown any more: {tree.dropped.join(', ')}</p>}
+          {!error && data && note && <p className="gy-muted">{note}</p>}
+          {!error && data?.capped && <p className="gy-muted">Showing the largest 5,000 combinations; smaller flows are left out.</p>}
         </div>
       )}
       {menuView}

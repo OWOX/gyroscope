@@ -17,11 +17,13 @@ export interface FlowPrefs {
   on: boolean;
   /** Class ids, in selection order. */
   selected: string[];
+  /** Entity Data Mart ids of the classes the member shows; null: the member hasn't chosen, and the default applies. */
+  shown: string[] | null;
   steps: Record<string, FlowStepPrefs>;
   collapsed: { classId: string; key: string }[];
   rules: FlowRule[];
 }
-export const EMPTY_FLOW: FlowPrefs = { on: false, selected: [], steps: {}, collapsed: [], rules: [] };
+export const EMPTY_FLOW: FlowPrefs = { on: false, selected: [], shown: null, steps: {}, collapsed: [], rules: [] };
 
 /** A Stack by field: its path in the Data Mart, its name as OWOX shows it, whether it is a boolean, its description. */
 export interface StackField { path: string; label: string; boolean: boolean; description?: string }
