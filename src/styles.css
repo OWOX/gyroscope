@@ -449,6 +449,9 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-pick-search:focus-within { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 30%, transparent); }
 .gy-pick-search input { align-self: stretch; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; }
 .gy-pick-search input[readonly] { cursor: pointer; }
+.gy-combo-opt:has(.gy-combo-group) { display: grid; gap: 0.0625rem; }
+.gy-combo-group { font-size: 0.6875rem; line-height: 1.2; color: var(--muted-foreground); }
+.gy-combo-label { min-width: 0; overflow-wrap: anywhere; }
 .gy-combo-empty { padding: 0.25rem 0.625rem; color: var(--muted-foreground); }
 .gy-bad { border-color: var(--red); color: var(--red); }
 .gy-bad-text { color: var(--red); font-size: 0.8125rem; }
@@ -816,6 +819,9 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-sheet .gy-field .gy-multi { height: auto; min-height: 2.25rem; }
 .gy-multi-vals { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-width: 0; }
 .gy-multi-ph { color: var(--muted-foreground); }
+.gy-multi-search { flex: 1; min-width: 4rem; align-self: stretch; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; outline: none; }
+.gy-multi-search::placeholder { color: var(--muted-foreground); }
+.gy-multi-text { display: grid; gap: 0.0625rem; min-width: 0; }
 .gy-multi-opt { display: flex; align-items: center; gap: 0.5rem; padding-left: 0.625rem; }
 .gy-multi-check { flex: none; opacity: 0; }
 .gy-multi-check[data-on='true'] { opacity: 1; }
@@ -976,3 +982,4 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-link { display: grid; gap: 0.375rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.5rem; }
 .gy-vf-danger { color: var(--destructive, var(--orange)); justify-self: start; }
 .gy-vf-form .gy-btn:focus-visible, .gy-vf-form input:focus-visible, .gy-vf-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.gy-vf-form .gy-pick-search input:focus-visible { outline: none; }

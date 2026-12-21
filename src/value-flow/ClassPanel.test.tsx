@@ -10,7 +10,7 @@ import type { FlowDraft } from './writeBack';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const users = fxMart('users', [pk('user_id'), fxField('ltv', 'NUMERIC'), fxField('created_at', 'DATE'), fxField('channel', 'STRING')], [{ aliasPath: 'orders', dataMartId: 'orders' }], 'user_id');
-const orders = fxMart('orders', [pk('order_id'), fxField('amount', 'NUMERIC'), fxField('date', 'DATE')], [], 'order_id');
+const orders = fxMart('orders', [pk('order_id'), fxField('amount', 'NUMERIC'), fxField('tax', 'NUMERIC'), fxField('date', 'DATE'), fxField('shipped_at', 'DATE')], [], 'order_id');
 const deals = fxMart('deals', [pk('deal_id'), fxField('date', 'DATE')], [], 'deal_id');
 const leads = fxMart('leads', [pk('lead_id'), fxField('date', 'DATE')], [], 'lead_id');
 const graph = fxGraph([users, orders, deals, leads]);
@@ -49,7 +49,18 @@ const setup = (classId: string, over: Partial<ValueFlowState> = {}, f: FlowSetti
   return { edit, onClose, setTarget, onOpenSetup };
 };
 const last = (edit: ReturnType<typeof setup>['edit']) => edit.mock.calls.at(-1)![0];
-const opts = (el: HTMLElement) => within(el).getAllByRole('option').map((o) => (o as HTMLOptionElement).value);
+/** Opens the searchable dropdown and returns the values of its options. */
+const opts = (label: string) => {
+  fireEvent.click(screen.getByRole('combobox', { name: label }));
+  return within(screen.getByRole('listbox', { name: label })).getAllByRole('option').map((o) => o.getAttribute('data-value'));
+};
+/** Picks an option by its accessible name, the way a person does: open the dropdown, click the option. */
+const choose = (label: string, option: string | RegExp) => {
+  const box = screen.getByRole('combobox', { name: label });
+  if (box.getAttribute('aria-expanded') !== 'true') fireEvent.click(box);
+  fireEvent.click(within(screen.getByRole('listbox', { name: label })).getByRole('option', { name: option }));
+};
+const key = (martId: string, path: string) => JSON.stringify([martId, path]);
 
 test('the class has no name field, it carries its Data Mart name', () => {
   setup('a');
@@ -58,7 +69,19 @@ test('the class has no name field, it carries its Data Mart name', () => {
 
 test('fact Data Mart options are the entity mart and its joined marts only', () => {
   setup('a');
-  expect(opts(screen.getByLabelText('Fact Data Mart of Users'))).toEqual(['users', 'orders']);
+  const marts = new Set(opts('Fact of Users').map((v) => JSON.parse(v!)[0]));
+  expect([...marts]).toEqual(['users', 'orders']);
+});
+
+test('the fact is one dropdown of fields, each under its Data Mart', () => {
+  setup('a');
+  expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toHaveValue('Users · user_id');
+  fireEvent.click(screen.getByRole('combobox', { name: 'Fact of Users' }));
+  expect(screen.getByRole('option', { name: 'Orders · amount' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', { name: 'Fact of Users' }), { target: { value: 'orders' } });
+  expect(within(screen.getByRole('listbox')).getAllByRole('option').every((o) => o.getAttribute('aria-label')!.startsWith('Orders'))).toBe(true);
+  expect(screen.queryByLabelText('Fact Data Mart of Users')).toBeNull();
+  expect(screen.queryByLabelText('Fact field of Users')).toBeNull();
 });
 
 test('the star is disabled for a joined-mart metric and calls setTarget otherwise', () => {
@@ -82,10 +105,10 @@ test('clicking the star on another metric calls setTarget', () => {
 
 test("the star metric's plan and fact are read-only with Set in Setup, Goal", () => {
   const { onOpenSetup } = setup('a', {}, flow(), UID);
-  for (const l of ['Fact Data Mart of Users', 'Fact field of Users', 'Aggregation of Users', 'Fact date field of Users', 'Plan of Users Data Mart']) expect(screen.queryByLabelText(l)).toBeNull();
+  for (const l of ['Fact of Users', 'Aggregation of Users', 'Fact date field of Users', 'Plan of Users']) expect(screen.queryByLabelText(l)).toBeNull();
   expect(screen.queryByLabelText('Name of Users')).toBeNull();
   // format and On the card stay editable
-  expect(screen.getByLabelText('Format of Users')).toBeEnabled();
+  expect(screen.getByRole('combobox', { name: 'Format of Users' })).toBeEnabled();
   expect(screen.getByLabelText('On the card: Users')).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Set in Setup, Goal' }));
   expect(onOpenSetup).toHaveBeenCalledTimes(1);
@@ -93,7 +116,7 @@ test("the star metric's plan and fact are read-only with Set in Setup, Goal", ()
 
 test('a metric that is not the star keeps editable fact fields and has no Set in Setup line', () => {
   setup('a', {}, flow(), 'x:y:SUM');
-  expect(screen.getByLabelText('Fact field of Users')).toBeEnabled();
+  expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toBeEnabled();
   expect(screen.queryByRole('button', { name: 'Set in Setup, Goal' })).toBeNull();
 });
 
@@ -108,7 +131,7 @@ describe('edits that would leave the target ineligible are refused', () => {
   const refused = (edit: ReturnType<typeof setup>['edit']) => { expect(edit).not.toHaveBeenCalled(); expect(screen.getByRole('status')).toHaveTextContent('Move the target metric first'); };
   test('entity Data Mart changed', () => {
     const { edit } = setup('a', {}, flow(), UID);
-    fireEvent.change(screen.getByLabelText('Entity Data Mart'), { target: { value: 'leads' } });
+    choose('Entity Data Mart', 'Leads');
     refused(edit);
   });
   test('target metric removed', () => {
@@ -134,10 +157,11 @@ test('focus stays on the aggregation select after changing it', () => {
     return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
   };
   render(<Host />);
-  const sel = screen.getByLabelText('Aggregation of Users');
+  const sel = screen.getByRole('combobox', { name: 'Aggregation of Users' });
   sel.focus();
-  fireEvent.change(sel, { target: { value: 'COUNT_DISTINCT' } });
-  expect(screen.getByLabelText('Aggregation of Users')).toBe(sel);
+  choose('Aggregation of Users', 'Count distinct');
+  expect(screen.getByRole('combobox', { name: 'Aggregation of Users' })).toBe(sel);
+  expect(sel).toHaveValue('Count distinct');
   expect(document.activeElement).toBe(sel);
 });
 
@@ -151,9 +175,9 @@ test('a fourth On the card is disabled', () => {
 
 test('Leads to lists only classes that make no loop and stages the pick', () => {
   const { edit } = setup('a', { goal: dealsGoal }, noLinks(), DID);
-  expect(opts(screen.getByLabelText('Leads to'))).toEqual(['', 'b', 'c']);
+  expect(opts('Leads to')).toEqual(['', 'b', 'c']);
   expect(screen.getByRole('option', { name: 'Nothing (not in the tree)' })).toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText('Leads to'), { target: { value: 'b' } });
+  choose('Leads to', 'Buyers');
   const links = last(edit).flow.links.filter((l) => l.from.classId === 'a');
   expect(links).toHaveLength(1);
   expect(links[0]!.to.classId).toBe('b');
@@ -162,23 +186,28 @@ test('Leads to lists only classes that make no loop and stages the pick', () => 
 
 test('a class that leads further on cannot lead back to its own causes', () => {
   setup('b', { goal: dealsGoal }, flow(), DID);
-  expect(opts(screen.getByLabelText('Leads to'))).toEqual(['', 'c']);
-  expect(screen.getByLabelText('Leads to')).toHaveValue('c');
+  expect(screen.getByRole('combobox', { name: 'Leads to' })).toHaveAttribute('data-value', 'c');
+  expect(screen.getByRole('combobox', { name: 'Leads to' })).toHaveValue('Deals');
+  expect(opts('Leads to')).toEqual(['', 'c']);
 });
 
 test('picking Nothing removes the link', () => {
   const { edit } = setup('a', { goal: dealsGoal }, flow(), DID);
-  fireEvent.change(screen.getByLabelText('Leads to'), { target: { value: '' } });
+  choose('Leads to', 'Nothing (not in the tree)');
   expect(last(edit).flow.links.some((l) => l.from.classId === 'a')).toBe(false);
 });
 
 test('the link metrics offer Pick the metrics and store null for it, and the link name edits', () => {
   const { edit } = setup('a', { goal: dealsGoal }, flow(), DID);
-  expect(opts(screen.getByLabelText('From metric to Buyers'))).toEqual(['', UID]);
-  expect(screen.getAllByRole('option', { name: 'Pick the metrics' })).toHaveLength(2);
-  fireEvent.change(screen.getByLabelText('From metric to Buyers'), { target: { value: '' } });
+  expect(opts('From metric to Buyers')).toEqual(['', UID]);
+  // each metric sits under the Data Mart of its fact
+  expect(screen.getByRole('option', { name: 'Users · Users' })).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: 'Pick the metrics' })).toBeInTheDocument();
+  choose('From metric to Buyers', 'Pick the metrics');
   expect(last(edit).flow.links[0]!.from.metricId).toBeNull();
-  fireEvent.change(screen.getByLabelText('To metric of Buyers'), { target: { value: '' } });
+  expect(opts('To metric of Buyers')).toEqual(['', OID]);
+  expect(screen.getByRole('option', { name: 'Orders · Orders' })).toBeInTheDocument();
+  choose('To metric of Buyers', 'Pick the metrics');
   expect(last(edit).flow.links[0]!.to.metricId).toBeNull();
   fireEvent.change(screen.getByLabelText('Name of link to Buyers'), { target: { value: 'Buys' } });
   expect(last(edit).flow.links[0]!.name).toBe('Buys');
@@ -188,7 +217,7 @@ test('the link metrics offer Pick the metrics and store null for it, and the lin
 test('the critical class shows "Holds the target metric" and no Leads to select', () => {
   setup('c', { goal: dealsGoal }, flow(), DID);
   expect(screen.getByText('Holds the target metric')).toBeInTheDocument();
-  expect(screen.queryByLabelText('Leads to')).toBeNull();
+  expect(screen.queryByRole('combobox', { name: 'Leads to' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull();
 });
 
@@ -210,7 +239,7 @@ test('Recommended and Recommended dimensions stage on the class', () => {
   fireEvent.click(screen.getByLabelText('Recommended: Users'));
   expect(last(edit).flow.classes[0]!.metrics[0]!.recommended).toBe(true);
   fireEvent.click(screen.getByRole('combobox', { name: 'Recommended dimensions' }));
-  fireEvent.click(screen.getByRole('option', { name: /channel/ }));
+  fireEvent.click(screen.getByRole('option', { name: 'Users · channel' }));
   expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
   expect(screen.getAllByText('Shown first in the Flow view. Leave empty to show all.')).toHaveLength(2);
 });
@@ -251,7 +280,7 @@ test('Remove class of a class nothing leads to keeps the short text', () => {
 
 test('changing the fact field recomputes the id and updates links', () => {
   const { edit } = setup('a');
-  fireEvent.change(screen.getByLabelText('Fact field of Users'), { target: { value: 'ltv' } });
+  choose('Fact of Users', 'Users · ltv');
   const d = last(edit);
   const id = 'users:ltv:SUM';
   expect(d.flow.classes[0]!.metrics[0]!.id).toBe(id);
@@ -300,7 +329,7 @@ test('changing the entity Data Mart asks first when metrics would be dropped', (
   const f = flow();
   f.classes[0]!.metrics.push(metric('orders', 'amount', 'Joined', { id: 'orders:amount:SUM', fact: { ...fact('orders', 'amount'), measure: { field: 'amount', fn: 'SUM' } } }));
   const { edit } = setup('a', {}, f);
-  fireEvent.change(screen.getByLabelText('Entity Data Mart'), { target: { value: 'leads' } });
+  choose('Entity Data Mart', 'Leads');
   expect(edit).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Change and remove' }));
   const a = last(edit).flow.classes.find((c) => c.id === 'a')!;
@@ -349,13 +378,166 @@ test('fields sit in cards: identity and links, metrics, recommended dimensions',
   setup('a');
   const cards = [...document.querySelectorAll('.gy-sheet-body > .gy-vf-sec')];
   expect(cards).toHaveLength(3);
-  expect(within(cards[0] as HTMLElement).getByLabelText('Entity Data Mart')).toBeInTheDocument();
-  expect(within(cards[0] as HTMLElement).getByLabelText('Leads to')).toBeInTheDocument();
+  expect(within(cards[0] as HTMLElement).getByRole('combobox', { name: 'Entity Data Mart' })).toBeInTheDocument();
+  expect(within(cards[0] as HTMLElement).getByRole('combobox', { name: 'Leads to' })).toBeInTheDocument();
   expect(within(cards[1] as HTMLElement).getByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
   expect(within(cards[2] as HTMLElement).getByRole('heading', { name: 'Recommended dimensions' })).toBeInTheDocument();
 });
 
+/** The panel on a draft that keeps its edits, so a dropdown that appears after a pick can be driven. */
+const live = (classId: string, f: FlowSettings, extra: Partial<ValueFlowState> = {}) => {
+  const seen: { draft: FlowDraft } = { draft: { flow: f } };
+  const Host = () => {
+    const [d, setD] = useState<FlowDraft>({ flow: f });
+    seen.draft = d;
+    const state: ValueFlowState = { draft: d, target: null, goal: null, setTarget: vi.fn(), saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null, ...extra };
+    return <ClassPanel state={state} classId={classId} onClose={vi.fn()} />;
+  };
+  render(<Host />);
+  return seen;
+};
+const metricOf = (seen: { draft: FlowDraft }) => seen.draft.flow.classes[0]!.metrics[0]!;
+
+describe('dropdowns that pick a Data Mart and a field together', () => {
+  test('a field of another Data Mart resets the date field to that mart, one of the same mart keeps it', () => {
+    const seen = live('a', noLinks());
+    expect(metricOf(seen).fact.dateField).toBe('created_at');
+    choose('Fact of Users', 'Users · ltv');
+    expect(metricOf(seen).fact).toMatchObject({ martId: 'users', dateField: 'created_at', measure: { field: 'ltv' } });
+    choose('Fact of Users', 'Orders · amount');
+    expect(metricOf(seen).fact).toMatchObject({ martId: 'orders', dateField: 'date', measure: { field: 'amount' } });
+    expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toHaveValue('Orders · amount');
+  });
+
+  test('the plan lists Not set first, then every series field under its Data Mart, and gets its own date field', () => {
+    const seen = live('a', noLinks());
+    expect(screen.queryByRole('combobox', { name: 'Plan date field of Users' })).toBeNull();
+    const values = opts('Plan of Users');
+    expect(values[0]).toBe('');
+    expect(screen.getByRole('option', { name: 'Not set' })).toBeInTheDocument();
+    expect(new Set(values.slice(1).map((v) => JSON.parse(v!)[0]))).toEqual(new Set(['users', 'orders']));
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Plan of Users' }), { key: 'Escape' });
+    choose('Plan of Users', 'Users · ltv');
+    expect(metricOf(seen).plan).toMatchObject({ martId: 'users', dateField: 'created_at', shape: 'daily', measure: { field: 'ltv' } });
+    expect(screen.getByRole('combobox', { name: 'Plan date field of Users' })).toBeInTheDocument();
+    choose('Plan of Users', 'Orders · amount');
+    expect(metricOf(seen).plan).toMatchObject({ martId: 'orders', dateField: 'date' });
+    choose('Plan of Users', 'Not set');
+    expect(metricOf(seen).plan).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Plan date field of Users' })).toBeNull();
+  });
+
+  test('a plan field of the same Data Mart keeps its date field', () => {
+    const seen = live('a', noLinks());
+    choose('Plan of Users', 'Orders · amount');
+    choose('Plan date field of Users', 'shipped_at');
+    choose('Plan of Users', 'Orders · tax');
+    expect(metricOf(seen).plan).toMatchObject({ martId: 'orders', measure: { field: 'tax' }, dateField: 'shipped_at' });
+    choose('Plan of Users', 'Users · ltv');
+    expect(metricOf(seen).plan).toMatchObject({ martId: 'users', dateField: 'created_at' });
+  });
+
+  test('the forecast field is one dropdown without Not set and has its own date field', () => {
+    const seen = live('a', noLinks());
+    choose('Forecast of Users', 'A Data Mart field');
+    expect(metricOf(seen).forecast).toMatchObject({ kind: 'mart' });
+    expect(opts('Forecast field of Users')).not.toContain('');
+    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Forecast field of Users' }), { key: 'Escape' });
+    choose('Forecast field of Users', 'Orders · amount');
+    expect(metricOf(seen).forecast).toMatchObject({ kind: 'mart', def: { martId: 'orders', dateField: 'date' } });
+    expect(screen.getByRole('combobox', { name: 'Forecast date field of Users' })).toBeInTheDocument();
+  });
+
+  test('a field that is no longer in the list stays visible and selected', () => {
+    const f = noLinks();
+    f.classes[0]!.metrics[0]!.fact = { ...fact('users', 'old_field', 'created_at'), measure: { field: 'old_field', fn: 'SUM' } };
+    live('a', f);
+    expect(screen.getByRole('combobox', { name: 'Fact of Users' })).toHaveValue('Users · old_field');
+  });
+
+  test('every dropdown is searchable with its own placeholder', () => {
+    setup('a');
+    const ph = (label: string) => { fireEvent.click(screen.getByRole('combobox', { name: label })); return screen.getByRole('combobox', { name: label }).getAttribute('placeholder'); };
+    expect(ph('Entity Data Mart')).toBe('Search Data Marts');
+    expect(ph('Leads to')).toBe('Search classes');
+    expect(ph('Fact of Users')).toBe('Search fields');
+    expect(ph('Plan of Users')).toBe('Search fields');
+    expect(ph('Aggregation of Users')).toBe('Search');
+    expect(ph('Format of Users')).toBe('Search');
+    expect(document.querySelector('.gy-sheet-body select, form select, select')).toBeNull();
+  });
+
+  test('typing a Data Mart name finds its fields', () => {
+    live('a', noLinks());
+    fireEvent.click(screen.getByRole('combobox', { name: 'Fact of Users' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Fact of Users' }), { target: { value: 'orders' } });
+    expect(screen.getAllByRole('option').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('option').every((o) => o.getAttribute('aria-label')!.startsWith('Orders'))).toBe(true);
+  });
+});
+
 describe('inside the sheet', () => {
+  const pickBy = (label: string) => screen.getByRole('combobox', { name: label });
+
+  test('a dropdown opens above the sheet, picks by keyboard, and Escape closes only the list', () => {
+    const { edit, onClose } = setup('a', { goal: dealsGoal }, noLinks(), DID, true);
+    const box = pickBy('Leads to');
+    box.focus();
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    const list = screen.getByRole('listbox', { name: 'Leads to' });
+    expect(list.closest('[inert]')).toBeNull();
+    expect(list.closest('.gy-sheet')).not.toBeNull();
+    fireEvent.change(box, { target: { value: 'buy' } });
+    expect(within(list).getAllByRole('option')).toHaveLength(1);
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(last(edit).flow.links.find((l) => l.from.classId === 'a')!.to.classId).toBe('b');
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a dropdown picks by pointer, and a click on an option does not close the sheet', () => {
+    const { edit, onClose } = setup('a', { goal: dealsGoal }, noLinks(), DID, true);
+    fireEvent.click(pickBy('Leads to'));
+    const option = within(screen.getByRole('listbox', { name: 'Leads to' })).getByRole('option', { name: 'Deals' });
+    // the list keeps the combobox focused, so the mousedown must not be let through
+    expect(fireEvent.mouseDown(option)).toBe(false);
+    fireEvent.click(option);
+    expect(last(edit).flow.links.find((l) => l.from.classId === 'a')!.to.classId).toBe('c');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  test('Tab leaves an open dropdown and moves through the sheet without losing the trap', () => {
+    setup('a', { goal: dealsGoal }, noLinks(), DID, true);
+    const box = pickBy('Entity Data Mart');
+    box.focus();
+    fireEvent.click(box);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.blur(box);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
+  });
+
+  test('the search input of the dimensions takes typing and Space without toggling, and Escape closes only the list', () => {
+    const { edit, onClose } = setup('a', {}, withDims(), null, true);
+    const box = screen.getByRole('combobox', { name: 'Recommended dimensions' });
+    box.focus();
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    fireEvent.change(box, { target: { value: 'chan' } });
+    fireEvent.keyDown(box, { key: ' ' });
+    expect(edit).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(last(edit).flow.classes[0]!.dimensions).toEqual(['channel']);
+    expect(fireEvent.keyDown(box, { key: 'Escape' })).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   const withDims = () => { const f = flow(); f.classes[0]!.dimensions = []; return f; };
 
   test('the confirm dialog is reachable, takes Tab and Escape itself, and leaves the sheet open', () => {

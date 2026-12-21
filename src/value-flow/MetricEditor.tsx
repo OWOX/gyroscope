@@ -2,20 +2,19 @@ import { dateCandidates, formatFor, kindFor, numericFields, planCandidates, type
 import type { MartNode } from '../model/graph';
 import type { AggFn, Measure, MetricFormat, PlanShape } from '../types';
 import { ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
+import { Select, optionText, type SelectOption } from '../ui/Select';
 
-export interface Opt { value: string; label: string }
+export type Opt = SelectOption;
 
-/** A labelled select; a member sees the chosen label as text. */
-export function Pick({ label, value, options, onChange, readOnly, disabled }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; readOnly?: boolean; disabled?: boolean }) {
-  const shown = options.find((o) => o.value === value)?.label ?? value;
+/** A labelled searchable dropdown; a member sees the chosen label as text. A disabled one reads as text too. */
+export function Pick({ label, value, options, onChange, readOnly, disabled, search = 'Search' }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; readOnly?: boolean; disabled?: boolean; search?: string }) {
+  const at = options.find((o) => o.value === value);
   return (
-    <label className="gy-vf-f"><span className="gy-vf-fl">{label}</span>
-      {readOnly ? <span className="gy-vf-ft">{shown}</span> : (
-        <select className="gy-select" aria-label={label} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-          {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      )}
-    </label>
+    <div className="gy-vf-f"><span className="gy-vf-fl">{label}</span>
+      {readOnly || disabled
+        ? <span className="gy-vf-ft">{at ? optionText(at) : value}</span>
+        : <Select label={label} value={value} options={options} onChange={onChange} searchPlaceholder={search} />}
+    </div>
   );
 }
 
@@ -28,34 +27,40 @@ const seriesFields = (n: MartNode): FieldCand[] => {
   const seen = new Set<string>();
   return [...planCandidates([n]), ...numericFields([n])].filter((c) => !seen.has(c.path) && !!seen.add(c.path));
 };
+/** A Data Mart field as one dropdown value: the mart and the field path together. */
+const fieldKey = (martId: string, path: string) => JSON.stringify([martId, path]);
+const parseKey = (key: string) => JSON.parse(key) as [string, string];
+const fieldOpt = (n: MartNode, c: FieldCand): Opt => ({ value: fieldKey(n.id, c.path), label: c.label, group: n.title, keywords: [c.path] });
+/** Keeps a current value that dropped out of the list, as its raw ids, so it stays visible and selected. */
+const withCurrentField = (opts: Opt[], nodes: MartNode[], martId: string, path: string | null): Opt[] => {
+  if (path === null || opts.some((o) => o.value === fieldKey(martId, path))) return opts;
+  return [...opts, { value: fieldKey(martId, path), label: path, group: nodes.find((n) => n.id === martId)?.title ?? martId }];
+};
 const withCurrent = (opts: Opt[], value: string | null): Opt[] => (value && !opts.some((o) => o.value === value) ? [...opts, { value, label: value }] : opts);
-const martOpts = (marts: MartNode[]): Opt[] => marts.map((m) => ({ value: m.id, label: m.title }));
 
 interface Series { martId: string; measure: Measure; dateField: string }
 
-/** Data Mart, field and date field of a series; `none` adds a "Not set" entry that clears it. */
-function SeriesPicker({ prefix, value, graphNodes, none, onChange, readOnly }: { prefix: string; value: Series | null; graphNodes: MartNode[]; none?: boolean; onChange: (v: Series | null) => void; readOnly?: boolean }) {
+/** One dropdown of every series field, each under its Data Mart, and the date field of the chosen mart; `none` adds a "Not set" entry that clears it. */
+function SeriesPicker({ fieldLabel, dateLabel, value, graphNodes, none, onChange, readOnly }: { fieldLabel: string; dateLabel: string; value: Series | null; graphNodes: MartNode[]; none?: boolean; onChange: (v: Series | null) => void; readOnly?: boolean }) {
   const usable = graphNodes.filter((n) => dateCandidates(n).length > 0 && seriesFields(n).length > 0);
   const node = graphNodes.find((n) => n.id === value?.martId);
-  const marts = withCurrent(martOpts(usable), value?.martId ?? null);
-  const fields = node ? withCurrent(seriesFields(node).map((c) => ({ value: c.path, label: c.label })), value?.measure.field ?? null) : [];
+  const all = usable.flatMap((n) => seriesFields(n).map((c) => fieldOpt(n, c)));
+  const current = value ? withCurrentField(all, graphNodes, value.martId, value.measure.field) : all;
+  const fields = none ? [{ value: '', label: 'Not set' }, ...current] : current;
   const dates = node ? withCurrent(dateCandidates(node).map((c) => ({ value: c.path, label: c.label })), value?.dateField ?? null) : [];
-  const pickMart = (id: string) => {
-    if (!id) return onChange(null);
-    const n = graphNodes.find((x) => x.id === id)!;
-    const f = seriesFields(n)[0]!;
-    onChange({ martId: id, measure: kindFor(f).measure, dateField: dateCandidates(n)[0]!.path });
+  const pick = (key: string) => {
+    if (!key) return onChange(null);
+    const [martId, path] = parseKey(key);
+    const n = graphNodes.find((x) => x.id === martId)!;
+    const cand = seriesFields(n).find((c) => c.path === path);
+    if (!cand) return;
+    // a field of the same mart keeps the date field; another mart starts at its first date candidate
+    onChange({ martId, measure: kindFor(cand).measure, dateField: martId === value?.martId ? value.dateField : dateCandidates(n)[0]!.path });
   };
   return (
     <>
-      <Pick label={`${prefix} Data Mart`} value={value?.martId ?? ''} readOnly={readOnly} onChange={pickMart} options={none ? [{ value: '', label: 'Not set' }, ...marts] : marts} />
-      {value && node && (
-        <>
-          <Pick label={`${prefix} field`} value={value.measure.field} readOnly={readOnly} options={fields}
-            onChange={(p) => onChange({ ...value, measure: kindFor(seriesFields(node).find((c) => c.path === p) ?? { path: p, label: p, type: 'NUMERIC', martId: node.id, martTitle: node.title }).measure })} />
-          <Pick label={`${prefix} date field`} value={value.dateField} readOnly={readOnly} options={dates} onChange={(d) => onChange({ ...value, dateField: d })} />
-        </>
-      )}
+      <Pick label={fieldLabel} value={value ? fieldKey(value.martId, value.measure.field) : ''} readOnly={readOnly} onChange={pick} options={fields} search="Search fields" />
+      {value && node && <Pick label={dateLabel} value={value.dateField} readOnly={readOnly} options={dates} onChange={(d) => onChange({ ...value, dateField: d })} />}
     </>
   );
 }
@@ -75,10 +80,9 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
   const joined = m.fact.martId !== cls.entityMartId;
   const onCard = cls.metrics.filter((x) => x.onCard).length;
   const starOk = !joined && !!m.fact.dateField;
-  const setFact = (martId: string, path: string | null, dateField: string | null | undefined) => {
+  const setFact = (martId: string, path: string, dateField: string | null | undefined) => {
     const n = nodes.find((x) => x.id === martId)!;
-    const cand = path === null ? numericFields([n])[0] : numericFields([n]).find((c) => c.path === path) ?? { path, label: path, type: 'NUMERIC', martId, martTitle: n.title };
-    if (!cand) return;
+    const cand = numericFields([n]).find((c) => c.path === path) ?? { path, label: path, type: 'NUMERIC', martId, martTitle: n.title };
     const k = kindFor(cand);
     const alias = cand.label;
     const fmt = formatFor(cand.label);
@@ -88,7 +92,9 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
       ...(path === m.fact.measure.field && martId === m.fact.martId ? {} : fmt),
     });
   };
-  const factFields = factNode ? withCurrent(numericFields([factNode]).map((c) => ({ value: c.path, label: c.label })), m.fact.measure.field) : [];
+  // a field of the same Data Mart keeps the date field; a field of another one starts at that mart's first date candidate
+  const pickFact = (key: string) => { const [martId, path] = parseKey(key); setFact(martId, path, martId === m.fact.martId ? m.fact.dateField : undefined); };
+  const factFields = withCurrentField(factMarts.flatMap((n) => numericFields([n]).map((c) => fieldOpt(n, c))), nodes, m.fact.martId, m.fact.measure.field);
   const dates = factNode ? withCurrent(dateCandidates(factNode).map((c) => ({ value: c.path, label: c.label })), m.fact.dateField) : [];
   const forecastMode = m.forecast === null ? 'none' : m.forecast.kind;
   const who = m.name;
@@ -102,8 +108,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
         {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
       </div>
       <div className="gy-vf-grid">
-        <Pick label={`Fact Data Mart of ${who}`} value={m.fact.martId} readOnly={locked} options={withCurrent(martOpts(factMarts), m.fact.martId)} onChange={(id) => setFact(id, null, undefined)} />
-        <Pick label={`Fact field of ${who}`} value={m.fact.measure.field} readOnly={locked} options={factFields} onChange={(p) => setFact(m.fact.martId, p, m.fact.dateField)} />
+        <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
         <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
           options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
           onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
@@ -113,7 +118,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
       {isTarget && <p className="gy-vf-note"><button type="button" className="gy-btn" onClick={onOpenSetup} disabled={!onOpenSetup}>Set in Setup, Goal</button></p>}
       {joined && <p className="gy-vf-note">Shows on the main canvas once the flow view ships</p>}
       <div className="gy-vf-grid">
-        <SeriesPicker prefix={`Plan of ${who}`} none readOnly={locked} graphNodes={nodes} value={m.plan}
+        <SeriesPicker fieldLabel={`Plan of ${who}`} dateLabel={`Plan date field of ${who}`} none readOnly={locked} graphNodes={nodes} value={m.plan}
           onChange={(v) => onChange({ ...m, plan: v && { ...v, shape: m.plan?.shape ?? (m.fact.kind === 'level' ? 'level' : 'daily') } })} />
         {m.plan && <Pick label={`Plan shape of ${who}`} value={m.plan.shape} readOnly={locked} options={SHAPES.map(([v, l]) => ({ value: v, label: l }))} onChange={(s) => onChange({ ...m, plan: { ...m.plan!, shape: s as PlanShape } })} />}
       </div>
@@ -125,7 +130,7 @@ export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isT
             else if (v === 'trend') onChange({ ...m, forecast: { kind: 'trend' } });
             else { const n = nodes.find((x) => x.id === m.fact.martId); const f = n && seriesFields(n)[0]; const d = n && dateCandidates(n)[0]; if (n && f && d) onChange({ ...m, forecast: { kind: 'mart', def: { martId: n.id, measure: kindFor(f).measure, dateField: d.path } } }); }
           }} />
-        {m.forecast?.kind === 'mart' && <SeriesPicker prefix={`Forecast of ${who}`} readOnly={readOnly} graphNodes={nodes} value={m.forecast.def} onChange={(v) => v && onChange({ ...m, forecast: { kind: 'mart', def: v } })} />}
+        {m.forecast?.kind === 'mart' && <SeriesPicker fieldLabel={`Forecast field of ${who}`} dateLabel={`Forecast date field of ${who}`} readOnly={readOnly} graphNodes={nodes} value={m.forecast.def} onChange={(v) => v && onChange({ ...m, forecast: { kind: 'mart', def: v } })} />}
       </div>
       <div className="gy-vf-grid">
         <Pick label={`Format of ${who}`} value={m.format} readOnly={readOnly} options={FORMATS.map(([v, l]) => ({ value: v, label: l }))} onChange={(f) => onChange({ ...m, format: f as MetricFormat, currency: f === 'currency' ? m.currency : null })} />
