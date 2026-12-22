@@ -36,7 +36,7 @@ function Mark({ name, tone, lines, className = '', onOpen, path, children }: { n
   const body = <>{children}<span className="gy-vf-bubble gy-vf-mark-body" aria-hidden="true">{lines.map((l) => <span key={l}>{l}</span>)}</span></>;
   return onOpen && path
     ? <button type="button" className={cls} data-mark={name} data-tone={tone} aria-label={lines.join('. ')} onClick={(e) => { e.stopPropagation(); onOpen(path); }}>{body}</button>
-    : <span className={cls} data-mark={name} data-tone={tone} tabIndex={-1}>{body}</span>;
+    : <span className={cls} data-mark={name} data-tone={tone} tabIndex={-1} {...(name === 'quality' ? { role: 'img', 'aria-label': lines.join('. ') } : {})}>{body}</span>;
 }
 
 /**

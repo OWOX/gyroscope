@@ -1035,26 +1035,73 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare');
   });
 
-  it('a drag that starts on the link or on a mark does not drag the card, and one on the card itself does', () => {
+  it('a drag that starts on the open link or the quality link does not drag the card, and one on the card itself does', () => {
     const { onChange } = board();
     const users = el('Users');
     const dt = dataTransfer();
-    fireEvent.mouseDown(within(users).getByRole('button', { name: OPEN }));
+    fireEvent.pointerDown(within(users).getByRole('button', { name: OPEN }));
     fireEvent.dragStart(users, { dataTransfer: dt });
     expect(users).not.toHaveAttribute('data-dragging');
     expect(dt.setData).not.toHaveBeenCalled();
     fireEvent.drop(el('Visitors'), { dataTransfer: dt });
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.dragEnd(users, { dataTransfer: dt });
-    for (const mark of ['shared', 'people', 'freshness']) {
-      fireEvent.mouseDown(foot(users).querySelector(`[data-mark="${mark}"]`)!);
+    for (const mark of ['quality']) {
+      fireEvent.pointerDown(foot(users).querySelector(`[data-mark="${mark}"]`)!);
       fireEvent.dragStart(users, { dataTransfer: dt });
       expect(users).not.toHaveAttribute('data-dragging');
     }
-    fireEvent.mouseDown(users.querySelector('.gy-vf-title')!);
+    fireEvent.pointerDown(users.querySelector('.gy-vf-title')!);
     fireEvent.dragStart(users, { dataTransfer: dt });
     expect(users).toHaveAttribute('data-dragging');
     fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('a grab on the contexts strip or on an info mark drags the card, only the links stop it', () => {
+    board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    fireEvent.pointerDown(users.querySelector('.gy-vf-contexts')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.pointerDown(foot(users).querySelector('[data-mark="shared"]')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('a grab that began on a link is forgotten at pointer up and at drag end', () => {
+    board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    const link = within(users).getByRole('button', { name: OPEN });
+    fireEvent.pointerDown(link); fireEvent.pointerUp(link);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.pointerDown(link);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).not.toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('without a host that opens pages, the quality mark is an image with its lines as a name, and on a row card it stays inside the card', () => {
+    const { onSelect } = board({ withOpen: false });
+    const users = el('Users');
+    const q = foot(users).querySelector('[data-mark="quality"]')!;
+    expect(q.tagName).toBe('SPAN');
+    expect(q).toHaveAttribute('role', 'img');
+    expect(q).toHaveAttribute('aria-label', 'Passed. Data quality checks passed. 2 of 2 checks passed');
+    const tickets = within(row()).getByRole('button', { name: 'Support tickets' });
+    const rq = foot(tickets).querySelector('[data-mark="quality"]')!;
+    expect(rq).toHaveAttribute('role', 'img');
+    expect(wrapOf(tickets).querySelectorAll('.gy-vf-qlink')).toHaveLength(0);
+    fireEvent.click(rq);
+    expect(onSelect).toHaveBeenCalledWith('tickets');
   });
 
   it('keeps only the open link and the quality link in the tab order, and the info marks out of it', () => {
@@ -1169,6 +1216,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     board();
     expect(el('Ad campaigns')).toHaveClass('gy-vf-top');
     expect(el('Users')).not.toHaveClass('gy-vf-top');
+    expect(within(row()).getByRole('button', { name: 'Support tickets' })).not.toHaveClass('gy-vf-top');
   });
 
   it.each([

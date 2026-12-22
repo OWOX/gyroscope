@@ -414,8 +414,11 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     const props = {
       'aria-label': suggest ? `${c.name}, suggested` : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
       'aria-describedby': info ? `gy-vf-d-${c.id}` : undefined,
-      onMouseDown: (e: ReactMouseEvent) => { fromControl.current = !!(e.target as Element).closest('.gy-vf-tool, [data-mark]'); },
-      className: `gy-vf-card${at?.row === 0 ? ' gy-vf-top' : ''}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
+      // a grab that starts on a real link (not on the contexts strip or an info mark) is the link's, so it must not drag the card
+      onPointerDown: (e: ReactPointerEvent) => { fromControl.current = !!(e.target as Element).closest('.gy-vf-tool, button[data-mark]'); },
+      onPointerUp: () => { fromControl.current = false; },
+      // only a placed card in the first canvas row has the canvas edge above it; row and suggested cards open their bubbles above
+      className: `gy-vf-card${placed && at?.row === 0 ? ' gy-vf-top' : ''}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
       'data-dragging': dragId === c.id || undefined,
@@ -424,7 +427,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
       onClick: suggest ? (readOnly ? undefined : () => adopt(martId)) : () => onSelect(c.id),
       onKeyDown: suggest ? (readOnly ? undefined : (e: KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); adopt(martId); } }) : (e: KeyboardEvent) => cardKey(e, c.id),
       onDragStart: canDrag ? (e: DragEvent) => { if (fromControl.current) { fromControl.current = false; e.preventDefault(); return; } e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
-      onDragEnd: canDrag ? endDrag : undefined,
+      onDragEnd: canDrag ? () => { fromControl.current = false; endDrag(); } : undefined,
     };
     const body = (
       <>
@@ -436,7 +439,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         {info && <Badges facts={info} />}
         {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
-        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} slot={!placed} />}
+        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} slot={!placed && !!onOpen && !!projectId} />}
         {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info)}</span>}
       </>
     );
@@ -446,7 +449,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         <div key={c.id} className="gy-vf-cardwrap" role="listitem">
           <div role={suggest && readOnly ? 'group' : 'button'} {...props}>{body}</div>
           {onOpen && projectId && info && <OpenLink beside onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
-          {info && <QualityMark beside facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
+          {info && onOpen && projectId && <QualityMark beside facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
         </div>
       );
     }

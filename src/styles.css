@@ -924,6 +924,8 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-plusbtn:focus-visible, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; }
 .gy-vf-plusbtn:hover { color: var(--primary); border-color: var(--primary); }
 .gy-vf-cardwrap:has([aria-expanded="true"]) { z-index: 5; }
+/* a bubble that opens below a mark must paint over the card beneath, so the hovered or focused card rises above its neighbours */
+.gy-vf-cardwrap:hover, .gy-vf-cardwrap:focus-within { z-index: 6; }
 .gy-vf-cardwrap { position: relative; z-index: 2; align-self: start; padding: 0.25rem 0; }
 .gy-vf-card { display: flex; flex-direction: column; gap: 0.5rem; width: 15rem; padding: 0.75rem; background: var(--card); border: 1px solid var(--border); border-radius: 0.625rem; cursor: pointer; }
 .gy-vf-head { display: flex; align-items: center; gap: 0.5rem; min-height: 1.5rem; }
@@ -943,7 +945,7 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-mark { position: relative; display: inline-flex; border: 0; padding: 0; background: none; font: inherit; cursor: help; outline: none; }
 button.gy-vf-mark { cursor: pointer; }
 .gy-vf-bubble {
-  display: none; position: absolute; z-index: 30; left: 0; width: max-content; max-width: 14rem;
+  display: none; position: absolute; z-index: 30; left: 0; width: max-content; max-width: 14rem; max-height: 14rem; overflow: auto;
   border-radius: 0.5rem; padding: 0.5rem 0.625rem; background: color-mix(in oklab, var(--foreground) 95%, transparent); color: var(--background);
   font-size: 0.75rem; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; box-shadow: 0 6px 16px rgb(0 0 0 / 0.22); pointer-events: none;
 }
