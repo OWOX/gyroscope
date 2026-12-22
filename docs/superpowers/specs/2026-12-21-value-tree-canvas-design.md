@@ -154,3 +154,11 @@ G. No field is both. A field of this Data Mart that is the plan of a metric of t
 H. Warnings that ask for a setting the sheet no longer sets stay warnings (they never block Save); see the builder's report for the list.
 I. Members see the same list with everything disabled and plans as text.
 J. Each checkbox is named by its metric, the plan dropdown by "Plan of <name>", and a disabled row names its reason through `aria-describedby`.
+
+### K. Date field block (the coordinator's reading of "Before metrics block add data field section in right panel", and "From the same data mart only")
+
+1. A block "Date field" sits above "Metrics": one searchable dropdown "Date field of <class name>" over the date fields of the class's own Data Mart (`dateCandidates`), never a joined one, with no "Not set". A Data Mart with no date field says "This Data Mart has no date field." and has no picker.
+2. It stands for the fact date field of the class's metrics whose fact is on this Data Mart. It shows the field they share, "Several date fields" while they differ (nothing is written until a pick), and with no such metric the default a new metric would get. A saved value that is no longer offered (gone, or a joined field) shows as the current value until replaced.
+3. A pick is written in one change as the fact date field of every metric of the class whose fact is on this Data Mart and as the plan date field of every plan of the class that reads it. Facts and plans on other Data Marts and the goal's critical-number metric (its date comes from Setup) are never written. Metrics checked afterwards take it.
+4. With no metric to carry it, the pick lives in the sheet's state until the next check; no new key is saved.
+5. Members see the value, disabled.

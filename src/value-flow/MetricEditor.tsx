@@ -11,6 +11,47 @@ const SEARCH_FROM = 8;
 const AGG: Record<string, string> = { SUM: 'Sum', COUNT: 'Count', COUNT_DISTINCT: 'Count distinct', AVG: 'Average', MIN: 'Min', MAX: 'Max' };
 const GOAL_NOTE = 'Critical number, set in Setup';
 
+/** The date field a class's own-mart metrics share: its value, or `mixed` when they differ. Without such a metric it is `picked`, else the default a new metric gets. */
+export function dateFieldOf(cls: FlowClass, entity: MartNode | undefined, targetId: string | null, picked: string | null): { value: string; mixed: boolean; options: SelectOption[] } {
+  const dates = entity ? dateCandidates(entity) : [];
+  const own = cls.metrics.filter((m) => m.id !== targetId && m.fact.martId === cls.entityMartId);
+  const seen = new Set(own.map((m) => m.fact.dateField ?? ''));
+  const mixed = seen.size > 1;
+  const value = mixed ? '' : own.length > 0 ? [...seen][0]! : picked ?? dates[0]?.path ?? '';
+  const options: SelectOption[] = dates.map((c) => ({ value: c.path, label: c.label, keywords: [c.path] }));
+  if (value && !options.some((o) => o.value === value)) options.push({ value, label: value });
+  return { value, mixed, options };
+}
+
+/** The cls with `dateField` written as the fact date field of its own-mart metrics and the plan date field of every plan reading this Data Mart; the goal metric is Setup's. */
+export function withDateField(cls: FlowClass, targetId: string | null, dateField: string): FlowClass {
+  return {
+    ...cls,
+    metrics: cls.metrics.map((m) => {
+      if (m.id === targetId) return m;
+      const fact = m.fact.martId === cls.entityMartId ? { ...m.fact, dateField } : m.fact;
+      const plan = m.plan && m.plan.martId === cls.entityMartId ? { ...m.plan, dateField } : m.plan;
+      return fact === m.fact && plan === m.plan ? m : { ...m, fact, plan };
+    }),
+  };
+}
+
+/** The Date field block: one dropdown over the date fields of the class's own Data Mart. */
+export function DateFieldBlock({ cls, entity, state, readOnly, onPick }: { cls: FlowClass; entity: MartNode | undefined; state: ReturnType<typeof dateFieldOf>; readOnly: boolean; onPick: (path: string) => void }) {
+  const id = useId();
+  const label = `Date field of ${cls.name}`;
+  if (state.options.length === 0) return <p className="gy-vf-note">This Data Mart has no date field.</p>;
+  const text = state.options.find((o) => o.value === state.value)?.label ?? state.value;
+  return (
+    <div className="gy-vf-f">
+      <label className="gy-vf-fl" htmlFor={id}>Date field</label>
+      {readOnly
+        ? <input id={id} className="gy-input" disabled aria-label={label} value={state.mixed ? 'Several date fields' : text} readOnly />
+        : <Select label={label} value={state.value} options={state.options} onChange={onPick} searchPlaceholder="Search fields" placeholder={state.mixed ? 'Several date fields' : undefined} controlId={id} />}
+    </div>
+  );
+}
+
 /** A Data Mart field as one dropdown value: the mart and the field path together. */
 const fieldKey = (martId: string, path: string) => JSON.stringify([martId, path]);
 const parseKey = (key: string) => JSON.parse(key) as [string, string];

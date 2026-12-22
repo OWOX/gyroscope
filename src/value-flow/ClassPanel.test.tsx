@@ -68,7 +68,7 @@ describe('the sheet holds one block, Metrics', () => {
   test('nothing else of the old sheet is there', () => {
     setup('a');
     expect(screen.getByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
-    expect(screen.getAllByRole('heading')).toHaveLength(1);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Date field', 'Metrics']);
     expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0);
     for (const label of ['Entity Data Mart', 'Leads to', 'Move up', 'Move down', 'Recommended dimensions', '+ Add metric', 'Link name', 'Aggregation of Users', 'Forecast of Users', 'Format of Users', 'Fact date field of Users']) {
       expect(screen.queryByText(label)).toBeNull();
@@ -85,6 +85,111 @@ describe('the sheet holds one block, Metrics', () => {
     expect(screen.getByRole('button', { name: 'Remove class' }).closest('.gy-sheet-footer')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the date field of the class', () => {
+  const buyers = (metrics: FlowMetric[]): FlowSettings => ({ classes: [cls('b', 'Buyers', 'orders', 0, metrics)], links: [] });
+  const dated = (m: FlowMetric, dateField: string | null): FlowMetric => ({ ...m, fact: { ...m.fact, dateField } });
+  const field = () => screen.getByRole('combobox', { name: 'Date field of Buyers' });
+
+  test('shows the date field the own-mart metrics share, above the metrics', () => {
+    setup('b', {}, buyers([dated(sum('orders', 'amount', 'amount'), 'shipped_at'), dated(sum('orders', 'tax', 'tax'), 'shipped_at')]));
+    expect(field()).toHaveValue('shipped_at');
+    expect(field().compareDocumentPosition(screen.getByRole('heading', { name: 'Metrics' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('offers the date fields of the Data Mart and no Not set', () => {
+    setup('b', {}, buyers([]));
+    fireEvent.click(field());
+    expect(within(screen.getByRole('listbox', { name: 'Date field of Buyers' })).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual(['date', 'shipped_at']);
+  });
+
+  test('never offers a date field of a joined Data Mart', () => {
+    // Users joins Orders, which has date and shipped_at; only created_at is Users' own
+    setup('a', {}, { classes: [cls('a', 'Visitors', 'users', 0, [])], links: [] });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Date field of Visitors' }));
+    expect(within(screen.getByRole('listbox', { name: 'Date field of Visitors' })).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual(['created_at']);
+  });
+
+  test('a saved date value that is a joined field still shows as the current one', () => {
+    setup('a', {}, { classes: [cls('a', 'Visitors', 'users', 0, [sum('users', 'ltv', 'ltv', { fact: { ...fact('users', 'ltv'), measure: { field: 'ltv', fn: 'SUM' }, dateField: 'orders.date' } })])], links: [] });
+    expect(screen.getByRole('combobox', { name: 'Date field of Visitors' })).toHaveValue('orders.date');
+  });
+
+  test('with no such metric it shows the default a new metric would get', () => {
+    setup('b', {}, buyers([]));
+    expect(field()).toHaveValue('date');
+  });
+
+  test('differing fields show the placeholder, and opening writes nothing', () => {
+    const { edit } = setup('b', {}, buyers([dated(sum('orders', 'amount', 'amount'), 'date'), dated(sum('orders', 'tax', 'tax'), 'shipped_at')]));
+    expect(field()).toHaveValue('');
+    expect(field()).toHaveAttribute('placeholder', 'Several date fields');
+    fireEvent.click(field());
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  test('a value that is gone shows as the current one', () => {
+    setup('b', {}, buyers([dated(sum('orders', 'amount', 'amount'), 'removed_at')]));
+    expect(field()).toHaveValue('removed_at');
+  });
+
+  test('a pick rewrites own-mart facts and own-mart plans and nothing else, the goal metric included', () => {
+    const goalMetric = dated(metric('orders', 'order_id', 'Orders won'), 'date');
+    const own = dated(sum('orders', 'amount', 'amount', { plan: planOf('orders', 'tax', 'date') }), 'date');
+    const viaJoin = dated(sum('refunds', 'refunded', 'refunded', { plan: planOf('refunds', 'refunded', 'date') }), 'date');
+    const other = dated(sum('orders', 'tax', 'tax', { plan: planOf('users', 'spend', 'created_at') }), 'date');
+    const start = buyers([goalMetric, own, viaJoin, other]);
+    const goal = { ...fact('orders', 'order_id'), alias: 'Orders won', plan: planOf('orders', 'amount', 'date') };
+    const { edit } = setup('b', { goal }, start, goalMetric.id);
+    fireEvent.click(field());
+    fireEvent.click(within(screen.getByRole('listbox', { name: 'Date field of Buyers' })).getByRole('option', { name: 'shipped_at' }));
+    const next = last(edit).flow.classes[0]!.metrics;
+    expect(next[0]).toEqual(goalMetric);
+    expect(next[1]).toEqual({ ...own, fact: { ...own.fact, dateField: 'shipped_at' }, plan: { ...own.plan!, dateField: 'shipped_at' } });
+    expect(next[2]).toEqual(viaJoin);
+    expect(next[3]).toEqual({ ...other, fact: { ...other.fact, dateField: 'shipped_at' } });
+    expect(last(edit).flow.links).toEqual(start.links);
+  });
+
+  test('a plan of a metric on another Data Mart that reads this one is rewritten too', () => {
+    const joined = dated(sum('refunds', 'refunded', 'refunded', { plan: planOf('orders', 'amount', 'date') }), 'date');
+    const { edit } = setup('b', {}, buyers([joined]));
+    fireEvent.click(field());
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'shipped_at' }));
+    expect(last(edit).flow.classes[0]!.metrics[0]).toEqual({ ...joined, plan: { ...joined.plan!, dateField: 'shipped_at' } });
+  });
+
+  test('with no metric to carry it, the pick is kept for the next check', () => {
+    const { edit } = setup('b', {}, buyers([]));
+    fireEvent.click(field());
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'shipped_at' }));
+    expect(edit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('shipped_at');
+    fireEvent.click(box('amount'));
+    expect(last(edit).flow.classes[0]!.metrics[0]!.fact.dateField).toBe('shipped_at');
+  });
+
+  test('a metric checked next to a shared date field takes it', () => {
+    const { edit } = setup('b', {}, buyers([dated(sum('orders', 'tax', 'tax'), 'shipped_at')]));
+    fireEvent.click(box('amount'));
+    expect(last(edit).flow.classes[0]!.metrics.at(-1)!.fact.dateField).toBe('shipped_at');
+  });
+
+  test('a Data Mart with no date field says so and has no picker', () => {
+    const bare = fxMart('bare', [pk('id'), fxField('n', 'NUMERIC')], [], 'id');
+    setup('x', { graph: fxGraph([bare]) }, { classes: [cls('x', 'Bare', 'bare', 0, [])], links: [] });
+    expect(screen.getByText('This Data Mart has no date field.')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Date field of Bare' })).toBeNull();
+  });
+
+  test('a member sees the value, disabled', () => {
+    setup('b', { readOnly: true }, buyers([dated(sum('orders', 'amount', 'amount'), 'shipped_at')]));
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Date field of Buyers' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Date field of Buyers' })).toHaveValue('shipped_at');
   });
 });
 

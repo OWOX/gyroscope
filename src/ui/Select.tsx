@@ -12,9 +12,11 @@ export const optionText = (o: Pick<SelectOption, 'label' | 'group'>) => (o.group
  * group and keywords and Enter selects the highlighted result. An option with a `group` is drawn on two lines, the group
  * small and muted over the label, and the closed control reads "group · label". The current value is on `data-value`.
  */
-export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder, controlId }: {
+export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder, placeholder, controlId }: {
   label: string; value: string; options: SelectOption[]; className?: string;
   invalid?: boolean; describedBy?: string; title?: string; searchPlaceholder?: string;
+  /** What the closed search control shows while no option is the value; the search placeholder when absent. */
+  placeholder?: string;
   /** The DOM id of the control, so a `<label htmlFor>` can point at it. */
   controlId?: string;
   onChange: (v: string) => void;
@@ -101,7 +103,7 @@ export function Select({ label, value, options: allOptions, className = '', inva
           }}
         >
           <input {...control} ref={searchInput} className="gy-pick-text" type="text" aria-autocomplete="list"
-            autoComplete="off" spellCheck={false} readOnly={!open} placeholder={searchPlaceholder}
+            autoComplete="off" spellCheck={false} readOnly={!open} placeholder={!open && placeholder ? placeholder : searchPlaceholder}
             value={open ? query : current ? optionText(current) : value} onChange={(e) => filter(e.target.value)} />
           {chevron}
         </div>

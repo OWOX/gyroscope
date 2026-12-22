@@ -4,7 +4,7 @@ import { dateCandidates, formatFor, kindFor, type FieldCand } from '../setup/rec
 import type { PlanDef } from '../types';
 import type { ValueFlowState } from '../setup/useSetup';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
-import { MetricsChecklist } from './MetricEditor';
+import { DateFieldBlock, dateFieldOf, MetricsChecklist, withDateField } from './MetricEditor';
 import { criticalClass } from './rules';
 import { causesOf } from './tree';
 import { GOAL_FIXED, ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
@@ -20,6 +20,8 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const cls = flow.classes.find((c) => c.id === classId);
   const [problem, setProblem] = useState('');
   const [ask, setAsk] = useState<Ask | null>(null);
+  // the date field picked with no own-mart metric to carry it; it lives here until the next check
+  const [picked, setPicked] = useState<string | null>(null);
   if (!cls) return null;
 
   const commit = (next: FlowDraft) => { setProblem(''); state.edit(next); };
@@ -29,8 +31,9 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     const n = graph.nodes.find((x) => x.id === cls.entityMartId);
     if (!n) return;
     const k = kindFor(cand);
+    const date = dateFieldOf(cls, n, state.target, picked);
     const m: FlowMetric = {
-      id: metricId(n.id, k.measure), name: cand.label, fact: { martId: n.id, measure: k.measure, dateField: dateCandidates(n)[0]?.path ?? null, kind: k.kind, alias: cand.label },
+      id: metricId(n.id, k.measure), name: cand.label, fact: { martId: n.id, measure: k.measure, dateField: (date.mixed ? picked ?? dateCandidates(n)[0]?.path : date.value) || null, kind: k.kind, alias: cand.label },
       plan: null, forecast: null, recommended: false, ...formatFor(cand.label), onCard: cls.metrics.filter((x) => x.onCard).length < ON_CARD_MAX,
     };
     if (cls.metrics.some((x) => x.id === m.id)) return;
@@ -51,6 +54,13 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
       },
     });
   };
+  const entity = graph.nodes.find((x) => x.id === cls.entityMartId);
+  const date = dateFieldOf(cls, entity, state.target, picked);
+  const pickDate = (path: string) => {
+    setPicked(path);
+    const next = withDateField(cls, state.target, path);
+    if (next.metrics.some((m, i) => m !== cls.metrics[i])) commit({ flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? next : c)) } });
+  };
   const setPlan = (id: string, plan: PlanDef | null) => setMetrics(cls.metrics.map((m) => (m.id === id ? { ...m, plan } : m)));
 
   const hasCauses = causesOf(flow, classId, criticalId).length > 0;
@@ -68,6 +78,10 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     <div className="gy-sheet-form gy-vf-form">
       <div className="gy-sheet-body gy-vf-cp">
         <p role="status" className="gy-vf-problem">{problem}</p>
+        <div className="gy-sched-box gy-vf-sec">
+          <h4>Date field</h4>
+          <DateFieldBlock cls={cls} entity={entity} state={date} readOnly={readOnly} onPick={pickDate} />
+        </div>
         <div className="gy-sched-box gy-vf-sec">
           <h4>Metrics</h4>
           <MetricsChecklist cls={cls as FlowClass} nodes={graph.nodes} readOnly={readOnly} targetId={state.target} goal={state.goal ? { alias: state.goal.alias, plan: state.goal.plan } : null} onCheck={check} onUncheck={uncheck} onPlan={setPlan} />
