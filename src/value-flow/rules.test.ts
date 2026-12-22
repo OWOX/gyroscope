@@ -112,6 +112,11 @@ describe('goalSlotText', () => {
     expect(canDefineClass(lost)).toBe(false);
     expect(goalSlotText(goalOn('lost'), goalOn('lost'), g)).toBe("OWOX can't count the key of Lost, so it can't be the goal of the funnel.");
   });
+  test('a single primary key that is disconnected says so', () => {
+    const gone = fxMart('gone', [fxField('id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' })], [], []);
+    const gg = fxGraph([gone]);
+    expect(goalSlotText(goalOn('gone'), goalOn('gone'), gg)).toBe("The key of Gone is disconnected, so it can't be the goal of the funnel.");
+  });
   test('an unknown Data Mart can not be read', () => {
     expect(goalSlotText(goalOn('ghost'), goalOn('ghost'), g)).toBe("The Data Mart that owns the critical number can't be read.");
   });

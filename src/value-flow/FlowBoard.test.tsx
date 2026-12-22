@@ -459,7 +459,7 @@ it('free and placed cards share one layout', () => {
   expect(free.querySelector('.gy-vf-head')).not.toBeNull();
   expect(free.querySelector('.gy-vf-badges')).not.toBeNull();
   expect(free.querySelector('.gy-vf-foot')).not.toBeNull();
-  expect(free.className).toBe(el('Users').className.replace(' gy-vf-on', ''));
+  expect(free.className).toBe(el('Users').className.replace(' gy-vf-on', '').replace(' gy-vf-top', ''));
 });
 
 it('tree columns have a fixed card width, so a lone card does not stretch', () => {
@@ -991,46 +991,99 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     return g;
   };
   const quality = new Map([['users', { state: 'PASSED', totalChecks: 2, passedChecks: 2 }]]) as never;
-  const openCard = vi.fn();
   type Over = Parameters<typeof setup>[0] & { quality?: unknown; withOpen?: boolean };
   const board = (over: Over = {}) => {
     const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
     render(<FlowBoard flow={over.flow ?? flow} target={null} criticalId="revenue" graph={over.graph ?? rich()} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
-      quality={(over.quality ?? quality) as never} projectId="p1" onOpen={over.withOpen === false ? undefined : onOpen} onSelect={onSelect} onChange={onChange} />);
+      quality={('quality' in over ? over.quality : quality) as never} projectId="p1" onOpen={over.withOpen === false ? undefined : onOpen} onSelect={onSelect} onChange={onChange} />);
     return { onChange, onSelect, onOpen };
   };
   const foot = (card: HTMLElement) => card.querySelector('.gy-vf-foot') as HTMLElement;
+  const marks = (card: HTMLElement) => [...foot(card).querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'));
   const badges = (card: HTMLElement) => [...card.querySelectorAll('.gy-vf-badges > .gy-vf-badge')].map((b) => b.textContent!.trim());
-  afterEach(() => openCard.mockClear());
+  /** What assistive technology reads for a card beside its name. */
+  const described = (card: HTMLElement) => document.getElementById(card.getAttribute('aria-describedby')!)!.textContent!;
+  const wrapOf = (card: HTMLElement) => card.closest('.gy-vf-cardwrap') as HTMLElement;
+  const OPEN = 'Open this Data Mart';
 
   it('has the picked icon, the title and a link to open the Data Mart in OWOX at the right of the head', () => {
     const { onOpen } = board();
     const head = el('Users').querySelector('.gy-vf-head')!;
     expect([...head.children].map((c) => c.className.toString().split(' ')[0] || c.tagName)).toEqual(['lucide', 'gy-vf-title', 'gy-vf-tool']);
-    fireEvent.click(within(el('Users')).getByRole('button', { name: 'Open this data mart' }));
+    fireEvent.click(within(el('Users')).getByRole('button', { name: OPEN }));
     expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users');
   });
 
   it('shows the link on every card of the tree, the row and the suggestions, only when the host can open pages', () => {
     board();
     // six cards in the tree, Support tickets in the row and the suggested Spare
-    expect(screen.getAllByRole('button', { name: 'Open this data mart' })).toHaveLength(8);
+    expect(screen.getAllByRole('button', { name: OPEN })).toHaveLength(8);
     cleanup();
     board({ withOpen: false });
-    expect(screen.queryByRole('button', { name: 'Open this data mart' })).toBeNull();
+    expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
   });
 
-  it('a click, Enter or Space on the link opens the page and does not select the card, start a drag or adopt a suggestion', () => {
+  it('a click, Enter or Space on the link opens the page and does not select the card or adopt a suggestion', () => {
     const { onOpen, onSelect, onChange } = board();
-    const link = within(el('Users')).getByRole('button', { name: 'Open this data mart' });
+    const link = within(el('Users')).getByRole('button', { name: OPEN });
     fireEvent.keyDown(link, { key: 'Enter' }); fireEvent.keyDown(link, { key: ' ' }); fireEvent.click(link);
     expect(onSelect).not.toHaveBeenCalled();
     const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
-    const spareLink = within(spare).getByRole('button', { name: 'Open this data mart' });
+    const spareLink = within(wrapOf(spare)).getByRole('button', { name: OPEN });
     fireEvent.click(spareLink); fireEvent.keyDown(spareLink, { key: 'Enter' });
     expect(onChange).not.toHaveBeenCalled();
     expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare');
-    expect(link).not.toHaveAttribute('draggable', 'true');
+  });
+
+  it('a drag that starts on the link or on a mark does not drag the card, and one on the card itself does', () => {
+    const { onChange } = board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    fireEvent.mouseDown(within(users).getByRole('button', { name: OPEN }));
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).not.toHaveAttribute('data-dragging');
+    expect(dt.setData).not.toHaveBeenCalled();
+    fireEvent.drop(el('Visitors'), { dataTransfer: dt });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    for (const mark of ['shared', 'people', 'freshness']) {
+      fireEvent.mouseDown(foot(users).querySelector(`[data-mark="${mark}"]`)!);
+      fireEvent.dragStart(users, { dataTransfer: dt });
+      expect(users).not.toHaveAttribute('data-dragging');
+    }
+    fireEvent.mouseDown(users.querySelector('.gy-vf-title')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('keeps only the open link and the quality link in the tab order, and the info marks out of it', () => {
+    board();
+    const users = el('Users');
+    const stops = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('*')].filter((e) => e.tabIndex >= 0);
+    expect(stops(users).map((e) => e.getAttribute('aria-label'))).toEqual([OPEN, 'Passed. Data quality checks passed. 2 of 2 checks passed']);
+    for (const mark of foot(users).querySelectorAll('[data-mark]:not([data-mark="quality"])')) {
+      expect((mark as HTMLElement).tabIndex).toBe(-1);
+      expect(mark).not.toHaveAttribute('role');
+    }
+  });
+
+  it('puts no link, button or tab stop inside a card that is a button: they sit beside it in its wrapper', () => {
+    board();
+    expect(document.querySelectorAll('[role="button"] button, [role="button"] a, [role="group"] button')).toHaveLength(0);
+    const tickets = within(row()).getByRole('button', { name: 'Support tickets' });
+    expect([...tickets.querySelectorAll<HTMLElement>('*')].filter((e) => e.tabIndex >= 0)).toHaveLength(0);
+    const links = [...wrapOf(tickets).querySelectorAll<HTMLElement>('button, a')].map((b) => b.getAttribute('aria-label'));
+    expect(links[0]).toBe(OPEN);
+    expect(links[1]).toMatch(/^Unknown\./);
+    expect(links).toHaveLength(2);
+  });
+
+  it('describes a card to assistive technology with its badges, freshness, contexts, sharing and people, whatever the marks do', () => {
+    board();
+    const text = described(el('Users'));
+    for (const part of ['Connector', '2 fields', '1 trigger', '2 relationships', 'Source tables last changed', 'Marketing, Finance', 'Shared for reporting and maintenance', 'Created by: Ann Lee']) expect(text).toContain(part);
+    expect(el('Users')).toHaveAttribute('aria-label', 'Users');
   });
 
   it('has no key line and no primary key text: nothing metric-like or key-like', () => {
@@ -1046,48 +1099,56 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(badges(users)).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
     expect(users.querySelector('.gy-vf-badges')).toHaveClass('gy-vf-badges-row');
     expect(within(users.querySelector('.gy-vf-badges') as HTMLElement).queryByText('Marketing')).toBeNull();
-    // a Data Mart with nothing more to say has the fields only
     expect(badges(el('Emails'))).toEqual(['2 fields']);
   });
 
-  it('the foot holds the quality, freshness, contexts, sharing and people, in that order, each with its words', () => {
+  it('the foot holds the quality, freshness, contexts, sharing and people, in that order', () => {
     board();
-    const f = foot(el('Users'));
-    const parts = [...f.children].map((c) => c.getAttribute('aria-label') ?? c.className.toString());
-    expect(parts[0]).toBe('Passed. Data Quality checks passed. 2 of 2 checks passed');
-    expect(parts[1]).toMatch(/^Source tables last changed: /);
-    expect(parts[2]).toContain('gy-vf-contexts');
-    expect(parts[3]).toBe('Shared for reporting & maintenance');
-    expect(parts[4]).toBe('Created by: Ann Lee');
-    expect(f.querySelector('[title="Context: Marketing"]')).not.toBeNull();
-    expect(f.querySelector('[title="Context: Finance"]')).not.toBeNull();
+    const users = el('Users');
+    expect(marks(users)).toEqual(['quality', 'freshness', 'contexts', 'shared', 'people']);
+    expect(foot(users).querySelector('[title="Context: Marketing"]')).not.toBeNull();
+    expect(foot(users).querySelector('[title="Context: Finance"]')).not.toBeNull();
+    // the words of the bubbles
+    expect(foot(users).querySelector('[data-mark="shared"]')!.textContent).toBe('Shared for reporting and maintenance');
+    expect(foot(users).querySelector('[data-mark="quality"]')!.textContent).toBe('PassedData quality checks passed2 of 2 checks passed');
   });
 
-  it('a Data Mart nothing is known about still shows the unknown quality shield, and no freshness, sharing or people', () => {
+  it('draws no quality mark while the summaries are not read, and Unknown once they were read and lack this Data Mart', () => {
     board({ quality: null });
-    const f = foot(el('Emails'));
-    expect([...f.children].map((c) => c.getAttribute('aria-label'))).toEqual(['Unknown. Data Quality could not be read']);
+    expect(marks(el('Users'))).not.toContain('quality');
+    expect(marks(el('Emails'))).toEqual([]);
+    expect(within(wrapOf(el('Users'))).queryByRole('button', { name: /Passed|Unknown/ })).toBeNull();
+    cleanup();
+    board();
+    expect(foot(el('Emails')).querySelector('[data-mark="quality"]')).toHaveAttribute('aria-label', 'Unknown. Data quality could not be read');
   });
 
   it('the quality shield opens the quality page of the Data Mart, and a click on it selects nothing', () => {
     const { onOpen, onSelect } = board();
-    const shield = within(foot(el('Users'))).getByRole('button', { name: /^Passed\./ });
-    fireEvent.click(shield);
+    fireEvent.click(within(foot(el('Users'))).getByRole('button', { name: /^Passed\./ }));
     expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/quality');
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('a running check spins its shield', () => {
+    board({ quality: new Map([['users', { state: 'RUNNING' }]]) });
+    expect(foot(el('Users')).querySelector('[data-mark="quality"] svg')).toHaveClass('gy-vf-spin');
   });
 
   it('suggested cards, saved cards in the row and read-only members have the same parts', () => {
     board();
     const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
     expect(badges(spare)).toEqual(['Connector', '2 fields', '1 trigger']);
-    expect(foot(spare).querySelector('[aria-label="Shared for reporting & maintenance"]')).not.toBeNull();
-    expect(within(row()).getByRole('button', { name: 'Support tickets' }).querySelector('.gy-vf-foot')).not.toBeNull();
+    expect(marks(spare)).toEqual(['quality', 'freshness', 'shared', 'people']);
+    expect(wrapOf(spare).querySelectorAll('button')).toHaveLength(2);
+    expect(marks(within(row()).getByRole('button', { name: 'Support tickets' }))).toContain('quality');
     cleanup();
     board({ readOnly: true });
     expect(badges(el('Users'))).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
-    expect(foot(el('Users')).querySelector('[aria-label="Created by: Ann Lee"]')).not.toBeNull();
-    expect(within(row()).getByText('Spare').closest('[data-class-id]')!.querySelector('.gy-vf-foot')).not.toBeNull();
+    expect(marks(el('Users'))).toContain('people');
+    const group = within(row()).getByRole('group', { name: 'Spare, suggested' });
+    expect(marks(group)).toContain('people');
+    expect(wrapOf(group).querySelectorAll('button')).toHaveLength(2);
   });
 
   it('keeps the border states of the funnel: a suggestion stays dashed and no quality tone is added', () => {
@@ -1101,7 +1162,26 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     const users = el('Users');
     expect(users).toHaveAttribute('aria-label', 'Users');
     for (const svg of users.querySelectorAll('svg')) expect(svg).toHaveAttribute('aria-hidden', 'true');
-    expect(within(users).getByRole('note', { name: 'Created by: Ann Lee' })).toBeInTheDocument();
+    expect(within(users).getByRole('button', { name: OPEN })).toBeInTheDocument();
+  });
+
+  it('opens the bubbles of a card in the first row of the canvas below it', () => {
+    board();
+    expect(el('Ad campaigns')).toHaveClass('gy-vf-top');
+    expect(el('Users')).not.toHaveClass('gy-vf-top');
+  });
+
+  it.each([
+    ['contexts that are not a list', { contexts: 'x' }],
+    ['owners that are not lists', { createdByUser: 'Ann', ownerUsers: 'Bob', technicalOwnerUsers: [null, 4] }],
+    ['freshness with sources that are not a list', { dataLastUpdated: { computedAt: NOW, sources: 'x' } }],
+    ['a trigger count and a type of the wrong kind', { triggersCount: '3', definitionType: 'constructor' }],
+  ])('a card still renders, without that part, with %s', (_name, bad) => {
+    const g = rich();
+    g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' ? ({ ...m, ...bad } as never) : m));
+    expect(() => board({ graph: g })).not.toThrow();
+    expect(el('Users')).toBeInTheDocument();
+    expect(badges(el('Users'))).toContain('2 fields');
   });
 
   describe('contexts', () => {
@@ -1124,9 +1204,26 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
       board();
       const c = foot(el('Users')).querySelector('.gy-vf-contexts')!;
       expect(c).toHaveClass('gy-vf-contexts-bare');
-      const chip = within(c as HTMLElement).getByRole('note', { name: '2 contexts: Marketing, Finance' });
+      const chip = c.querySelector('.gy-vf-contexts-count')!;
       expect(chip).toHaveTextContent(/^2/);
       expect(chip.textContent).toContain('Marketing');
+      expect(chip).toHaveProperty('tabIndex', -1);
+      expect(described(el('Users'))).toContain('Marketing, Finance');
+    });
+
+    it('do not rebuild their observer when the board rerenders with the same contexts', () => {
+      const observed: Element[] = [];
+      vi.stubGlobal('ResizeObserver', class { observe(el: Element) { observed.push(el); } disconnect() {} });
+      const g = rich();
+      const props = { flow, target: null, criticalId: 'revenue', graph: g, warnings: [], readOnly: false, selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange: vi.fn() };
+      const mine = () => observed.filter((e) => e.classList.contains('gy-vf-contexts')).length;
+      const { rerender } = render(<FlowBoard {...props} />);
+      const built = mine();
+      expect(built).toBeGreaterThan(0);
+      rerender(<FlowBoard {...props} flow={{ ...flow }} selectedId="users" />);
+      rerender(<FlowBoard {...props} graph={{ ...g, nodes: g.nodes.map((n) => ({ ...n, contexts: [...n.contexts] })), inputs: { ...g.inputs, marts: g.inputs.marts.map((m) => ({ ...m, contexts: [...m.contexts] })) } }} />);
+      expect(mine()).toBe(built);
+      vi.unstubAllGlobals();
     });
   });
 });

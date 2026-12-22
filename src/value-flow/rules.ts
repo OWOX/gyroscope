@@ -28,7 +28,11 @@ export function goalSlotText(goal: ProjectSettingsV5['goal'], savedGoal: Project
   if (!goal) return fallback;
   const node = graph.nodes.find((n) => n.id === goal.martId);
   if (!node) return "The Data Mart that owns the critical number can't be read.";
-  if (!canDefineClass(node)) return hasPrimaryKey(node.detail) ? `OWOX can't count the key of ${node.title}, so it can't be the goal of the funnel.` : `${node.title} owns the critical number but has no primary key, so it can't be the goal of the funnel.`;
+  if (!canDefineClass(node)) {
+    // a single key that is disconnected: the Data Mart has a key, but nothing to count it by
+    if (primaryKeyPaths(node.detail.fields).length === 1) return `The key of ${node.title} is disconnected, so it can't be the goal of the funnel.`;
+    return hasPrimaryKey(node.detail) ? `OWOX can't count the key of ${node.title}, so it can't be the goal of the funnel.` : `${node.title} owns the critical number but has no primary key, so it can't be the goal of the funnel.`;
+  }
   return savedGoal?.martId !== goal.martId ? `Save to make ${node.title} the goal of the funnel.` : fallback;
 }
 

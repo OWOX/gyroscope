@@ -938,20 +938,26 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-badge { display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; white-space: nowrap; border-radius: 0.375rem; padding: 0.0625rem 0.375rem; background: var(--muted); color: var(--muted-foreground); font-size: 0.6875rem; line-height: 1.5; }
 .gy-vf-badge svg { flex-shrink: 0; }
 .gy-vf-badges-row .gy-vf-badge-shrink { flex-shrink: 1; min-width: 2.75rem; overflow: hidden; text-overflow: ellipsis; }
-.gy-vf-badge-draft { background: color-mix(in oklab, var(--primary) 15%, transparent); color: var(--primary); }
 /* The foot: what is true of the Data Mart at the left, what it is shared for and whose it is at the right. */
-.gy-vf-foot { display: flex; align-items: center; gap: 0.375rem; margin-top: auto; padding-top: 0.125rem; }
+.gy-vf-foot { display: flex; align-items: center; gap: 0.375rem; margin-top: auto; padding-top: 0.125rem; min-height: 1.1875rem; }
 .gy-vf-mark { position: relative; display: inline-flex; border: 0; padding: 0; background: none; font: inherit; cursor: help; outline: none; }
 button.gy-vf-mark { cursor: pointer; }
 .gy-vf-bubble {
-  position: absolute; z-index: 30; left: 0; width: max-content; max-width: 17rem;
+  display: none; position: absolute; z-index: 30; left: 0; width: max-content; max-width: 14rem;
   border-radius: 0.5rem; padding: 0.5rem 0.625rem; background: color-mix(in oklab, var(--foreground) 95%, transparent); color: var(--background);
-  font-size: 0.75rem; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; box-shadow: 0 6px 16px rgb(0 0 0 / 0.22);
-  opacity: 0; visibility: hidden; translate: 0 -0.25rem; transition: opacity 120ms, translate 120ms, visibility 120ms; pointer-events: none;
+  font-size: 0.75rem; font-weight: 400; line-height: 1.45; text-align: left; white-space: normal; box-shadow: 0 6px 16px rgb(0 0 0 / 0.22); pointer-events: none;
 }
-.gy-vf-mark-body { display: flex; flex-direction: column; gap: 0.125rem; top: auto; bottom: calc(100% + 0.5rem); }
+.gy-vf-mark-body { flex-direction: column; gap: 0.125rem; top: auto; bottom: calc(100% + 0.5rem); }
 .gy-vf-mark-body > span:first-child { font-weight: 500; }
-.gy-vf-mark:hover > .gy-vf-bubble, .gy-vf-mark:focus-visible > .gy-vf-bubble { opacity: 1; visibility: visible; translate: 0 0; }
+.gy-vf-mark:hover > .gy-vf-bubble, .gy-vf-mark:focus-visible > .gy-vf-bubble { display: flex; }
+/* the share and people icons sit at the right of the card, so their bubbles hang from the right edge */
+.gy-vf-shared > .gy-vf-bubble, .gy-vf-people > .gy-vf-bubble { left: auto; right: 0; }
+/* a card in the first row of the canvas has the canvas edge above it, so its bubbles open below */
+.gy-vf-top .gy-vf-mark-body, .gy-vf-top .gy-vf-people-body { top: calc(100% + 0.5rem); bottom: auto; }
+/* a card that is a button holds no link: the open link and the quality link sit over their places in it */
+.gy-vf-tool-beside { position: absolute; z-index: 1; top: 1rem; right: 0.75rem; height: 1.5rem; align-items: center; }
+.gy-vf-qlink { position: absolute; z-index: 1; left: 0.75rem; bottom: 1rem; height: 1.1875rem; align-items: center; }
+.gy-vf-qslot { flex: none; width: 14px; height: 14px; }
 .gy-vf-mark[data-tone='ok'] { color: var(--green); }
 .gy-vf-mark[data-tone='warn'], .gy-vf-mark[data-tone='notice'] { color: var(--orange); }
 .gy-vf-mark[data-tone='bad'] { color: var(--red); }
@@ -962,7 +968,7 @@ button.gy-vf-mark { cursor: pointer; }
 @keyframes gy-vf-spin { to { rotate: 360deg; } }
 .gy-vf-shared, .gy-vf-people { margin-left: auto; cursor: inherit; color: var(--muted-foreground); }
 .gy-vf-shared + .gy-vf-people { margin-left: 0; }
-.gy-vf-people-body { top: auto; bottom: calc(100% + 0.5rem); display: flex; flex-direction: column; gap: 0.75rem; }
+.gy-vf-people-body { top: auto; bottom: calc(100% + 0.5rem); flex-direction: column; gap: 0.75rem; }
 .gy-vf-party { display: flex; flex-direction: column; gap: 0.1875rem; }
 .gy-vf-party-role { opacity: 0.6; font-size: 0.625rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .gy-vf-person { display: flex; align-items: center; gap: 0.375rem; }
@@ -972,6 +978,7 @@ button.gy-vf-mark { cursor: pointer; }
 .gy-vf-contexts-bare { overflow: visible; }
 .gy-vf-contexts-count { cursor: help; }
 .gy-vf-contexts-count .gy-vf-bubble { white-space: normal; overflow-wrap: anywhere; }
+.gy-vf-contexts-count:hover > .gy-vf-bubble { display: flex; }
 .gy-vf-contexts-line { display: inline-flex; align-items: center; gap: 0.375rem; }
 .gy-vf-contexts-probe { position: absolute; inset: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
 .gy-vf-contexts-measure { position: absolute; top: 0; left: 0; display: flex; gap: 0.25rem; width: max-content; }

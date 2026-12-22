@@ -132,8 +132,10 @@ Terms in the app: the Settings tab and the view on the main canvas are named "Fu
 ## Addendum: cards look like the Data Mart card of the Data Flow plugin (asked 2026, Dec 21)
 
 1. A class card shows nothing metric-like or key-like. The "ID …" and "no primary key" lines are gone.
-2. Head: the Data Mart's icon, its title, and a link "Open this data mart" to `/ui/<projectId>/data-marts/<id>`, opened through the host's `onOpen` like the main canvas cards.
-3. One badge row: the definition type with its icon, "N fields", triggers and relationships when above zero, "draft" when it is one. A relationship is a join the Data Mart itself offers.
+2. Head: the Data Mart's icon, its title, and a link "Open this Data Mart" to `/ui/<projectId>/data-marts/<id>`, opened through the host's `onOpen` like the main canvas cards.
+3. One badge row: the definition type with its icon, "N fields", triggers and relationships when above zero. A relationship is another Data Mart this one joins directly, counted once, never itself.
 4. Foot, in order: data quality, freshness (once measured), contexts under their picked icons (folded into a count when they would spill), what it is shared for, whose it is.
 5. Tree cards, saved cards in the row and suggested cards share the card, and members see the same icons. The card border keeps the funnel's own states.
-6. Data comes from the Data Mart list entry and the graph already loaded. The only new call is the data quality summaries POST, made when the Funnel tab opens and again on Refresh; a failure leaves the shield at "Unknown".
+6. Data comes from the Data Mart list entry and the graph already loaded. The only new call is the data quality summaries POST, made when the Funnel tab opens and again on Refresh and after a Save reload. Until the summaries are read, and when the call fails or the host can't make it, a card has no quality mark. Once they were read, a Data Mart they lack shows the shield "Unknown".
+7. Every field of the list entry is read loosely: one of the wrong type leaves that part of the card out and never fails the card.
+8. Only the open link and the quality link are tab stops. The freshness, contexts, sharing and people marks are for the pointer, and their words reach assistive technology through the card's description. A card that is a button holds no link: its links sit beside it. A drag that starts on a link or a mark does not drag the card.

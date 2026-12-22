@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { QualitySummary } from '../owox/quality';
 import type { Graph } from '../model/graph-load';
 import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
-import { Badges, Foot, OpenLink } from './MartCardParts';
-import { martFacts } from './martFacts';
+import { Badges, Foot, OpenLink, QualityMark } from './MartCardParts';
+import { describeFacts, martFacts } from './martFacts';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
 import { mentionedMarts } from './mentions';
@@ -222,7 +222,8 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
 
   const warnOf = (id: string) => warnings.filter((w) => w.classId === id);
   const summaries = useMemo(() => new Map(graph.inputs.marts.map((m) => [m.id, m])), [graph.inputs]);
-  const factsOf = (c: FlowClass) => { const node = graph.nodes.find((n) => n.id === c.entityMartId); return node ? martFacts(node, summaries.get(node.id), quality?.get(node.id)) : null; };
+  const factsOf = (c: FlowClass) => { const node = graph.nodes.find((n) => n.id === c.entityMartId); // null while the summaries are not read: no quality mark; once read, a Data Mart they lack reads Unknown
+    return node ? martFacts(node, summaries.get(node.id), quality ? quality.get(node.id) : null) : null; };
   const apply = (result: FlowSettings | string) => {
     if (typeof result === 'string') { setProblem(result); return; }
     setProblem(null);
@@ -341,6 +342,8 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   };
   // a suggested card makes its Data Mart a class that is not in the tree yet, and opens it
   const adopt = (martId: string) => { const c = addClass(martId); if (c) onSelect(c.id); };
+  // a pointer that went down on the open link or a mark is not the start of a drag of the card
+  const fromControl = useRef(false);
   const cardKey = (e: KeyboardEvent, id: string) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } };
 
   // the class a card leads to, which also names its siblings; the critical class leads nowhere
@@ -410,7 +413,9 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
     const props = {
       'aria-label': suggest ? `${c.name}, suggested` : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
-      className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
+      'aria-describedby': info ? `gy-vf-d-${c.id}` : undefined,
+      onMouseDown: (e: ReactMouseEvent) => { fromControl.current = !!(e.target as Element).closest('.gy-vf-tool, [data-mark]'); },
+      className: `gy-vf-card${at?.row === 0 ? ' gy-vf-top' : ''}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
       'data-dragging': dragId === c.id || undefined,
@@ -418,7 +423,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
       'data-reorder': (hot && placed && over!.zone !== 'into') ? over!.zone : undefined,
       onClick: suggest ? (readOnly ? undefined : () => adopt(martId)) : () => onSelect(c.id),
       onKeyDown: suggest ? (readOnly ? undefined : (e: KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); adopt(martId); } }) : (e: KeyboardEvent) => cardKey(e, c.id),
-      onDragStart: canDrag ? (e: DragEvent) => { e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
+      onDragStart: canDrag ? (e: DragEvent) => { if (fromControl.current) { fromControl.current = false; e.preventDefault(); return; } e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
       onDragEnd: canDrag ? endDrag : undefined,
     };
     const body = (
@@ -426,15 +431,25 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         <div className="gy-vf-head">
           <MartIcon icon={martIcons[c.entityMartId]} size={16} aria-hidden="true" />
           <span className="gy-vf-title">{c.name}</span>
-          {onOpen && projectId && info && <OpenLink onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
+          {placed && onOpen && projectId && info && <OpenLink onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
         </div>
         {info && <Badges facts={info} />}
         {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
-        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
+        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} slot={!placed} />}
+        {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info)}</span>}
       </>
     );
-    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role={suggest && readOnly ? 'group' : 'button'} {...props}>{body}</div></div>;
+    // a card that is a button holds no link: the open link and the quality link sit beside it, over the places they have in the card
+    if (!placed) {
+      return (
+        <div key={c.id} className="gy-vf-cardwrap" role="listitem">
+          <div role={suggest && readOnly ? 'group' : 'button'} {...props}>{body}</div>
+          {onOpen && projectId && info && <OpenLink beside onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
+          {info && <QualityMark beside facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
+        </div>
+      );
+    }
     return (
       <div
         key={c.id} className="gy-vf-cardwrap" role="none" data-placed
