@@ -4,11 +4,14 @@ import { compositeFirstKey, joinEdges, primaryKeyPaths, type MartNode } from '..
 import { dateCandidates, kindFor, numericFields, planCandidates, type FieldCand } from '../setup/recommend/fields';
 import type { AggFn, PlanDef } from '../types';
 import { Select, type SelectOption } from '../ui/Select';
+import { uniqueCountKey, uniqueCountKeys } from './newClass';
+import { canDefineClass } from './rules';
 import type { FlowClass, FlowMetric } from './types';
 
 /** The most rows a list shows before it gets a search. */
 const SEARCH_FROM = 8;
 const AGG: Record<string, string> = { SUM: 'Sum', COUNT: 'Count', COUNT_DISTINCT: 'Count distinct', AVG: 'Average', MIN: 'Min', MAX: 'Max' };
+const UNIQUE = 'Unique count';
 const GOAL_NOTE = 'Critical number, set in Setup';
 
 /** The date field a class's own-mart metrics share: its value, or `mixed` when they differ. Without such a metric it is `picked`, else the default a new metric gets. */
@@ -85,17 +88,17 @@ function uniqueKeys(m: FlowMetric, entity: MartNode): string[] | null {
 }
 
 /** A metric of the list: its place in the class, the text and state of its checkbox, and what it stands for. */
-interface Row { key: string; index?: number; name: string; muted: string; checked: boolean; disabled: boolean; note: string; metric?: FlowMetric; cand?: FieldCand; locked?: boolean }
+interface Row { key: string; index?: number; name: string; muted: string; checked: boolean; disabled: boolean; note: string; metric?: FlowMetric; cand?: FieldCand; locked?: boolean; unique?: boolean }
 
 interface Props {
   cls: FlowClass; nodes: MartNode[]; readOnly: boolean;
   /** The goal metric's id when this class holds it; it shows the goal's name and plan from Setup and cannot change. */
   targetId: string | null; goal: { alias: string; plan: PlanDef | null } | null;
-  onCheck: (cand: FieldCand) => void; onUncheck: (index: number) => void; onPlan: (index: number, plan: PlanDef | null) => void;
+  onCheck: (cand: FieldCand) => void; onCheckUnique: () => void; onUncheck: (index: number) => void; onPlan: (index: number, plan: PlanDef | null) => void;
 }
 
 /** The metrics of a class as a checklist of the fields of its Data Mart that OWOX can sum, and under each checked one its plan. */
-export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck, onUncheck, onPlan }: Props) {
+export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck, onCheckUnique, onUncheck, onPlan }: Props) {
   const uid = useId();
   const [term, setTerm] = useState('');
   const entity = nodes.find((n) => n.id === cls.entityMartId);
@@ -105,15 +108,23 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   const sums = entity ? sumFields(entity) : [];
   const listed = new Set(sums.map((c) => c.path));
   const isListed = (m: FlowMetric) => m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'SUM' && listed.has(m.fact.measure.field);
+  // the class's unique count: offered when the Data Mart can be counted; a saved count of its key stands in this row, and a goal that is that count has its own row
+  const ucKey = entity && canDefineClass(entity) ? uniqueCountKey(entity) : undefined;
+  const isUc = (m: FlowMetric) => ucKey !== undefined && m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'COUNT_DISTINCT' && m.fact.measure.field === ucKey;
   // a field that is the plan of a metric, or a metric of the class, is not also the other
   const planned = new Map<string, string>();
-  for (const m of metrics) if (m.plan) { const k = fieldKey(m.plan.martId, m.plan.measure.field); if (!planned.has(k)) planned.set(k, m.name); }
+  // a plan is named by the row it belongs to: the Unique count row has its own name, whatever the saved metric is called
+  const firstUc = ucKey === undefined || (firstGoal >= 0 && isUc(metrics[firstGoal]!)) ? -1 : metrics.findIndex((m, i) => i !== firstGoal && isUc(m));
+  metrics.forEach((m, i) => { if (m.plan) { const k = fieldKey(m.plan.martId, m.plan.measure.field); if (!planned.has(k)) planned.set(k, i === firstUc ? UNIQUE : m.name); } });
   const taken = new Set(metrics.filter((m) => m.fact.measure.fn === 'SUM').map((m) => fieldKey(m.fact.martId, m.fact.measure.field)));
 
   // each metric stands in one row: the goal's first, then the field it sums (the first metric on it), else an extra row at the top
   const goalAt = firstGoal;
   const claimed = new Set<number>(goalAt >= 0 ? [goalAt] : []);
   const claimOf = new Map<string, number>();
+  const goalIsUc = goalAt >= 0 && isUc(metrics[goalAt]!);
+  const ucAt = ucKey === undefined || goalIsUc ? -1 : metrics.findIndex((m, i) => !claimed.has(i) && isUc(m));
+  if (ucAt >= 0) claimed.add(ucAt);
   const goalField = goalAt >= 0 && isListed(metrics[goalAt]!) ? metrics[goalAt]!.fact.measure.field : null;
   for (const c of sums) {
     if (c.path === goalField) continue;
@@ -122,12 +133,17 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   }
   const metricRow = (m: FlowMetric, i: number, over: Partial<Row>): Row => ({ key: `m${i}`, index: i, name: m.name, muted: words(m, entity, nodes), checked: true, disabled: readOnly, note: '', metric: m, ...over });
   const rows: Row[] = [];
-  if (goalAt >= 0) rows.push(metricRow(metrics[goalAt]!, goalAt, { disabled: true, note: GOAL_NOTE, locked: true }));
+  if (goalAt >= 0) rows.push(metricRow(metrics[goalAt]!, goalAt, { key: 'goal', disabled: true, note: GOAL_NOTE, locked: true }));
+  if (ucKey !== undefined && !goalIsUc) {
+    const by = `by ${uniqueCountKeys(entity!).join(' + ')}`;
+    if (ucAt >= 0) rows.push(metricRow(metrics[ucAt]!, ucAt, { key: 'unique', name: UNIQUE, muted: by, unique: true }));
+    else rows.push({ key: 'unique', name: UNIQUE, muted: by, checked: false, disabled: readOnly, note: '', unique: true });
+  }
   metrics.forEach((m, i) => { if (!claimed.has(i)) rows.push(metricRow(m, i, {})); });
   for (const c of sums) {
     if (c.path === goalField) continue;
     const at = claimOf.get(c.path);
-    if (at !== undefined) { rows.push(metricRow(metrics[at]!, at, { muted: metrics[at]!.name === c.path ? '' : c.path, cand: c })); continue; }
+    if (at !== undefined) { rows.push(metricRow(metrics[at]!, at, { key: `f:${c.path}`, muted: metrics[at]!.name === c.path ? '' : c.path, cand: c })); continue; }
     const by = planned.get(fieldKey(cls.entityMartId, c.path));
     rows.push({ key: `f:${c.path}`, name: c.label, muted: c.label === c.path ? '' : c.path, checked: false, disabled: readOnly || by !== undefined, note: by !== undefined ? `Plan of ${by}` : '', cand: c });
   }
@@ -177,14 +193,14 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
             <li key={r.key} className="gy-vf-mi">
               <label className="gy-vf-check">
                 <input type="checkbox" checked={r.checked} disabled={r.disabled} aria-label={r.name} aria-describedby={described || undefined}
-                  onChange={() => (r.checked ? onUncheck(r.index!) : onCheck(r.cand!))} />
+                  onChange={() => (r.checked ? onUncheck(r.index!) : r.unique ? onCheckUnique() : onCheck(r.cand!))} />
                 <span className="gy-vf-mn">{r.name}</span>
                 {r.muted && <span id={mutedId} className="gy-vf-mm">{r.muted}</span>}
               </label>
               {r.note && <span id={noteId} className="gy-vf-mm gy-vf-mnote">{r.note}</span>}
               {r.checked && m && plannable && (r.locked || readOnly
                 ? <span className="gy-vf-plan"><span className="gy-vf-fl">Plan</span><span className="gy-vf-ft">{planText(m)}</span></span>
-                : <PlanPick metric={m} options={planOptions(m)} onChange={(v) => pickPlan(r.index!, m, v)} />)}
+                : <PlanPick metric={m} name={r.name} options={planOptions(m)} onChange={(v) => pickPlan(r.index!, m, v)} />)}
             </li>
           );
         })}
@@ -194,9 +210,9 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   );
 }
 
-function PlanPick({ metric, options, onChange }: { metric: FlowMetric; options: SelectOption[]; onChange: (v: string) => void }) {
+function PlanPick({ metric, name, options, onChange }: { metric: FlowMetric; name: string; options: SelectOption[]; onChange: (v: string) => void }) {
   const id = useId();
-  const label = `Plan of ${metric.name}`;
+  const label = `Plan of ${name}`;
   const value = metric.plan ? fieldKey(metric.plan.martId, metric.plan.measure.field) : '';
   return (
     <div className="gy-vf-plan">
