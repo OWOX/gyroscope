@@ -22,7 +22,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
-### Next
+### 0.9.1
 
 1. On a funnel card the round + that adds a class and a new round × that removes the class show while you hover the card, focus it with the keyboard, or have the picker open. Both are centred in their circle, and on a touch screen they always show. The × sits on the top right corner, asks before it removes the class, moves focus to the next card, and is not on the goal card, on suggested cards, or for members.
 2. A card's badge row shows only the number of fields. The kind, trigger and relationship badges are gone.
