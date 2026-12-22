@@ -19,13 +19,14 @@ import { proposeFlow } from '../value-flow/propose';
 import { fetchQuality, type QualitySummary } from '../owox/quality';
 import { withGoalClass } from '../value-flow/newClass';
 import { titleClasses } from '../value-flow/store';
+import type { PageLinker } from '../value-flow/pageLink';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
 import { applyFlow, flowChanges, targetOf, type FlowDraft } from '../value-flow/writeBack';
 
 export interface UseSetupArgs {
   owox: OwoxLike; store: CollectionsLike; generateWith: GenerateWith | null; isAdmin: boolean; by: string; projectId: string;
-  now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
+  now: () => Date; open?: (path: string) => void; /** Opens a page in a new tab, for the Funnel cards. */ pageLink?: PageLinker; onModel: (d: Derived, graph: Graph) => void;
 }
 
 /** What the Funnel tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
@@ -47,9 +48,9 @@ export interface ValueFlowState {
   goal: ProjectSettingsV5['goal'];
   /** The data quality summary of each Data Mart, loaded with the tab's data and again on Refresh; null when the host refused or can't say. */
   quality?: Map<string, QualitySummary> | null;
-  /** The project's id and how to open an OWOX page in the app, for the card's links; without them the cards have none. */
+  /** The project's id and how to link to an OWOX page that opens in a new tab, for the card's links; without them the cards have none. */
   projectId?: string;
-  openPath?: (path: string) => void;
+  pageLink?: PageLinker;
   /** The goal as stored. It differs from `goal` while a goal pick waits for Save; absent means the same. */
   savedGoal?: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
@@ -492,7 +493,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
     draft: flow.shown, saved: flow.saved, stored: { plans: loaded.settings.plans, formats: loaded.settings.formats }, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
-    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal, quality, projectId: args.projectId, openPath: args.open,
+    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal, quality, projectId: args.projectId, pageLink: args.pageLink,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
     open: () => {

@@ -24,6 +24,7 @@ import { LoadingBar } from './ui/LoadingBar';
 import { FlowButton, Header, RangeControls } from './ui/Header';
 import { LeaveDialog } from './ui/LeaveDialog';
 import { ClassPanel } from './value-flow/ClassPanel';
+import { pageLinker } from './value-flow/pageLink';
 import { SettingsPage, type SettingsTab } from './ui/SettingsPage';
 import { cleanFlowPrefs, loadFlowPrefs, saveFlowPrefs, setOn } from './flow/prefs';
 import { resolveStep } from './flow/steps';
@@ -176,7 +177,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
 
   const setup = useSetup({
     owox, store, generateWith, isAdmin, by: editor ?? userId, projectId: ctx.projectId, now,
-    open: navigate, onModel,
+    open: navigate, pageLink: useMemo(() => pageLinker(ctx.ui, ctx.appOrigin, navigate), [ctx.ui, ctx.appOrigin, navigate]), onModel,
   });
   dirtyNow.current = setup.props.dirty;
   savingNow.current = setup.props.saving;

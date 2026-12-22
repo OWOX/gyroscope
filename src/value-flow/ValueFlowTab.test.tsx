@@ -73,7 +73,7 @@ test('classes with no path to the critical class sit in the row below the canvas
   };
   setup({}, loose);
   const section = screen.getByRole('region', { name: 'Not in the funnel' });
-  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Leads', 'Tickets', '+ Add class']);
+  expect(within(section).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Leads', 'Tickets', '+ Add class']);
   expect(within(section).queryByText(/cause/)).toBeNull();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
@@ -97,7 +97,7 @@ test('a goal picked in Setup and not saved yet says Save makes its Data Mart the
 
 test('with no goal class every class is in the row', () => {
   setup({ goal: null, target: null });
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Visitors', 'Buyers', 'Deals']);
+  expect(within(screen.getByRole('list')).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Visitors', 'Buyers', 'Deals']);
   expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });

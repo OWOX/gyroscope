@@ -645,8 +645,14 @@ describe('inside the sheet', () => {
 });
 
 describe('removing a class', () => {
+  test('a class in the row gets the row wording', () => {
+    setup('x', {}, { classes: [cls('x', 'Loose', 'users', 0, [])], links: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Loose and its metrics will be removed.');
+  });
+
   test('removes its links after confirming and says where the classes that lead to it go', () => {
-    const { edit } = setup('b');
+    const { edit } = setup('b', { goal: dealsGoal }, flow(), DID);
     fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('The classes that lead to it move to the row below the canvas.');
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
@@ -656,7 +662,7 @@ describe('removing a class', () => {
   });
 
   test('a class nothing leads to keeps the short text', () => {
-    setup('a');
+    setup('a', { goal: dealsGoal }, flow(), DID);
     fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('The class and the links that touch it will be removed.');
   });

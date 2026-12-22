@@ -1,7 +1,9 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
+import { useState } from 'react';
 import { FlowBoard } from './FlowBoard';
+import { pageLinker } from './pageLink';
 import { mentionedMarts } from './mentions';
 import { depths, leadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
@@ -185,7 +187,7 @@ it('the canvas holds only the tree, and the row below it has a heading, the save
   expect(canvas()).not.toContainElement(row());
   expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
   expect(row().querySelector('h3, h4')).toHaveTextContent('Mentioned in contexts and the project description');
-  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Support tickets', '+ Add class']);
+  expect(within(row()).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Support tickets', '+ Add class']);
   expect(within(row()).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
   expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
   expect(document.querySelector('.gy-vf-bar')).toBeNull();
@@ -204,11 +206,11 @@ it('a class taken out of the tree is in the row with the classes that lead to it
   const out = next(onChange);
   cleanup();
   setup({ flow: out });
-  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Support tickets', '+ Add class']);
+  expect(within(row()).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Support tickets', '+ Add class']);
 });
 
 describe('suggested Data Marts', () => {
-  const names = () => within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const names = () => within(row()).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label') ?? b.textContent);
   const suggested = (name: string) => within(row()).getByRole('button', { name });
 
   it('follow the saved classes in the row, in the order of the descriptions, and come before the Add class card', () => {
@@ -423,7 +425,7 @@ it('shows the slot and no tree when there is no critical class', () => {
   expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
   expect(screen.getByRole('list')).toBeInTheDocument();
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Users', 'Partners', 'Revenue', 'Support tickets']);
+  expect(within(screen.getByRole('list')).getAllByRole('button', { name: /^(?!Remove )/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Users', 'Partners', 'Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -983,7 +985,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     }));
     const g = fxGraph(nodes);
     g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' || m.id === 'spare' ? {
-      ...m, icon: 'users', definitionType: 'CONNECTOR', triggersCount: 1, availableForReporting: true, availableForMaintenance: true,
+      ...m, icon: 'users', availableForReporting: true, availableForMaintenance: true,
       contexts: m.id === 'users' ? nodes.find((n) => n.id === 'users')!.contexts : [],
       dataLastUpdated: { computedAt: NOW, dataLastUpdatedAt: NOW }, createdByUser: { userId: 'u1', fullName: 'Ann Lee' },
     } : m));
@@ -994,8 +996,10 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
   type Over = Parameters<typeof setup>[0] & { quality?: unknown; withOpen?: boolean };
   const board = (over: Over = {}) => {
     const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
+    // the host opens a page in a new tab: a plain click is taken over, a modified one is left to the browser
+    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: (e: { preventDefault(): void }) => { e.preventDefault(); onOpen(path); }, onAuxClick: () => undefined });
     render(<FlowBoard flow={over.flow ?? flow} target={null} criticalId="revenue" graph={over.graph ?? rich()} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
-      quality={('quality' in over ? over.quality : quality) as never} projectId="p1" onOpen={over.withOpen === false ? undefined : onOpen} onSelect={onSelect} onChange={onChange} />);
+      quality={('quality' in over ? over.quality : quality) as never} projectId="p1" pageLink={over.withOpen === false ? undefined : pageLink} onSelect={onSelect} onChange={onChange} />);
     return { onChange, onSelect, onOpen };
   };
   const foot = (card: HTMLElement) => card.querySelector('.gy-vf-foot') as HTMLElement;
@@ -1010,36 +1014,36 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     const { onOpen } = board();
     const head = el('Users').querySelector('.gy-vf-head')!;
     expect([...head.children].map((c) => c.className.toString().split(' ')[0] || c.tagName)).toEqual(['lucide', 'gy-vf-title', 'gy-vf-tool']);
-    fireEvent.click(within(el('Users')).getByRole('button', { name: OPEN }));
-    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users');
+    fireEvent.click(within(el('Users')).getByRole('link', { name: OPEN }));
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/overview');
   });
 
   it('shows the link on every card of the tree, the row and the suggestions, only when the host can open pages', () => {
     board();
     // six cards in the tree, Support tickets in the row and the suggested Spare
-    expect(screen.getAllByRole('button', { name: OPEN })).toHaveLength(8);
+    expect(screen.getAllByRole('link', { name: OPEN })).toHaveLength(8);
     cleanup();
     board({ withOpen: false });
-    expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+    expect(screen.queryByRole('link', { name: OPEN })).toBeNull();
   });
 
   it('a click, Enter or Space on the link opens the page and does not select the card or adopt a suggestion', () => {
     const { onOpen, onSelect, onChange } = board();
-    const link = within(el('Users')).getByRole('button', { name: OPEN });
+    const link = within(el('Users')).getByRole('link', { name: OPEN });
     fireEvent.keyDown(link, { key: 'Enter' }); fireEvent.keyDown(link, { key: ' ' }); fireEvent.click(link);
     expect(onSelect).not.toHaveBeenCalled();
     const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
-    const spareLink = within(wrapOf(spare)).getByRole('button', { name: OPEN });
+    const spareLink = within(wrapOf(spare)).getByRole('link', { name: OPEN });
     fireEvent.click(spareLink); fireEvent.keyDown(spareLink, { key: 'Enter' });
     expect(onChange).not.toHaveBeenCalled();
-    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare');
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare/overview');
   });
 
   it('a drag that starts on the open link or the quality link does not drag the card, and one on the card itself does', () => {
     const { onChange } = board();
     const users = el('Users');
     const dt = dataTransfer();
-    fireEvent.pointerDown(within(users).getByRole('button', { name: OPEN }));
+    fireEvent.pointerDown(within(users).getByRole('link', { name: OPEN }));
     fireEvent.dragStart(users, { dataTransfer: dt });
     expect(users).not.toHaveAttribute('data-dragging');
     expect(dt.setData).not.toHaveBeenCalled();
@@ -1075,7 +1079,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     board();
     const users = el('Users');
     const dt = dataTransfer();
-    const link = within(users).getByRole('button', { name: OPEN });
+    const link = within(users).getByRole('link', { name: OPEN });
     fireEvent.pointerDown(link); fireEvent.pointerUp(link);
     fireEvent.dragStart(users, { dataTransfer: dt });
     expect(users).toHaveAttribute('data-dragging');
@@ -1136,7 +1140,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(document.querySelectorAll('[role="button"] button, [role="button"] a, [role="group"] button')).toHaveLength(0);
     const tickets = within(row()).getByRole('button', { name: 'Support tickets' });
     expect([...tickets.querySelectorAll<HTMLElement>('*')].filter((e) => e.tabIndex >= 0)).toHaveLength(0);
-    const links = [...wrapOf(tickets).querySelectorAll<HTMLElement>('button, a')].map((b) => b.getAttribute('aria-label'));
+    const links = [...wrapOf(tickets).querySelectorAll<HTMLElement>('a')].map((b) => b.getAttribute('aria-label'));
     expect(links[0]).toBe(OPEN);
     expect(links[1]).toMatch(/^Unknown\./);
     expect(links).toHaveLength(2);
@@ -1145,7 +1149,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
   it('describes a card to assistive technology with its badges, freshness, contexts, sharing and people, whatever the marks do', () => {
     board();
     const text = described(el('Users'));
-    for (const part of ['Connector', '2 fields', '1 trigger', '2 relationships', 'Source tables last changed', 'Marketing, Finance', 'Shared for reporting and maintenance', 'Created by: Ann Lee']) expect(text).toContain(part);
+    for (const part of ['2 fields', 'Source tables last changed', 'Marketing, Finance', 'Shared for reporting and maintenance', 'Created by: Ann Lee']) expect(text).toContain(part);
     expect(el('Users')).toHaveAttribute('aria-label', 'Users');
   });
 
@@ -1156,10 +1160,11 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(screen.queryByText(/no primary key/)).toBeNull();
   });
 
-  it('puts the kind, fields, triggers and relationships on one badge row, and the contexts elsewhere', () => {
+  it('puts only the field count on the badge row, with no kind, trigger or relationship badge, and the contexts elsewhere', () => {
     board();
     const users = el('Users');
-    expect(badges(users)).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
+    expect(badges(users)).toEqual(['2 fields']);
+    expect(described(users)).not.toMatch(/Connector|trigger|relationship/);
     expect(users.querySelector('.gy-vf-badges')).toHaveClass('gy-vf-badges-row');
     expect(within(users.querySelector('.gy-vf-badges') as HTMLElement).queryByText('Marketing')).toBeNull();
     expect(badges(el('Emails'))).toEqual(['2 fields']);
@@ -1180,7 +1185,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     board({ quality: null });
     expect(marks(el('Users'))).not.toContain('quality');
     expect(marks(el('Emails'))).toEqual([]);
-    expect(within(wrapOf(el('Users'))).queryByRole('button', { name: /Passed|Unknown/ })).toBeNull();
+    expect(within(wrapOf(el('Users'))).queryByRole('link', { name: /Passed|Unknown/ })).toBeNull();
     cleanup();
     board();
     expect(foot(el('Emails')).querySelector('[data-mark="quality"]')).toHaveAttribute('aria-label', 'Unknown. Data quality could not be read');
@@ -1188,7 +1193,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
 
   it('the quality shield opens the quality page of the Data Mart, and a click on it selects nothing', () => {
     const { onOpen, onSelect } = board();
-    fireEvent.click(within(foot(el('Users'))).getByRole('button', { name: /^Passed\./ }));
+    fireEvent.click(within(foot(el('Users'))).getByRole('link', { name: /^Passed\./ }));
     expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/quality');
     expect(onSelect).not.toHaveBeenCalled();
   });
@@ -1201,17 +1206,17 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
   it('suggested cards, saved cards in the row and read-only members have the same parts', () => {
     board();
     const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
-    expect(badges(spare)).toEqual(['Connector', '2 fields', '1 trigger']);
+    expect(badges(spare)).toEqual(['2 fields']);
     expect(marks(spare)).toEqual(['quality', 'freshness', 'shared', 'people']);
-    expect(wrapOf(spare).querySelectorAll('button')).toHaveLength(2);
+    expect(wrapOf(spare).querySelectorAll('a')).toHaveLength(2);
     expect(marks(within(row()).getByRole('button', { name: 'Support tickets' }))).toContain('quality');
     cleanup();
     board({ readOnly: true });
-    expect(badges(el('Users'))).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
+    expect(badges(el('Users'))).toEqual(['2 fields']);
     expect(marks(el('Users'))).toContain('people');
     const group = within(row()).getByRole('group', { name: 'Spare, suggested' });
     expect(marks(group)).toContain('people');
-    expect(wrapOf(group).querySelectorAll('button')).toHaveLength(2);
+    expect(wrapOf(group).querySelectorAll('a')).toHaveLength(2);
   });
 
   it('keeps the border states of the funnel: a suggestion stays dashed and no quality tone is added', () => {
@@ -1225,7 +1230,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     const users = el('Users');
     expect(users).toHaveAttribute('aria-label', 'Users');
     for (const svg of users.querySelectorAll('svg')) expect(svg).toHaveAttribute('aria-hidden', 'true');
-    expect(within(users).getByRole('button', { name: OPEN })).toBeInTheDocument();
+    expect(within(users).getByRole('link', { name: OPEN })).toBeInTheDocument();
   });
 
   it('opens the bubbles of a card in the first row of the canvas below it', () => {
@@ -1239,7 +1244,6 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     ['contexts that are not a list', { contexts: 'x' }],
     ['owners that are not lists', { createdByUser: 'Ann', ownerUsers: 'Bob', technicalOwnerUsers: [null, 4] }],
     ['freshness with sources that are not a list', { dataLastUpdated: { computedAt: NOW, sources: 'x' } }],
-    ['a trigger count and a type of the wrong kind', { triggersCount: '3', definitionType: 'constructor' }],
   ])('a card still renders, without that part, with %s', (_name, bad) => {
     const g = rich();
     g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' ? ({ ...m, ...bad } as never) : m));
@@ -1289,5 +1293,185 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
       expect(mine()).toBe(built);
       vi.unstubAllGlobals();
     });
+  });
+});
+
+describe('the controls on a card', () => {
+  const mk = (id: string) => fxMart(id, [pk(`${id}_id`), fxField('date', 'DATE')], [], `${id}_id`);
+  const withSuggestion = () => { const g = fxGraph(ids.map(mk)); g.inputs.projectDescription = 'Look at Spare.'; return g; };
+  const rowOf = () => screen.getByRole('region', { name: ROW });
+  const board = (over: Parameters<typeof setup>[0] & { link?: boolean } = {}) => {
+    const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
+    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: () => onOpen(path), onAuxClick: () => undefined });
+    render(<FlowBoard flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={over.graph ?? graph} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
+      projectId="p1" pageLink={over.link === false ? undefined : pageLink} onSelect={onSelect} onChange={onChange} />);
+    return { onChange, onSelect, onOpen };
+  };
+
+  test('the + stays in the DOM and in the tab order, with a glyph that is drawn, not typed', () => {
+    board();
+    const plus = screen.getByRole('button', { name: 'Add a class that leads to Users' });
+    expect(plus.tabIndex).toBe(0);
+    expect(plus.textContent).toBe('');
+    expect(plus.querySelector('svg')).not.toBeNull();
+  });
+
+  test('a tree card and a card in the row have a Remove button, the goal, a suggestion and a member do not', () => {
+    board({ graph: withSuggestion() });
+    expect(screen.getByRole('button', { name: 'Remove Users' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Remove Support tickets' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Revenue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remove Spare/ })).toBeNull();
+    cleanup();
+    board({ readOnly: true });
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+  });
+
+  test('the Remove button is beside a card that is a button, never inside it', () => {
+    board();
+    const tickets = within(rowOf()).getByRole('button', { name: 'Support tickets' });
+    expect(tickets.querySelector('button')).toBeNull();
+    expect(within(tickets.closest('.gy-vf-cardwrap') as HTMLElement).getByRole('button', { name: 'Remove Support tickets' })).toBeInTheDocument();
+  });
+
+  test('Remove asks first, then removes the class and its links, and never selects the card or starts a drag', () => {
+    const { onChange, onSelect } = board();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Remove Users?');
+    expect(dialog).toHaveTextContent('The classes that lead to it move to the row below the canvas.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    const next = onChange.mock.calls[0]![0] as FlowSettings;
+    expect(next.classes.map((c) => c.id)).not.toContain('users');
+    expect(next.links.some((l) => l.from.classId === 'users' || l.to.classId === 'users')).toBe(false);
+    expect(onSelect).not.toHaveBeenCalled();
+    const x = screen.queryByRole('button', { name: 'Remove Visitors' });
+    expect(x).not.toBeNull();
+    expect(x!.closest('[draggable="true"]')).toBeNull();
+  });
+
+  test('the + on a card also offers a saved class in the row, with a hint, and the row + still offers only Data Marts with no class', () => {
+    board({ graph: withSuggestion() });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
+    const items = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem');
+    const tickets = items.find((m) => m.textContent?.startsWith('Tickets'))!;
+    expect(tickets).toHaveTextContent('In the row below');
+    expect(items.find((m) => m.textContent === 'Spare')).toBeDefined();
+    expect(items.some((m) => m.textContent?.startsWith('Users'))).toBe(false);
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search Data Marts' }), { key: 'Escape' });
+    cleanup();
+    board({ graph: withSuggestion() });
+    fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
+    const row = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((m) => m.textContent);
+    expect(row).toContain('Spare');
+    expect(row.some((t) => t?.startsWith('Tickets'))).toBe(false);
+  });
+
+  test('a Data Mart with two saved classes in the row, or a second class on the goal Data Mart, is not offered by the +', () => {
+    const f: FlowSettings = { ...flow, classes: [...flow.classes, { ...cls('tickets2', 'Tickets again', 0), entityMartId: 'tickets' }, { ...cls('revenue2', 'Revenue legacy', 1), entityMartId: 'revenue' }, cls('partners2', 'Partners copy', 2)] };
+    board({ flow: f });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
+    const titles = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((m) => m.textContent);
+    expect(titles.some((t) => t?.startsWith('Tickets'))).toBe(false);
+    expect(titles.some((t) => t?.startsWith('Revenue'))).toBe(false);
+    expect(titles.some((t) => t?.startsWith('Partners'))).toBe(false);
+  });
+
+  test('picking from a + a Data Mart that already has a saved class in the row links that class, no second one', () => {
+    const { onChange } = board();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getByRole('menuitem', { name: /^Tickets/ }));
+    const next = onChange.mock.calls[0]![0] as FlowSettings;
+    expect(next.classes).toHaveLength(flow.classes.length);
+    // the saved class is the one that leads to the card, with its id and metrics as saved
+    expect(next.classes.find((c) => c.id === 'tickets')).toEqual({ ...flow.classes.find((c) => c.id === 'tickets')!, order: expect.any(Number) });
+    expect(next.links).toContainEqual(expect.objectContaining({ from: { classId: 'tickets', metricId: null }, to: { classId: 'users', metricId: null } }));
+  });
+
+  test('the link opens a new tab: a real anchor, and a plain click goes through the host', () => {
+    const { onOpen } = board();
+    const a = within(screen.getAllByRole('treeitem').find((t) => t.getAttribute('aria-label') === 'Users')!).getByRole('link', { name: 'Open this Data Mart' });
+    expect(a).toHaveAttribute('href', 'https://app.owox.com/ui/p1/data-marts/users/overview');
+    expect(a).toHaveAttribute('target', '_blank');
+    expect(a).toHaveAttribute('rel', 'noreferrer');
+    fireEvent.click(a);
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/overview');
+  });
+
+  test('the real page linker, with a fake host, opens the same page the main canvas card opens in a new tab', () => {
+    const openExternal = vi.fn(async () => undefined);
+    const ui = { link: (p: string) => ({ href: `https://eu.owox.test${p}`, onClick: () => undefined }), openExternal };
+    render(<FlowBoard flow={flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} projectId="p1" pageLink={pageLinker(ui)} onSelect={vi.fn()} onChange={vi.fn()} />);
+    const a = within(screen.getAllByRole('treeitem').find((t) => t.getAttribute('aria-label') === 'Users')!).getByRole('link', { name: 'Open this Data Mart' });
+    expect(a).toHaveAttribute('href', 'https://eu.owox.test/ui/p1/data-marts/users/overview');
+    fireEvent.click(a, { ctrlKey: true });
+    expect(openExternal).toHaveBeenCalledWith('https://eu.owox.test/ui/p1/data-marts/users/overview');
+    fireEvent(a, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(openExternal).toHaveBeenCalledTimes(2);
+  });
+
+  test('Remove computes the removal on confirm, from the flow as it is then', () => {
+    const onChange = vi.fn();
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    const later: FlowSettings = { ...flow, classes: flow.classes.map((c) => (c.id === 'partners' ? { ...c, name: 'Partners renamed' } : c)) };
+    rerender(<FlowBoard flow={later} {...props} />);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    const next = onChange.mock.calls[0]![0] as FlowSettings;
+    expect(next.classes.find((c) => c.id === 'partners')!.name).toBe('Partners renamed');
+    expect(next.classes.map((c) => c.id)).not.toContain('users');
+  });
+
+  test('a class in the row gets the row wording in the Remove dialog, a tree card its own', () => {
+    board();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Support tickets and its metrics will be removed.');
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The classes that lead to it move to the row below the canvas.');
+  });
+
+  test('after Remove is confirmed focus goes to the next card, or to the row + Add class when none is left', () => {
+    const Host = () => {
+      const [f, setF] = useState(flow);
+      return <FlowBoard flow={f} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} projectId="p1" onSelect={vi.fn()} onChange={setF} />;
+    };
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    expect(document.activeElement).toBe(document.querySelector('[data-class-id="visitors"]'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    // Support tickets was last in board order, so focus goes to the row's + Add class
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add class' }));
+  });
+
+  test('a Remove dialog closes when its class is gone from the flow', () => {
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    rerender(<FlowBoard flow={{ ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets'), links: [] }} {...props} />);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // the class coming back later does not bring the dialog back
+    rerender(<FlowBoard flow={flow} {...props} />);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  test('a refused removal leaves no focus move behind for a later change', () => {
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    // the parent refused: the flow is unchanged, then an unrelated change arrives
+    const later: FlowSettings = { ...flow, classes: flow.classes.map((c) => (c.id === 'partners' ? { ...c, name: 'Partners renamed' } : c)) };
+    rerender(<FlowBoard flow={later} {...props} />);
+    expect(document.activeElement).not.toBe(document.querySelector('[data-class-id="visitors"]'));
   });
 });

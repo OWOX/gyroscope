@@ -1,15 +1,20 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { QualitySummary } from '../owox/quality';
 import type { Graph } from '../model/graph-load';
+import { Plus, X } from 'lucide-react';
 import { useBelow } from '../ui/anchor';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MartIcon } from '../ui/MartIcon';
+import { martPage, martQualityPage } from '../owox/paths';
 import { Badges, Foot, OpenLink, QualityMark } from './MartCardParts';
 import { describeFacts, martFacts } from './martFacts';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
 import { mentionedMarts } from './mentions';
 import { newClass } from './newClass';
-import { boardLayout, branchOf, causesOf, depths, leadsTo, moveLinkEnd, moveLinkStart, reorder, setLeadsTo, unplaced } from './tree';
+import type { PageLinker } from './pageLink';
+import { removalOf } from './removeClass';
+import { boardLayout, boardOrder, branchOf, causesOf, depths, leadsTo, moveLinkEnd, moveLinkStart, reorder, setLeadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 interface Props {
@@ -22,9 +27,9 @@ interface Props {
   graph: Graph;
   /** Data quality of each Data Mart, once loaded; absent or null shows the unknown shield. */
   quality?: Map<string, QualitySummary> | null;
-  /** With both, a card links to its Data Mart's page in OWOX and its quality shield leads to the quality page. */
+  /** With both, a card links to its Data Mart's page in OWOX, in a new tab, and its quality shield leads to the quality page. */
   projectId?: string;
-  onOpen?: (path: string) => void;
+  pageLink?: PageLinker;
   warnings: FlowWarning[];
   readOnly: boolean;
   selectedId: string | null;
@@ -86,8 +91,17 @@ const SUGGEST = 'suggest:';
 /** A grid row is half a board row, so a card spans two and a class centred between its causes sits on the line between them. */
 const HALF_ROW = 'minmax(4.75rem, auto)';
 
+/** The round × on a card's top right corner; it asks before removing the class. */
+function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button type="button" className="gy-vf-x" aria-label={`Remove ${name}`} onClick={(e) => { e.stopPropagation(); onClick(); }} onDragStart={(e) => e.preventDefault()}>
+      <X size={12} aria-hidden="true" />
+    </button>
+  );
+}
+
 /** A dashed "+ Add class" card, or the small "+" on a placed card, that opens the Data Marts able to define a class. */
-export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string }; icons?: Record<string, string | null> }) {
+export function AddClass({ flow, graph, onPick, plus, icons, offer = [] }: { flow: FlowSettings; graph: Graph; onPick: (martId: string) => void; plus?: { label: string }; icons?: Record<string, string | null>; offer?: string[] }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const toggle = useRef<HTMLButtonElement>(null);
@@ -104,7 +118,8 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   }, [open]);
   // fixed, so the canvas's scroll box never clips the list
   const style = useBelow(box, open);
-  const all = open ? entityCandidates(graph, flow) : [];
+  // every Data Mart that can be a class and has none, suggested ones included, and the ones `offer` names: saved classes that are not in the tree
+  const all = open ? (() => { const free = new Set(entityCandidates(graph, flow).map((n) => n.id)); return graph.nodes.filter((n) => free.has(n.id) || offer.includes(n.id)); })() : [];
   const term = query.trim().toLowerCase();
   const candidates = term ? all.filter((n) => n.title.toLowerCase().includes(term)) : all;
   const pick = (id: string) => { shut(); onPick(id); };
@@ -123,7 +138,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   return (
     <div className={plus ? 'gy-vf-addwrap gy-vf-plus' : 'gy-vf-addwrap'} ref={box} onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); shut(); } }}>
       {plus
-        ? <button ref={toggle} type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+</button>
+        ? <button ref={toggle} type="button" className="gy-vf-plusbtn" aria-label={plus.label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}><Plus size={14} aria-hidden="true" /></button>
         : <button ref={toggle} type="button" className="gy-vf-add" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>+ Add class</button>}
       {open && (
         <div className="gy-menu gy-vf-picker" style={style}>
@@ -134,6 +149,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
             {candidates.map((n) => (
               <button key={n.id} type="button" role="menuitem" className="gy-menu-item" onClick={() => pick(n.id)} onKeyDown={itemKey}>
                 <MartIcon icon={icons?.[n.id] ?? null} size={14} aria-hidden="true" />{n.title}
+                {offer.includes(n.id) && <span className="gy-vf-hint-row">In the row below</span>}
               </button>
             ))}
           </div>
@@ -143,7 +159,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   );
 }
 
-export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.', graph, quality, projectId, onOpen, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
+export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.', graph, quality, projectId, pageLink, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
@@ -151,6 +167,11 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; zone: Zone } | null>(null);
   const [rowOver, setRowOver] = useState(false);
+  // the class a Remove button asked about; the removal is worked out from the flow as it is when confirmed
+  const [askId, setAskId] = useState<string | null>(null);
+  const focusAfter = useRef<string | 'add' | null>(null);
+  const removedId = useRef<string | null>(null);
+  const canLink = !!pageLink && !!projectId;
   const [problem, setProblem] = useState<string | null>(null);
   const [arrow, setArrow] = useState<ArrowDrag | null>(null);
   // the arrow whose handles show; it changes on entering another arrow's own curve, not on the shared stub
@@ -182,6 +203,9 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     const free = new Map(entityCandidates(graph, flow).map((n) => [n.id, n]));
     return mentioned.flatMap((id) => (free.has(id) ? [free.get(id)!] : []));
   }, [mentioned, graph.nodes, classMarts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the + on a card also offers a saved class in the row: a Data Mart with exactly one, none in the tree, and not the goal's
+  const goalMart = flow.classes.find((c) => c.id === criticalId)?.entityMartId;
+  const offerMarts = loose.map((c) => c.entityMartId).filter((m, _, all) => all.filter((x) => x === m).length === 1 && m !== goalMart && !flow.classes.some((c) => c.entityMartId === m && !loose.includes(c)));
   const dragging = !readOnly && dragId !== null;
   const dimmed = dragId !== null && !readOnly ? branchOf(flow, dragId, criticalId) : null;
 
@@ -337,6 +361,9 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     return c;
   };
   const addCause = (toId: string) => (martId: string) => {
+    // a Data Mart that already has a saved class in the row leads to the card as that class; no second class for it
+    const saved = loose.find((x) => x.entityMartId === martId);
+    if (saved) { apply(setLeadsTo(flow, saved.id, toId, criticalId)); return; }
     const c = newClass(flow, graph, martId);
     if (c) apply(setLeadsTo({ ...flow, classes: [...flow.classes, c] }, c.id, toId, criticalId));
   };
@@ -402,12 +429,38 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     onDrop: (e: DragEvent) => { e.stopPropagation(); dropOnCard(e, id); },
   };
 
+  const askRemove = (c: FlowClass) => setAskId(c.id);
+  const asked = askId === null ? undefined : flow.classes.find((c) => c.id === askId);
+  const removal = asked && removalOf(flow, asked, criticalId);
+  // Remove goes on to the next card in board order, the row's cards after the tree's, or to the row's + Add class when none is left
+  const confirmRemove = () => {
+    if (!asked || !removal) return;
+    const order = [...boardOrder(flow, criticalId), ...loose.map((c) => c.id)];
+    focusAfter.current = order[order.indexOf(asked.id) + 1] ?? 'add';
+    removedId.current = asked.id;
+    setAskId(null);
+    onChange(removal.flow);
+  };
+  useEffect(() => {
+    // a dialog for a class that is gone has nothing left to ask
+    if (askId !== null && !flow.classes.some((c) => c.id === askId)) setAskId(null);
+    const to = focusAfter.current;
+    if (to === null) return;
+    focusAfter.current = null;
+    // the removal was refused and the class is still here: no focus moves
+    if (removedId.current !== null && flow.classes.some((c) => c.id === removedId.current)) return;
+    const el = to === 'add' ? null : document.querySelector<HTMLElement>(`[data-class-id="${to}"]`);
+    (el ?? document.querySelector<HTMLElement>('.gy-vf-row .gy-vf-add'))?.focus();
+  }, [flow]);
+
   const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }, suggest = false) => {
     const info = factsOf(c);
     const ws = warnOf(c.id);
     const isCritical = c.id === criticalId;
     const canDrag = !readOnly && !isCritical;
     const martId = c.entityMartId;
+    // a saved card can be removed from the card itself; the goal, a suggestion and a member's card cannot
+    const removable = !readOnly && !suggest && !isCritical;
     const hot = over?.id === c.id && dragId !== c.id;
     const wouldLoop = dimmed?.has(c.id) ?? false;
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
@@ -415,7 +468,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
       'aria-label': suggest ? `${c.name}, suggested` : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
       'aria-describedby': info ? `gy-vf-d-${c.id}` : undefined,
       // a grab that starts on a real link (not on the contexts strip or an info mark) is the link's, so it must not drag the card
-      onPointerDown: (e: ReactPointerEvent) => { fromControl.current = !!(e.target as Element).closest('.gy-vf-tool, button[data-mark]'); },
+      onPointerDown: (e: ReactPointerEvent) => { fromControl.current = !!(e.target as Element).closest('.gy-vf-tool, a[data-mark]'); },
       onPointerUp: () => { fromControl.current = false; },
       // only a placed card in the first canvas row has the canvas edge above it; row and suggested cards open their bubbles above
       className: `gy-vf-card${placed && at?.row === 0 ? ' gy-vf-top' : ''}${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
@@ -434,13 +487,13 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         <div className="gy-vf-head">
           <MartIcon icon={martIcons[c.entityMartId]} size={16} aria-hidden="true" />
           <span className="gy-vf-title">{c.name}</span>
-          {placed && onOpen && projectId && info && <OpenLink onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
+          {placed && canLink && info && <OpenLink link={pageLink!(martPage(projectId!, martId))} />}
         </div>
         {info && <Badges facts={info} />}
         {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
-        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} slot={!placed && !!onOpen && !!projectId} />}
-        {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info, !!onOpen && !!projectId)}</span>}
+        {info && <Foot facts={info} qualityLink={canLink ? pageLink!(martQualityPage(projectId!, martId)) : undefined} slot={!placed && canLink} />}
+        {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info, canLink)}</span>}
       </>
     );
     // a card that is a button holds no link: the open link and the quality link sit beside it, over the places they have in the card
@@ -448,8 +501,9 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
       return (
         <div key={c.id} className="gy-vf-cardwrap" role="listitem">
           <div role={suggest && readOnly ? 'group' : 'button'} {...props}>{body}</div>
-          {onOpen && projectId && info && <OpenLink beside onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
-          {info && onOpen && projectId && <QualityMark beside facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
+          {canLink && info && <OpenLink beside link={pageLink!(martPage(projectId!, martId))} />}
+          {info && canLink && <QualityMark beside facts={info} link={pageLink!(martQualityPage(projectId!, martId))} />}
+          {removable && <RemoveButton name={c.name} onClick={() => askRemove(c)} />}
         </div>
       );
     }
@@ -461,7 +515,8 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         ref={(el) => { if (el) wraps.current.set(c.id, el); else wraps.current.delete(c.id); }}
       >
         <div role="treeitem" aria-level={(depth.get(c.id) ?? 0) + 1} aria-selected={selectedId === c.id} {...props}>{body}</div>
-        {!readOnly && <AddClass plus={{ label: `Add a class that leads to ${c.name}` }} flow={flow} graph={graph} icons={martIcons} onPick={addCause(c.id)} />}
+        {removable && <RemoveButton name={c.name} onClick={() => askRemove(c)} />}
+        {!readOnly && <AddClass plus={{ label: `Add a class that leads to ${c.name}` }} flow={flow} graph={graph} icons={martIcons} offer={offerMarts} onPick={addCause(c.id)} />}
       </div>
     );
   };
@@ -530,6 +585,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
           </div>
         </section>
       )}
+      {removal && <ConfirmDialog title={removal.title} description={removal.text} cancelLabel="Cancel" confirmLabel={removal.confirm} onCancel={() => setAskId(null)} onConfirm={confirmRemove} />}
     </div>
   );
 }

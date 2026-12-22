@@ -903,12 +903,12 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-warntxt { color: var(--orange); }
 .gy-vf-problem { min-height: 1.25rem; margin: 0 0 0.5rem; font-size: 0.8125rem; color: var(--orange); }
 .gy-vf-cols { display: grid; column-gap: 5rem; row-gap: 0; position: relative; padding: 0 0 1rem 1rem; }
-.gy-vf-canvas { min-height: 20rem; padding: 1rem 1rem 1.25rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 0.625rem; background-color: var(--background); background-image: radial-gradient(color-mix(in oklab, var(--border) 85%, transparent) 1px, transparent 1px); background-size: 16px 16px; }
+.gy-vf-canvas { min-height: 20rem; padding: 1rem 1rem 1.25rem; overflow-x: auto; border: 1px solid var(--border); border-radius: 0.625rem; background-color: var(--background); }
 .gy-vf-tree { min-width: 0; }
 .gy-vf-row { display: grid; gap: 0.5rem; margin-top: 0.75rem; padding: 0.5rem; border-radius: 0.625rem; }
 .gy-vf-row[data-drop] { outline: 2px dashed var(--primary); outline-offset: 2px; }
 .gy-vf-rowh { margin: 0; font-size: 0.8125rem; font-weight: 500; color: var(--muted-foreground); }
-.gy-vf-rowcards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
+.gy-vf-rowcards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem 0.75rem; }
 .gy-vf-rowlist { display: contents; }
 .gy-vf-rowcards > .gy-vf-cardwrap { width: 15rem; }
 .gy-vf-slot { margin-left: auto; background: var(--card); width: 15rem; padding: 0.75rem; border: 1.5px dashed var(--border); border-radius: 0.625rem; font-size: 0.8125rem; color: var(--muted-foreground); text-align: center; }
@@ -920,8 +920,17 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-card[data-reorder="before"] { box-shadow: 0 -4px 0 -1px var(--primary); }
 .gy-vf-card[data-reorder="after"] { box-shadow: 0 4px 0 -1px var(--primary); }
 .gy-vf-addwrap.gy-vf-plus { position: absolute; left: -0.75rem; bottom: 0.75rem; z-index: 4; }
-.gy-vf-plusbtn { width: 1.375rem; height: 1.375rem; padding: 0; border-radius: 50%; border: 1.5px solid var(--border); background: var(--card); color: var(--muted-foreground); font: inherit; font-size: 0.9375rem; line-height: 1; cursor: pointer; opacity: 0.7; }
-.gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-plusbtn:focus-visible, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; }
+.gy-vf-plusbtn, .gy-vf-x { display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; border: 1.5px solid var(--border); background: var(--card); color: var(--muted-foreground); font: inherit; line-height: 1; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 0.12s; }
+.gy-vf-plusbtn { width: 1.375rem; height: 1.375rem; }
+/* the × sits half over the card's top right corner; the open link stays clear of it, inside the card's padding */
+.gy-vf-x { position: absolute; z-index: 4; top: -0.375rem; right: -0.625rem; width: 1.25rem; height: 1.25rem; }
+/* hidden they take no pointer, so a hidden button never catches a click; hover on the card (the buttons are inside its wrapper), keyboard focus or an open picker bring them back, and a screen without hover keeps them showing */
+.gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-cardwrap:hover .gy-vf-x, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+/* its own rule: a browser without :has drops it and still shows the buttons on hover */
+.gy-vf-cardwrap:has(:focus-visible) .gy-vf-plusbtn, .gy-vf-cardwrap:has(:focus-visible) .gy-vf-x { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .gy-vf-plusbtn, .gy-vf-x { opacity: 1; pointer-events: auto; } }
+.gy-vf-plusbtn:focus-visible, .gy-vf-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
+.gy-vf-x:hover { color: var(--destructive, var(--orange)); border-color: var(--destructive, var(--orange)); }
 .gy-vf-plusbtn:hover { color: var(--primary); border-color: var(--primary); }
 .gy-vf-cardwrap:has([aria-expanded="true"]) { z-index: 7; }
 /* a bubble that opens below a mark must paint over the card beneath, so a card whose bubble is showing rises above its neighbours */
@@ -931,19 +940,18 @@ button.gy-badge:hover { color: var(--foreground); }
 .gy-vf-head { display: flex; align-items: center; gap: 0.5rem; min-height: 1.5rem; }
 .gy-vf-head > svg { flex: none; color: var(--muted-foreground); }
 .gy-vf-title { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gy-vf-tool { flex: none; display: inline-flex; border: 0; padding: 0; background: none; color: var(--muted-foreground); opacity: 0.55; cursor: pointer; border-radius: 0.25rem; }
+.gy-vf-tool { flex: none; display: inline-flex; text-decoration: none; border: 0; padding: 0; background: none; color: var(--muted-foreground); opacity: 0.55; cursor: pointer; border-radius: 0.25rem; }
 .gy-vf-tool:hover, .gy-vf-tool:focus-visible { opacity: 1; color: var(--foreground); }
 .gy-vf-tool:focus-visible, .gy-vf-mark:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
-/* The kind, fields, triggers and relationships on one line: the badges that fit stay whole and the one that does not is cut short. */
+/* The badges of a card sit on one line. */
 .gy-vf-badges { display: flex; align-items: center; gap: 0.25rem; }
 .gy-vf-badges-row { flex-wrap: nowrap; overflow: hidden; }
 .gy-vf-badge { display: inline-flex; align-items: center; gap: 0.25rem; flex-shrink: 0; white-space: nowrap; border-radius: 0.375rem; padding: 0.0625rem 0.375rem; background: var(--muted); color: var(--muted-foreground); font-size: 0.6875rem; line-height: 1.5; }
 .gy-vf-badge svg { flex-shrink: 0; }
-.gy-vf-badges-row .gy-vf-badge-shrink { flex-shrink: 1; min-width: 2.75rem; overflow: hidden; text-overflow: ellipsis; }
 /* The foot: what is true of the Data Mart at the left, what it is shared for and whose it is at the right. */
 .gy-vf-foot { display: flex; align-items: center; gap: 0.375rem; margin-top: auto; padding-top: 0.125rem; min-height: 1.1875rem; }
 .gy-vf-mark { position: relative; display: inline-flex; border: 0; padding: 0; background: none; font: inherit; cursor: help; outline: none; }
-button.gy-vf-mark { cursor: pointer; }
+a.gy-vf-mark { cursor: pointer; }
 .gy-vf-bubble {
   display: none; position: absolute; z-index: 30; left: 0; width: max-content; max-width: 14rem; max-height: 14rem; overflow: auto;
   border-radius: 0.5rem; padding: 0.5rem 0.625rem; background: color-mix(in oklab, var(--foreground) 95%, transparent); color: var(--background);
@@ -1035,3 +1043,5 @@ g[data-hover] > .gy-vf-handle { opacity: 1; pointer-events: all; }
 .gy-vf-danger { color: var(--destructive, var(--orange)); justify-self: start; }
 .gy-vf-form .gy-btn:focus-visible, .gy-vf-form input:focus-visible, .gy-vf-form select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 .gy-vf-form .gy-pick-search input:focus-visible { outline: none; }
+
+.gy-vf-hint-row { display: block; font-size: 0.6875rem; color: var(--muted-foreground); }

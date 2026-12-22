@@ -22,6 +22,14 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### 0.9.1
+
+1. On a funnel card the round + that adds a class and a new round × that removes the class show while you hover the card, focus it with the keyboard, or have the picker open. Both are centred in their circle, and on a touch screen they always show. The × sits on the top right corner, asks before it removes the class, moves focus to the next card, and is not on the goal card, on suggested cards, or for members.
+2. A card's badge row shows only the number of fields. The kind, trigger and relationship badges are gone.
+3. The open icon on a card, and the data quality shield, open the Data Mart's overview in a new browser tab and leave Settings and its unsaved changes where they are. On a host served over plain http, which cannot open tabs for a plugin, they open in place and ask first about unsaved changes.
+4. The + on a card now also lists the saved classes in the row below, marked "In the row below", and picking one links that class to the card. The row's own + Add class still lists only Data Marts that have no class anywhere.
+5. The canvas has a plain background, without dots.
+
 ### 0.9.0
 
 1. The Settings → Value flow tab is now named Funnel, and the Flow button on the canvas is named Funnel.
