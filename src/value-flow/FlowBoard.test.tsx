@@ -1104,6 +1104,15 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(onSelect).toHaveBeenCalledWith('tickets');
   });
 
+  it('a card whose quality mark is not a link carries the quality lines in its description, one with a link does not', () => {
+    board({ withOpen: false });
+    expect(described(within(row()).getByRole('button', { name: 'Support tickets' }))).toContain('Unknown. Data quality could not be read.');
+    expect(described(el('Users'))).toContain('Data quality checks passed');
+    cleanup();
+    board();
+    expect(described(within(row()).getByRole('button', { name: 'Support tickets' }))).not.toContain('Data quality could not be read');
+  });
+
   it('keeps only the open link and the quality link in the tab order, and the info marks out of it', () => {
     board();
     const users = el('Users');

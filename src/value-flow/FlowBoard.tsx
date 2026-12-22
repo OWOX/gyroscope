@@ -440,7 +440,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
         {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} slot={!placed && !!onOpen && !!projectId} />}
-        {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info)}</span>}
+        {info && <span id={`gy-vf-d-${c.id}`} className="gy-sr">{describeFacts(info, !!onOpen && !!projectId)}</span>}
       </>
     );
     // a card that is a button holds no link: the open link and the quality link sit beside it, over the places they have in the card

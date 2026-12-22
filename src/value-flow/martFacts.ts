@@ -161,10 +161,11 @@ export function martFacts(node: MartNode, summary: MartSummary | undefined, qual
 }
 
 /** The words of a card for assistive technology: what its badges, freshness, contexts, sharing and people say. The quality mark and the links speak for themselves. */
-export function describeFacts(f: MartFacts): string {
+/** `qualityIsLink` is true when the quality mark is a link whose name carries the lines, so they are not read twice. */
+export function describeFacts(f: MartFacts, qualityIsLink = true): string {
   const badges = [f.kind?.label, `${num(f.fields)} ${f.fields === 1 ? 'field' : 'fields'}`, f.triggers > 0 ? count(f.triggers, 'trigger') : undefined, f.relationships > 0 ? count(f.relationships, 'relationship') : undefined].filter(Boolean).join(', ');
   return [
-    `${badges}.`, ...f.freshness,
+    `${badges}.`, ...(f.quality && !qualityIsLink ? f.quality.lines : []), ...f.freshness,
     ...(f.contexts.length > 0 ? [`${count(f.contexts.length, 'context')}: ${f.contexts.map((c) => c.name).join(', ')}`] : []),
     ...(f.sharing ? [f.sharing] : []), ...f.people.map((p) => `${p.role}: ${p.who.map((w) => w.name).join(', ')}`),
   ].map((l) => (l.endsWith('.') ? l : `${l}.`)).join(' ');
