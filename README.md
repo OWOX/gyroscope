@@ -22,7 +22,7 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
-### Next
+### 0.9.2
 
 1. The class sheet's Metrics list starts with a "Unique count" row, "by <key>" in muted text, when the Data Mart can be counted. Checking it adds the unique count of the class's Data Mart, the same metric the class gets when it is created, with the class's date field and on the card while there is room. It has a plan picker like any checked row. A saved unique count of the class's key shows as this row, and the goal's own row takes its place when the goal is that count.
 2. In the Metrics list the checkbox, the name and the muted text now sit on one line, centred on each other.
