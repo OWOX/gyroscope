@@ -648,7 +648,7 @@ describe('removing a class', () => {
   test('a class in the row gets the row wording', () => {
     setup('x', {}, { classes: [cls('x', 'Loose', 'users', 0, [])], links: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Loose and its metrics are removed. Classes that led to it stay in the row.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Loose and its metrics will be removed.');
   });
 
   test('removes its links after confirming and says where the classes that lead to it go', () => {

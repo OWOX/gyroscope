@@ -1431,7 +1431,7 @@ describe('the controls on a card', () => {
   test('a class in the row gets the row wording in the Remove dialog, a tree card its own', () => {
     board();
     fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('Support tickets and its metrics are removed. Classes that led to it stay in the row.');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Support tickets and its metrics will be removed.');
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('The classes that lead to it move to the row below the canvas.');
@@ -1450,5 +1450,28 @@ describe('the controls on a card', () => {
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
     // Support tickets was last in board order, so focus goes to the row's + Add class
     expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add class' }));
+  });
+
+  test('a Remove dialog closes when its class is gone from the flow', () => {
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    rerender(<FlowBoard flow={{ ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets'), links: [] }} {...props} />);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    // the class coming back later does not bring the dialog back
+    rerender(<FlowBoard flow={flow} {...props} />);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  test('a refused removal leaves no focus move behind for a later change', () => {
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    // the parent refused: the flow is unchanged, then an unrelated change arrives
+    const later: FlowSettings = { ...flow, classes: flow.classes.map((c) => (c.id === 'partners' ? { ...c, name: 'Partners renamed' } : c)) };
+    rerender(<FlowBoard flow={later} {...props} />);
+    expect(document.activeElement).not.toBe(document.querySelector('[data-class-id="visitors"]'));
   });
 });

@@ -19,5 +19,7 @@ test('says where the classes that lead to it go, or keeps the short text', () =>
 
 test('a class that is in the row says so: nothing moves, the classes that led to it stay in the row', () => {
   const row: FlowSettings = { classes: [cls('c', 'C'), cls('x', 'X'), cls('y', 'Y')], links: [link('y', 'x')] };
-  expect(removalOf(row, row.classes[1]!, 'c')).toMatchObject({ title: 'Remove X?', text: 'X and its metrics are removed. Classes that led to it stay in the row.' });
+  expect(removalOf(row, row.classes[1]!, 'c')).toMatchObject({ title: 'Remove X?', text: 'X and its metrics will be removed. Classes that led to it stay in the row.' });
+  const alone: FlowSettings = { classes: [cls('c', 'C'), cls('x', 'X')], links: [] };
+  expect(removalOf(alone, alone.classes[1]!, 'c').text).toBe('X and its metrics will be removed.');
 });

@@ -170,6 +170,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   // the class a Remove button asked about; the removal is worked out from the flow as it is when confirmed
   const [askId, setAskId] = useState<string | null>(null);
   const focusAfter = useRef<string | 'add' | null>(null);
+  const removedId = useRef<string | null>(null);
   const canLink = !!pageLink && !!projectId;
   const [problem, setProblem] = useState<string | null>(null);
   const [arrow, setArrow] = useState<ArrowDrag | null>(null);
@@ -436,13 +437,18 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     if (!asked || !removal) return;
     const order = [...boardOrder(flow, criticalId), ...loose.map((c) => c.id)];
     focusAfter.current = order[order.indexOf(asked.id) + 1] ?? 'add';
+    removedId.current = asked.id;
     setAskId(null);
     onChange(removal.flow);
   };
   useEffect(() => {
+    // a dialog for a class that is gone has nothing left to ask
+    if (askId !== null && !flow.classes.some((c) => c.id === askId)) setAskId(null);
     const to = focusAfter.current;
     if (to === null) return;
     focusAfter.current = null;
+    // the removal was refused and the class is still here: no focus moves
+    if (removedId.current !== null && flow.classes.some((c) => c.id === removedId.current)) return;
     const el = to === 'add' ? null : document.querySelector<HTMLElement>(`[data-class-id="${to}"]`);
     (el ?? document.querySelector<HTMLElement>('.gy-vf-row .gy-vf-add'))?.focus();
   }, [flow]);

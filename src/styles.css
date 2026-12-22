@@ -925,7 +925,9 @@ button.gy-badge:hover { color: var(--foreground); }
 /* the × sits half over the card's top right corner; the open link stays clear of it, inside the card's padding */
 .gy-vf-x { position: absolute; z-index: 4; top: -0.375rem; right: -0.625rem; width: 1.25rem; height: 1.25rem; }
 /* hidden they take no pointer, so a hidden button never catches a click; hover on the card (the buttons are inside its wrapper), keyboard focus or an open picker bring them back, and a screen without hover keeps them showing */
-.gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-cardwrap:hover .gy-vf-x, .gy-vf-cardwrap:has(:focus-visible) .gy-vf-plusbtn, .gy-vf-cardwrap:has(:focus-visible) .gy-vf-x, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+.gy-vf-cardwrap:hover .gy-vf-plusbtn, .gy-vf-cardwrap:hover .gy-vf-x, .gy-vf-plusbtn[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+/* its own rule: a browser without :has drops it and still shows the buttons on hover */
+.gy-vf-cardwrap:has(:focus-visible) .gy-vf-plusbtn, .gy-vf-cardwrap:has(:focus-visible) .gy-vf-x { opacity: 1; pointer-events: auto; }
 @media (hover: none) { .gy-vf-plusbtn, .gy-vf-x { opacity: 1; pointer-events: auto; } }
 .gy-vf-plusbtn:focus-visible, .gy-vf-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--primary); }
 .gy-vf-x:hover { color: var(--destructive, var(--orange)); border-color: var(--destructive, var(--orange)); }

@@ -11,16 +11,15 @@ const FALLBACK_ORIGIN = 'https://app.owox.com';
 interface HostUi {
   link?: (path: string) => { href: string; onClick: (e: PageClick) => void } | undefined;
   openExternal?: (url: string) => Promise<void>;
-  navigate?: (path: string) => void;
 }
 
 /**
  * Links to OWOX pages. The sandbox blocks `target="_blank"` and the host's `openExternal` drops anything but https, so every primary click
  * and a middle click are taken over: an https page opens in a new tab through `openExternal`, whatever the modifier keys; on an http host the
- * page opens in place through the host's navigation, whose unsaved-changes guard asks first. The anchor keeps its real href, for copying.
+ * page opens in place through the app's own `navigate`, which asks about unsaved changes first and refuses during a save. The anchor keeps its real href, for copying.
  * The origin comes from the host's `ui.link`, then the context's `appOrigin`, then the Data Flow plugin's.
  */
-export function pageLinker(ui: HostUi | undefined, appOrigin?: string): PageLinker {
+export function pageLinker(ui: HostUi | undefined, appOrigin?: string, navigate?: (path: string) => void): PageLinker {
   return (path) => {
     const href = ui?.link?.(path)?.href ?? `${appOrigin ?? FALLBACK_ORIGIN}${path}`;
     const open = (e: PageClick) => {
@@ -31,7 +30,7 @@ export function pageLinker(ui: HostUi | undefined, appOrigin?: string): PageLink
         void ui.openExternal(href);
         return;
       }
-      if (ui?.navigate) { e.preventDefault(); ui.navigate(path); return; }
+      if (navigate) { e.preventDefault(); navigate(path); return; }
       ui?.link?.(path)?.onClick(e);
     };
     return {

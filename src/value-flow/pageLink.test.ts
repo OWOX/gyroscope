@@ -43,10 +43,12 @@ test('a middle click opens a new tab too, and another button does nothing', () =
 test('on an http host, which refuses openExternal, the page opens in place through the host navigation', () => {
   const openExternal = vi.fn(async () => undefined);
   const navigate = vi.fn();
+  const hostNavigate = vi.fn();
   const e = click();
-  pageLinker({ openExternal, navigate }, 'http://localhost:5173')(PATH).onClick(e);
+  pageLinker({ openExternal, navigate: hostNavigate } as never, 'http://localhost:5173', navigate)(PATH).onClick(e);
   expect(e.preventDefault).toHaveBeenCalled();
   expect(navigate).toHaveBeenCalledWith(PATH);
+  expect(hostNavigate).not.toHaveBeenCalled();
   expect(openExternal).not.toHaveBeenCalled();
 });
 
