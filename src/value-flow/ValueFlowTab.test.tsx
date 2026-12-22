@@ -146,7 +146,7 @@ test('clicking a card opens the class in a sheet titled with its name, and Escap
   setup();
   fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
   const sheet = screen.getByRole('dialog', { name: 'Buyers' });
-  expect(within(sheet).getByText('Class of the value tree')).toBeInTheDocument();
+  expect(within(sheet).getByText('Class of the funnel')).toBeInTheDocument();
   expect(within(sheet).getByText('panel b')).toBeInTheDocument();
   expect(document.querySelector('aside')).toBeNull();
   fireEvent.keyDown(sheet, { key: 'Escape' });

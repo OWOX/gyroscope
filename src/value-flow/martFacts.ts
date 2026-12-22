@@ -160,8 +160,10 @@ export function martFacts(node: MartNode, summary: MartSummary | undefined, qual
   };
 }
 
-/** The words of a card for assistive technology: what its badges, freshness, contexts, sharing and people say. The quality mark and the links speak for themselves. */
-/** `qualityIsLink` is true when the quality mark is a link whose name carries the lines, so they are not read twice. */
+/**
+ * The words of a card for assistive technology: what its badges, freshness, contexts, sharing and people say. The quality mark speaks for itself
+ * when it is drawn in the card with its lines as its name, or is a link; `qualityIsLink` is true then. Otherwise the description adds the lines.
+ */
 export function describeFacts(f: MartFacts, qualityIsLink = true): string {
   const badges = [f.kind?.label, `${num(f.fields)} ${f.fields === 1 ? 'field' : 'fields'}`, f.triggers > 0 ? count(f.triggers, 'trigger') : undefined, f.relationships > 0 ? count(f.relationships, 'relationship') : undefined].filter(Boolean).join(', ');
   return [

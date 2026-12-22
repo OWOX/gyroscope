@@ -427,7 +427,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           tab={view.tab}
           onTabChange={(t) => setRoute(ROUTES[t])}
           setup={setup.props}
-          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close, onOpenSetup) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} onOpenSetup={onOpenSetup} /> }}
+          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} /> }}
           schedules={{ schedules: ctx.schedules, model, settings }}
           onBack={() => guard(leaveSettings)}
           error={settingsError}

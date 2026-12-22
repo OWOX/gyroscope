@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useBelow } from './anchor';
 
-export interface SelectOption { value: string; label: string; disabled?: boolean; keywords?: string[]; group?: string }
+export interface SelectOption { value: string; label: string; disabled?: boolean; keywords?: string[]; group?: string; /** Small muted text under the label, read with it: why an option is off. */ hint?: string }
 
 /** How an option reads in the closed control and to a screen reader: "group · label". */
 export const optionText = (o: Pick<SelectOption, 'label' | 'group'>) => (o.group ? `${o.group} · ${o.label}` : o.label);
@@ -116,12 +116,13 @@ export function Select({ label, value, options: allOptions, className = '', inva
         <div id={`${id}-list`} role="listbox" aria-label={label} className="gy-combo-list gy-combo-flat" style={style} onMouseDown={(e) => e.preventDefault()}>
           {options.map((o, i) => (
             <div
-              key={o.value} id={optId(i)} role="option" data-value={o.value} aria-label={o.group ? optionText(o) : undefined} aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
+              key={o.value} id={optId(i)} role="option" data-value={o.value} aria-label={o.group || o.hint ? `${optionText(o)}${o.hint ? `, ${o.hint}` : ''}` : undefined} aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
               className={`gy-combo-opt${o.disabled ? ' gy-combo-off' : ''}${active === i ? ' gy-combo-active' : ''}`}
               onMouseEnter={() => { if (!o.disabled) { byKeys.current = false; setActiveValue(o.value); } }} onClick={() => pick(i)}
             >
               {o.group && <span className="gy-combo-group" aria-hidden="true">{o.group}</span>}
               <span className="gy-combo-label">{o.label}</span>
+              {o.hint && <span className="gy-combo-group" aria-hidden="true">{o.hint}</span>}
             </div>
           ))}
           {searchPlaceholder && options.length === 0 && <div role="status" className="gy-combo-empty">No matching options</div>}
