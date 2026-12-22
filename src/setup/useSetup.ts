@@ -16,6 +16,8 @@ import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
+import { fetchQuality, type QualitySummary } from '../owox/quality';
+import { withGoalClass } from '../value-flow/newClass';
 import { titleClasses } from '../value-flow/store';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
 import type { FlowMetric, FlowSettings } from '../value-flow/types';
@@ -26,24 +28,33 @@ export interface UseSetupArgs {
   now: () => Date; open?: (path: string) => void; onModel: (d: Derived, graph: Graph) => void;
 }
 
-/** What the Flow tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
+/** What the Funnel tab reads and edits; the edits stage next to the Setup picks and one Save writes both. */
 export interface ValueFlowState {
   /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
   saved: FlowSettings | null;
+  /** The plans and formats as stored under the legacy keys; a metric checked in the class sheet starts from its own. */
+  stored?: { plans: ProjectSettingsV5['plans']; formats: ProjectSettingsV5['formats'] };
   graph: Graph;
   /** Derived from the settings with the draft flow applied; null while that is blocked. */
   model: Model | null;
   skipped: string[];
   warnings: FlowWarning[];
   readOnly: boolean;
-  /** The ★ metric: the one whose fact is Setup's goal, in the draft flow. Null when the flow has none. */
+  /** The target metric: the one on the goal class whose fact is Setup's goal, in the draft flow. Null when the goal class has none. */
   target: string | null;
-  /** The effective goal (Setup's, picks applied): the ★ metric's fact, date field, plan and name are read from it, never from the flow. */
+  /** The effective goal (Setup's, picks applied): the target metric's fact, date field, plan and name are read from it, never from the flow. */
   goal: ProjectSettingsV5['goal'];
+  /** The data quality summary of each Data Mart, loaded with the tab's data and again on Refresh; null when the host refused or can't say. */
+  quality?: Map<string, QualitySummary> | null;
+  /** The project's id and how to open an OWOX page in the app, for the card's links; without them the cards have none. */
+  projectId?: string;
+  openPath?: (path: string) => void;
+  /** The goal as stored. It differs from `goal` while a goal pick waits for Save; absent means the same. */
+  savedGoal?: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
   edit: (next: FlowDraft) => void;
-  /** Stages a goal pick for the metric, as a click on its ★; admin only, ignored while saving. */
+  /** Stages a goal pick for the metric; admin only, ignored while saving. The Funnel tab no longer calls it. */
   setTarget: (metricId: string) => void;
   /** The tab calls this on mount: an admin with no saved flow stages the proposal. Members: nothing. */
   open: () => void;
@@ -85,7 +96,7 @@ const goalMetricIn = (flow: () => FlowSettings | null | undefined): FindMetric =
 };
 
 const actionOf = (row: Row | undefined, optionId: string, find: FindMetric): Action | undefined => {
-  // a ★ click on the Flow tab: the goal becomes that metric, with its own plan
+  // a goal pick from a flow metric: the goal becomes that metric, with its own plan
   if (optionId.startsWith('flow:')) {
     const m = row && find(optionId.slice(5));
     return m ? { kind: 'set', next: (s) => undismiss({ ...s, goal: { ...m.fact, alias: m.name, plan: m.plan } }, row.id) } : undefined;
@@ -117,6 +128,16 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const savingNow = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [quality, setQuality] = useState<Map<string, QualitySummary> | null>(null);
+  // the Funnel tab asks for the quality summaries when it opens, never for a page that doesn't show them
+  const funnelSeen = useRef(false);
+  const qualityOf = useRef<Loaded | null>(null);
+  /** Best effort and never awaited: a refusal or an older host leaves the quality icons out. Once per loaded set of Data Marts. */
+  const loadQuality = (l: Loaded) => {
+    if (qualityOf.current === l) return;
+    qualityOf.current = l;
+    void fetchQuality(latest.current.owox, l.graph.nodes.map((n) => n.id)).then((q) => { if (loadedNow.current === l) setQuality(q); });
+  };
   // set by a user pick: the next draft may name what that pick overrode; a reload or a prune never does
   // set by a Refresh that loaded: the next draft names the unsaved choices it no longer applies
   const refreshed = useRef(false);
@@ -130,7 +151,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const flowDraftNow = useRef<FlowDraft | null>(null);
   const setFlowDraft = (d: FlowDraft | null) => { flowDraftNow.current = d; setFlowDraftState(d); };
   const shownFlow = useRef<FlowDraft | null>(null);
-  // the flow a ★ pick looks its metric up in: the staged one, else the saved one, else the proposal for the loaded settings
+  // the flow a goal pick looks its metric up in: the staged one, else the saved one, else the proposal for the loaded settings
   const fallback = useRef<{ loaded: Loaded; flow: FlowSettings } | null>(null);
   const rawFlow = (l: Loaded): FlowSettings => {
     const own = flowDraftNow.current?.flow ?? l.settings.flow;
@@ -192,7 +213,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const [{ settings: stored }, graph] = await Promise.all([loadSetup(store), loadGraph(owox)]);
       // a class always shows its Data Mart's current title, whatever it was saved under; the saved baseline carries it too, so that alone is no unsaved change
       const titleOf = (martId: string) => graph.nodes.find((n) => n.id === martId)?.title;
-      const flow = titleClasses(stored.flow, titleOf);
+      // the goal's Data Mart always has a class; one added here is part of the baseline, so it is no unsaved change until a real save stores it
+      const flow = withGoalClass(titleClasses(stored.flow, titleOf), stored, graph);
       const settings = flow === stored.flow ? stored : { ...stored, flow };
       const sug = await loadSuggestions(store).catch(() => null);
       if (id !== runId.current) return;
@@ -205,8 +227,10 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       if (refresh) { setMessage(null); refreshed.current = true; }
       // a staged draft is retitled too, so a Refresh after a rename adds no change and never shows the old title
       const staged = flowDraftNow.current;
-      if (staged) { const named = titleClasses(staged.flow, titleOf); if (named !== staged.flow) setFlowDraft({ ...staged, flow: named }); }
+      if (staged) { const next = withGoalClass(titleClasses(staged.flow, titleOf), stored, graph, flow); if (next !== staged.flow) setFlowDraft({ ...staged, flow: next }); }
       hold(l);
+      // once the Funnel tab has been opened, a Refresh brings its quality icons up to date too
+      if (funnelSeen.current) loadQuality(l);
       onModel(derived, graph);
       setLoading(false);
       void runAi(l, replay(l, picksNow.current).settings);
@@ -467,12 +491,15 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     onOpen: args.open && ((path) => latest.current.open?.(path)),
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
-    draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
-    target: flow.target, goal: flow.applied.goal,
+    draft: flow.shown, saved: flow.saved, stored: { plans: loaded.settings.plans, formats: loaded.settings.formats }, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
+    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal, quality, projectId: args.projectId, openPath: args.open,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
-    open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
-    notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the value flow yet." : null,
+    open: () => {
+      funnelSeen.current = true;
+      if (loadedNow.current) loadQuality(loadedNow.current);
+      if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
+    notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the funnel yet." : null,
   } : null;
   return { props, settings: loaded?.settings ?? null, reload, valueFlow };
 }

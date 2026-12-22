@@ -188,7 +188,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
   }, [setup.props.dirty, leaving]);
   // the host warns on its own exits (sidebar, Back, closing the tab) once it offers setUnsaved
   const changes = setup.props.dirty;
-  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Flow.` : null;
+  const unsavedNote = changes > 0 ? `You have ${changes} unsaved ${changes === 1 ? 'change' : 'changes'} in Setup and Funnel.` : null;
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (unsavedNote === told.current) return;
@@ -273,7 +273,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     () => (model && savedFlow ? { flow: savedFlow, goal, model, visibleIds: visible, details: detailsNow, blendables: blendablesNow } : null),
     [model, savedFlow, goal, visible, detailsNow, blendablesNow],
   );
-  const blocker = model ? (setup.settings === null ? 'Loading the value flow…' : flowBlocker({ range: !!range, ctx: shownCtx })) : null;
+  const blocker = model ? (setup.settings === null ? 'Loading the funnel…' : flowBlocker({ range: !!range, ctx: shownCtx })) : null;
   // Flow turns off when a check starts failing (blocker null -> set); a saved flow that opens blocked just shows unpressed until the check passes.
   // The first evaluation once the model, schemas and access check are in only seeds the previous blocker.
   const prevBlocker = useRef<string | null | undefined>(undefined);
@@ -388,7 +388,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
     const id = focusAfterPick.current;
     if (!id || !range) return;
     const el = document.querySelector<HTMLElement>(`[data-class-id="${id}"]`);
-    if (el) { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); } else document.querySelector<HTMLElement>('button[aria-label="Flow"], .gy-flow-btn')?.focus();
+    if (el) { if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); } else document.querySelector<HTMLElement>('button[aria-label="Funnel"], .gy-flow-btn')?.focus();
     focusAfterPick.current = null;
   }, [range, model]);
   const saveSettingsAndLeave = async (s: ViewSettings, discardSetup = false) => {
@@ -427,7 +427,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
           tab={view.tab}
           onTabChange={(t) => setRoute(ROUTES[t])}
           setup={setup.props}
-          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close, onOpenSetup) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} onOpenSetup={onOpenSetup} /> }}
+          valueFlow={setup.valueFlow && { state: setup.valueFlow, martIcons: setup.props.martIcons ?? {}, panel: (id, close) => <ClassPanel key={id} state={setup.valueFlow!} classId={id} onClose={close} /> }}
           schedules={{ schedules: ctx.schedules, model, settings }}
           onBack={() => guard(leaveSettings)}
           error={settingsError}

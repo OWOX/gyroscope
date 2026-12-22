@@ -81,7 +81,7 @@ describe('cleanFlowPrefs', () => {
       collapsed: [{ classId: 'O', key: 'paid' }],
       rules: [inc],
     });
-    // C has no metric a flow can add up, gone is no class, and S's gone stack goes but its metric stays; a gone metric drops the whole step
+    // C has no metric a funnel can add up, gone is no class, and S's gone stack goes but its metric stays; a gone metric drops the whole step
     expect(cleanFlowPrefs(goneMetric, model, details).steps.S).toBeUndefined();
   });
   it('keeps what it cannot check: a class with no detail', () => {

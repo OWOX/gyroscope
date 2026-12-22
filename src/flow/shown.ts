@@ -40,7 +40,7 @@ function stepProblem(cls: FlowClass, ctx: ShownCtx, t: Tree): string | null {
   if (!t.depth.has(cls.id)) return `${cls.name} isn't in the tree`;
   if (!ctx.model.classes.some((c) => c.id === mart)) return `${cls.name} isn't on the canvas`;
   if ((ctx.visibleIds && !ctx.visibleIds.has(mart)) || (ctx.details && !ctx.details.has(mart))) return `You don't have access to ${cls.name}`;
-  if (ctx.details && defaultMetric(mart, ctx.model, ctx.details.get(mart), cls) === null) return `${cls.name} has no metric a flow can add up`;
+  if (ctx.details && defaultMetric(mart, ctx.model, ctx.details.get(mart), cls) === null) return `${cls.name} has no metric a funnel can add up`;
   return null;
 }
 
@@ -142,7 +142,7 @@ export function resolveShown(saved: string[] | null, ctx: ShownCtx): { ids: stri
 
 /** Why a class can't be added to `shown`, or null. */
 export function addProblem(shown: string[], id: string, ctx: ShownCtx): string | null {
-  if (shown.length >= FLOW_MAX) return `A flow takes up to ${FLOW_MAX} classes`;
+  if (shown.length >= FLOW_MAX) return `A funnel takes up to ${FLOW_MAX} classes`;
   const t = treeOf(ctx);
   const cls = t.byMart.get(id);
   if (!cls) return `You don't have access to ${id}`;
@@ -151,14 +151,14 @@ export function addProblem(shown: string[], id: string, ctx: ShownCtx): string |
   const gap = firstGap([...shown, id], ctx, t);
   if (!gap) return null;
   const fix = between(gap.a, gap.b, ctx, t).find((c) => shown.length + 1 < FLOW_MAX && !shown.includes(c.entityMartId) && stepProblem(c, ctx, t) === null && firstGap([...shown, id, c.entityMartId], ctx, t) === null);
-  return fix ? `${noRelationship(gap)}. Show ${fix.name} to connect them` : `${noRelationship(gap)}, so the flow can't join them`;
+  return fix ? `${noRelationship(gap)}. Show ${fix.name} to connect them` : `${noRelationship(gap)}, so the funnel can't join them`;
 }
 
 /** Why a class can't be removed from `shown`, or null. */
 export function removeProblem(shown: string[], id: string, ctx: ShownCtx): string | null {
-  if (shown.length <= FLOW_MIN) return `A flow needs ${FLOW_MIN} or more classes`;
+  if (shown.length <= FLOW_MIN) return `A funnel needs ${FLOW_MIN} or more classes`;
   const gap = firstGap(shown.filter((x) => x !== id), ctx, treeOf(ctx));
-  return gap ? `${noRelationship(gap)}, so the flow can't join them` : null;
+  return gap ? `${noRelationship(gap)}, so the funnel can't join them` : null;
 }
 
 /** The tree's classes that aren't shown, in board order, for the Add menu. */
@@ -172,16 +172,16 @@ export function addOptions(shown: string[], ctx: ShownCtx): { id: string; name: 
 
 /** Why the Flow button is off, or null. */
 export function flowBlocker(a: { range: boolean; ctx: ShownCtx | null }): string | null {
-  if (!a.range) return 'Pick a date range to see a flow';
-  if (!a.ctx) return "An admin hasn't set up the value flow yet";
+  if (!a.range) return 'Pick a date range to see a funnel';
+  if (!a.ctx) return "An admin hasn't set up the funnel yet";
   const { ctx } = a;
   const t = treeOf(ctx);
-  if (!t.critical) return 'The value flow has no Company level critical class yet';
+  if (!t.critical) return 'The funnel has no goal yet. An admin sets the critical number in Setup.';
   const own = stepProblem(t.critical, ctx, t);
   if (own) return own;
   const causes = causesOf(ctx.flow, t.critical.id, t.critical.id);
   const first = causes[0];
   if (!first) return `Nothing leads to ${t.critical.name} yet`;
   if (defaultShown(ctx).length >= FLOW_MIN) return null;
-  return stepProblem(first, ctx, t) ?? `${first.name} and ${t.critical.name} have no relationship, so the flow can't join them`;
+  return stepProblem(first, ctx, t) ?? `${first.name} and ${t.critical.name} have no relationship, so the funnel can't join them`;
 }

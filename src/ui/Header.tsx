@@ -44,7 +44,7 @@ export function FlowButton({ on, blocker, onToggle }: { on: boolean; blocker: st
   const tip = useId();
   const button = (
     <button type="button" className="gy-btn gy-btn-icon gy-flow-btn" aria-pressed={on} disabled={!!blocker} aria-describedby={blocker ? tip : undefined} onClick={onToggle}>
-      <SankeyIcon size={16} />Flow
+      <SankeyIcon size={16} />Funnel
     </button>
   );
   if (!blocker) return button;

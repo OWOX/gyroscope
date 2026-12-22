@@ -4,7 +4,7 @@ import type { Blendable, MartDetail, SchemaField } from '../owox/sources';
 
 export interface MartNode {
   id: string; title: string;
-  contexts: { id: string; name: string }[];
+  contexts: { id: string; name: string; icon?: string | null }[];
   detail: MartDetail;
   blendable: Blendable;
 }

@@ -2,8 +2,12 @@ import { act, cleanup, createEvent, fireEvent, render, screen, within } from '..
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import { FlowBoard } from './FlowBoard';
+import { mentionedMarts } from './mentions';
 import { depths, leadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
+
+vi.mock('./mentions', async (orig) => { const m = await orig<typeof import('./mentions')>(); return { ...m, mentionedMarts: vi.fn(m.mentionedMarts) }; });
+beforeEach(() => { vi.mocked(mentionedMarts).mockClear(); });
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
 const mart = (id: string) => fxMart(id, [pk(`${id}_id`), fxField('date', 'DATE')], [], `${id}_id`);
@@ -33,12 +37,12 @@ const flow: FlowSettings = {
 const dataTransfer = () => ({ setData: vi.fn(), getData: vi.fn(), effectAllowed: '', dropEffect: '' });
 const el = (name: string) => screen.getByRole('treeitem', { name: new RegExp(`^${name}`) });
 
-const setup = (over: { flow?: FlowSettings; criticalId?: string | null; readOnly?: boolean } = {}) => {
+const setup = (over: { flow?: FlowSettings; criticalId?: string | null; readOnly?: boolean; graph?: typeof graph } = {}) => {
   const onChange = vi.fn();
   const onSelect = vi.fn();
   render(
     <FlowBoard
-      flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId={over.criticalId === undefined ? 'revenue' : over.criticalId} graph={graph} warnings={[]}
+      flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId={over.criticalId === undefined ? 'revenue' : over.criticalId} graph={over.graph ?? graph} warnings={[]}
       readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}} onSelect={onSelect} onChange={onChange}
     />,
   );
@@ -105,14 +109,20 @@ it('the critical class card cannot be dragged', () => {
 });
 
 const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
+const ROW = 'Not in the funnel';
+const row = () => screen.getByRole('region', { name: ROW });
+/** The same Data Marts, with descriptions that mention Spare by title, Partners by link, and Tickets and Ads, which are classes already. */
+const described = (over: { projectDescription?: string | null; contexts?: string[] } = {}) => ({
+  ...graph,
+  inputs: { ...graph.inputs, projectDescription: over.projectDescription === undefined ? 'We care about Spare and [partners](https://x.io/ui/p/data-marts/partners/overview).' : over.projectDescription, contexts: (over.contexts ?? ['Tickets and Ads are here.']).map((d, i) => ({ id: `c${i}`, name: `C${i}`, description: d })) },
+});
 
-it('dropping on the free zone takes the class and its causes out of the tree', () => {
+it('dropping on the row below the canvas takes the class and its causes out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
-  fireEvent.dragOver(zone, { dataTransfer: dt });
-  fireEvent.drop(zone, { dataTransfer: dt });
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  fireEvent.drop(row(), { dataTransfer: dt });
   const out = next(onChange);
   expect(unplaced(out, 'revenue').map((c) => c.id).sort()).toEqual(['ads', 'emails', 'tickets', 'visitors']);
   expect(out.links.map((l) => l.id)).toContain('ads-visitors');
@@ -120,14 +130,14 @@ it('dropping on the free zone takes the class and its causes out of the tree', (
   expect(depths(out, 'revenue').has('users')).toBe(true);
 });
 
-it('a drop anywhere on the canvas outside a placed card takes the class out of the tree', () => {
+it('a drop on empty canvas no longer takes a class out of the tree', () => {
   const { onChange } = setup();
   const dt = dataTransfer();
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
   fireEvent.dragOver(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
   fireEvent.drop(screen.getByRole('tree', { name: 'Value tree' }), { dataTransfer: dt });
-  expect(onChange).toHaveBeenCalledTimes(1);
-  expect(leadsTo(next(onChange), 'visitors')).toBeNull();
+  fireEvent.drop(canvas(), { dataTransfer: dt });
+  expect(onChange).not.toHaveBeenCalled();
 });
 
 it('a drop on a placed card links it and does not also unlink it from the canvas', () => {
@@ -137,33 +147,26 @@ it('a drop on a placed card links it and does not also unlink it from the canvas
   expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('visitors');
 });
 
-it('the critical class is never unlinked by a drop on the canvas', () => {
+it('the critical class is never taken out of the tree by a drop on the row', () => {
   const { onChange } = setup();
-  fireEvent.drop(canvas(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
+  fireEvent.drop(row(), { dataTransfer: { ...dataTransfer(), getData: () => 'revenue' } });
   expect(onChange).not.toHaveBeenCalled();
 });
 
-it('the free zone shows a dashed outline while a drop on the canvas is possible and the pointer is off the cards', () => {
+it('the row shows a dashed outline while a card of the tree is dragged over it, and not for a card already in it', () => {
   setup();
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
   const dt = dataTransfer();
-  expect(zone).not.toHaveAttribute('data-drop');
+  expect(row()).not.toHaveAttribute('data-drop');
   fireEvent.dragStart(el('Visitors'), { dataTransfer: dt });
-  expect(zone).not.toHaveAttribute('data-drop');
-  fireEvent.dragOver(canvas(), { dataTransfer: dt });
-  expect(zone).toHaveAttribute('data-drop');
-  fireEvent.dragOver(el('Users'), { dataTransfer: dt });
-  expect(zone).not.toHaveAttribute('data-drop');
+  expect(row()).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  expect(row()).toHaveAttribute('data-drop');
+  fireEvent.dragLeave(row(), { dataTransfer: dt });
+  expect(row()).not.toHaveAttribute('data-drop');
   fireEvent.dragEnd(el('Visitors'));
-  expect(zone).not.toHaveAttribute('data-drop');
-});
-
-it('the free zone shows no outline when the dragged class is already free', () => {
-  setup();
-  const dt = dataTransfer();
   fireEvent.dragStart(screen.getByRole('button', { name: 'Support tickets' }), { dataTransfer: dt });
-  fireEvent.dragOver(canvas(), { dataTransfer: dt });
-  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).not.toHaveAttribute('data-drop');
+  fireEvent.dragOver(row(), { dataTransfer: dt });
+  expect(row()).not.toHaveAttribute('data-drop');
 });
 
 it('a drop on a card\'s + button or on its wrapper links the class and does not unlink it', () => {
@@ -177,36 +180,148 @@ it('a drop on a card\'s + button or on its wrapper links the class and does not 
   expect(leadsTo(next(onChange), 'partners')?.to.classId).toBe('users');
 });
 
-it('the free zone holds the dashed Add class card, and the toolbar has no Add class button', () => {
+it('the canvas holds only the tree, and the row below it has a heading, the saved unplaced classes and the dashed Add class card', () => {
   setup();
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(zone).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
+  expect(canvas()).not.toContainElement(row());
+  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
+  expect(row().querySelector('h3, h4')).toHaveTextContent('Mentioned in contexts and the project description');
+  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Support tickets', '+ Add class']);
+  expect(within(row()).getByRole('button', { name: '+ Add class' })).toHaveClass('gy-vf-add');
   expect(screen.getAllByRole('button', { name: '+ Add class' })).toHaveLength(1);
-  expect(document.querySelector('.gy-vf-bar')!.querySelector('.gy-vf-addwrap')).toBeNull();
-  expect(zone.querySelector('h4')).toBeNull();
-  expect(canvas()).toContainElement(zone);
+  expect(document.querySelector('.gy-vf-bar')).toBeNull();
 });
 
-it('the free zone is there for an editor even when every class is placed', () => {
+it('the row is there for an editor even when every class is placed', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all });
-  const zone = screen.getByRole('region', { name: 'Not in the tree yet' });
   expect(screen.queryByRole('list')).toBeNull();
-  expect(within(zone).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
+  expect(within(row()).getByRole('button', { name: '+ Add class' })).toBeInTheDocument();
 });
 
-it('a tray card counts the classes that come with it', () => {
+it('a class taken out of the tree is in the row with the classes that lead to it', () => {
   const { onChange } = setup();
-  drag(el('Visitors'), screen.getByRole('region', { name: 'Not in the tree yet' }));
+  drag(el('Visitors'), row());
   const out = next(onChange);
-  expect(out.links.find((l) => l.from.classId === 'visitors')).toBeUndefined();
   cleanup();
   setup({ flow: out });
-  const list = screen.getByRole('list');
-  const cards = within(list).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-  expect(cards).toEqual(['Visitors', 'Support tickets']);
-  expect(within(list).getByText('+2 causes')).toBeInTheDocument();
-  expect(within(list).queryByText(/\+\d+ cause/, { selector: '[aria-label="Support tickets"] *' })).toBeNull();
+  expect(within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Support tickets', '+ Add class']);
+});
+
+describe('suggested Data Marts', () => {
+  const names = () => within(row()).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+  const suggested = (name: string) => within(row()).getByRole('button', { name });
+
+  it('follow the saved classes in the row, in the order of the descriptions, and come before the Add class card', () => {
+    setup({ graph: described() });
+    // Partners, Tickets and Ads have a class already
+    expect(names()).toEqual(['Support tickets', 'Spare, suggested', '+ Add class']);
+  });
+
+  it('come in the order of the descriptions: the project first, then each context, each by first position', () => {
+    const small: FlowSettings = { classes: [flow.classes.find((c) => c.id === 'revenue')!], links: [] };
+    const g = described({ projectDescription: 'Users first, then [partners](https://x.io/ui/p/data-marts/partners/overview).', contexts: ['Spare, and Visitors before it? No, Visitors after Spare.', 'Emails, suggested'] });
+    setup({ flow: small, graph: g });
+    expect(names()).toEqual(['Users, suggested', 'Partners, suggested', 'Spare, suggested', 'Visitors, suggested', 'Emails, suggested', '+ Add class']);
+  });
+
+  it('are a class card with a dashed border, the same badges and no label for its state', () => {
+    setup({ graph: described() });
+    const spare = suggested('Spare, suggested');
+    expect(spare).toHaveAttribute('data-suggested');
+    expect(spare.querySelector('.gy-vf-head svg')).not.toBeNull();
+    expect(spare.querySelector('.gy-vf-badges .gy-vf-badge')).toHaveTextContent('2 fields');
+    expect(suggested('Support tickets')).not.toHaveAttribute('data-suggested');
+  });
+
+  it('list a Data Mart only when it can define a class and has no class yet', () => {
+    const marts = ids.map(mart);
+    const bare = fxMart('bare', [fxField('x', 'STRING')]);
+    const g = { ...fxGraph([...marts, bare]), };
+    g.inputs = { ...g.inputs, projectDescription: 'Bare, Spare and Users.', contexts: [] };
+    setup({ graph: g });
+    expect(names()).toEqual(['Support tickets', 'Spare, suggested', '+ Add class']);
+  });
+
+  it('become a class that leads to the card they are dropped on', () => {
+    const { onChange } = setup({ graph: described() });
+    drag(suggested('Spare, suggested'), el('Users'));
+    const out = next(onChange);
+    const added = out.classes.find((c) => c.entityMartId === 'spare')!;
+    expect(added.name).toBe('Spare');
+    expect(added.metrics.map((m) => m.id)).toEqual(['spare:spare_id:COUNT_DISTINCT']);
+    expect(leadsTo(out, added.id)?.to.classId).toBe('users');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('dropped on the row, or on the canvas, change nothing', () => {
+    const { onChange } = setup({ graph: described() });
+    drag(suggested('Spare, suggested'), row());
+    drag(suggested('Spare, suggested'), screen.getByRole('tree', { name: 'Value tree' }));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('become a class on a click and open its sheet, and stay in the row', () => {
+    const { onChange, onSelect } = setup({ graph: described() });
+    fireEvent.click(suggested('Spare, suggested'));
+    const out = next(onChange);
+    const added = out.classes.find((c) => c.entityMartId === 'spare')!;
+    expect(leadsTo(out, added.id)).toBeNull();
+    expect(onSelect).toHaveBeenCalledWith(added.id);
+    cleanup();
+    setup({ flow: out, graph: described() });
+    expect(names()).toEqual(['Support tickets', 'Spare', '+ Add class']);
+    expect(suggested('Spare')).not.toHaveAttribute('data-suggested');
+  });
+
+  it('become a class on Enter and on Space too', () => {
+    for (const key of ['Enter', ' ']) {
+      const { onChange, onSelect } = setup({ graph: described() });
+      fireEvent.keyDown(suggested('Spare, suggested'), { key });
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      cleanup();
+    }
+  });
+
+  it('a member sees them and can neither drag nor click one into a class', () => {
+    const { onChange, onSelect } = setup({ graph: described(), readOnly: true });
+    const cards = [...row().querySelectorAll('[data-class-id]')];
+    expect(cards.map((c) => c.querySelector('.gy-vf-title')!.textContent)).toEqual(['Support tickets', 'Spare']);
+    // the read-only suggestion is a labelled group inside a list item
+    const spare = within(row()).getByText('Spare').closest('[data-class-id]') as HTMLElement;
+    expect(spare).toHaveAttribute('role', 'group');
+    expect(spare).toHaveAttribute('aria-label', 'Spare, suggested');
+    expect(spare.closest('[role="listitem"]')).not.toBeNull();
+    expect(spare).not.toHaveAttribute('draggable');
+    fireEvent.click(spare);
+    fireEvent.keyDown(spare, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('are named "<name>, suggested" for assistive technology while the visible text stays the name', () => {
+    setup({ graph: described() });
+    const spare = suggested('Spare, suggested');
+    expect(spare.querySelector('.gy-vf-title')).toHaveTextContent(/^Spare$/);
+    expect(within(row()).getByRole('button', { name: 'Support tickets' })).toBeInTheDocument();
+  });
+
+  it('are not searched for again when the board rerenders with the same descriptions', () => {
+    const g = described();
+    const props = { flow, target: null, criticalId: 'revenue', graph: g, warnings: [], readOnly: false, selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange: vi.fn() };
+    const { rerender } = render(<FlowBoard {...props} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(1);
+    rerender(<FlowBoard {...props} flow={{ ...flow }} selectedId="users" />);
+    rerender(<FlowBoard {...props} flow={{ ...flow, classes: [...flow.classes] }} onSelect={vi.fn()} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(1);
+    rerender(<FlowBoard {...props} graph={described({ projectDescription: 'Spare' })} />);
+    expect(mentionedMarts).toHaveBeenCalledTimes(2);
+  });
+
+  it('are none when nothing is mentioned', () => {
+    setup({ graph: described({ projectDescription: null, contexts: [] }) });
+    expect(names()).toEqual(['Support tickets', '+ Add class']);
+  });
 });
 
 it('dropping a tray card on a class puts it in the tree', () => {
@@ -228,24 +343,6 @@ it('the upper and lower thirds of a sibling reorder; the middle leads to it', ()
   vi.spyOn(first, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 90, bottom: 190, left: 0, right: 0, width: 0, x: 0, y: 100, toJSON() {} } as DOMRect);
   drag(el('Emails'), first, 105);
   expect(next(onChange).classes.find((c) => c.id === 'emails')!.order).toBe(0);
-});
-
-it('a card names its key fields, joined by +, or says there is no primary key', () => {
-  const three = fxGraph([
-    fxMart('one', [pk('users_id'), fxField('date', 'DATE')], [], 'users_id'),
-    fxMart('two', [pk('month'), pk('customer_id'), fxField('date', 'DATE')], [], ['month', 'customer_id']),
-    fxMart('none', [fxField('x', 'STRING')]),
-    fxMart('lost', [pk('month'), fxField('customer_id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' }), fxField('date', 'DATE')]),
-    fxMart('allgone', [fxField('month', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' }), fxField('date', 'DATE')]),
-  ]);
-  const f: FlowSettings = { classes: ['one', 'two', 'none', 'lost', 'allgone'].map((id, i) => cls(id, id, i, { metrics: [] })), links: [link('one', 'two'), link('two', 'none'), link('lost', 'none'), link('allgone', 'none')] };
-  render(<FlowBoard flow={f} target={null} criticalId="none" graph={three} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
-  expect(within(el('one')).getByText(/· ID users_id$/)).toBeInTheDocument();
-  expect(within(el('two')).getByText(/· ID month \+ customer_id$/)).toBeInTheDocument();
-  expect(within(el('none')).getByText(/· no primary key$/)).toBeInTheDocument();
-  // a composite key that lost a part is not named by what survives; a single key shows as it always did
-  expect(within(el('lost')).getByText(/· no primary key$/)).toBeInTheDocument();
-  expect(within(el('allgone')).getByText(/· ID month$/)).toBeInTheDocument();
 });
 
 it('the Add class picker offers a two-key Data Mart and adds it with a unique count, and hides one with no key', () => {
@@ -323,26 +420,51 @@ it('+ on a card adds a class that leads to it', () => {
 
 it('shows the slot and no tree when there is no critical class', () => {
   setup({ criticalId: null });
-  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
+  expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(screen.queryAllByRole('treeitem')).toHaveLength(0);
   expect(screen.getByRole('list')).toBeInTheDocument();
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Revenue', 'Support tickets']);
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Ad campaigns', 'Emails', 'Visitors', 'Users', 'Partners', 'Revenue', 'Support tickets']);
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
-it('labels the critical class', () => {
+it('the goal card is the rightmost and carries no label, only what every card shows', () => {
   setup();
-  expect(within(el('Revenue')).getByText('Company level critical class')).toBeInTheDocument();
-  expect(within(el('Users')).queryByText('Company level critical class')).toBeNull();
+  const col = (name: string) => Number((el(name).parentElement as HTMLElement).style.gridColumnStart);
+  expect(['Ad campaigns', 'Visitors', 'Users', 'Partners'].every((n) => col(n) < col('Revenue'))).toBe(true);
+  expect(el('Revenue')).toHaveTextContent(/^Revenue2 fields/);
 });
 
-it('marks recommended metrics and counts recommended dimensions', () => {
+it('a card shows no metrics, star or recommended tick, even when its class has metrics', () => {
   setup();
   const users = el('Users');
-  expect(within(users).getByTitle('Recommended')).toHaveAttribute('aria-label', 'Recommended');
-  expect(within(users).getByText('2 recommended dimensions')).toBeInTheDocument();
-  expect(within(el('Partners')).getByText('1 recommended dimension')).toBeInTheDocument();
-  expect(within(el('Emails')).queryByText(/recommended/)).toBeNull();
+  expect(within(users).queryByText('New users')).toBeNull();
+  expect(within(users).queryByTitle('Recommended')).toBeNull();
+  expect(within(users).queryByTitle('Target metric')).toBeNull();
+  expect(within(users).queryByText(/recommended/)).toBeNull();
+  expect(within(el('Revenue')).queryByText('★')).toBeNull();
+});
+
+it('counts a Data Mart\'s own fields, not disconnected or hidden ones', () => {
+  const m = fxMart('spare', [fxField('a', 'STRING'), fxField('b', 'STRING', { status: 'DISCONNECTED' }), fxField('c', 'STRING', { isHiddenForReporting: true }), fxField('d', 'STRING')]);
+  const g = fxGraph([...ids.slice(0, 7).map(mart), m]);
+  const f: FlowSettings = { classes: [cls('revenue', 'Revenue', 0), cls('spare', 'Spare', 0)], links: [link('spare', 'revenue')] };
+  render(<FlowBoard flow={f} target={null} criticalId="revenue" graph={g} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} onSelect={vi.fn()} onChange={vi.fn()} />);
+  expect(el('Spare').querySelector('.gy-vf-badge')).toHaveTextContent('2 fields');
+});
+
+it('free and placed cards share one layout', () => {
+  const out = flow;
+  setup({ flow: { ...out, links: out.links.filter((l) => l.from.classId !== 'ads') } });
+  const free = screen.getByRole('button', { name: 'Ad campaigns' });
+  expect(free.querySelector('.gy-vf-head')).not.toBeNull();
+  expect(free.querySelector('.gy-vf-badges')).not.toBeNull();
+  expect(free.querySelector('.gy-vf-foot')).not.toBeNull();
+  expect(free.className).toBe(el('Users').className.replace(' gy-vf-on', '').replace(' gy-vf-top', ''));
+});
+
+it('tree columns have a fixed card width, so a lone card does not stretch', () => {
+  setup();
+  expect((document.querySelector('.gy-vf-cols') as HTMLElement).style.gridTemplateColumns).toBe('repeat(4, 15rem)');
 });
 
 it('a member cannot drag or add', () => {
@@ -352,13 +474,13 @@ it('a member cannot drag or add', () => {
   expect(screen.queryByRole('button', { name: '+ Add class' })).toBeNull();
   fireEvent.dragStart(el('Users'), { dataTransfer: dataTransfer() });
   expect(el('Users')).not.toHaveAttribute('data-dim');
-  expect(screen.getByRole('region', { name: 'Not in the tree yet' })).toBeInTheDocument();
+  expect(row()).toBeInTheDocument();
 });
 
-it('a member with nothing unplaced sees no free zone', () => {
+it('a member with nothing unplaced and nothing mentioned sees no row', () => {
   const all: FlowSettings = { ...flow, classes: flow.classes.filter((c) => c.id !== 'tickets') };
   setup({ flow: all, readOnly: true });
-  expect(screen.queryByRole('region', { name: 'Not in the tree yet' })).toBeNull();
+  expect(screen.queryByRole('region', { name: ROW })).toBeNull();
 });
 
 it('is a tree for assistive technology', () => {
@@ -389,7 +511,6 @@ describe('arrow handles', () => {
   const move = (target: Element | null, x = 40, y = 40) => { pointerOver(target); fireEvent.pointerMove(document, { clientX: x, clientY: y, pointerId: 1, buttons: 1 }); };
   const release = () => fireEvent.pointerUp(document, { clientX: 40, clientY: 40, pointerId: 1 });
   const canvas = () => document.querySelector('.gy-vf-canvas') as HTMLElement;
-
   it('an editor gets a handle at both ends of every arrow, a member none', () => {
     setup();
     expect(document.querySelectorAll('[data-handle="start"]')).toHaveLength(5);
@@ -440,6 +561,30 @@ describe('arrow handles', () => {
     expect(unplaced(g, 'revenue').map((c) => c.id)).toEqual(expect.arrayContaining(['users', 'visitors', 'ads', 'emails', 'tickets']));
   });
 
+  it('an arrow end dropped on a suggested card changes nothing, and suggested cards are dimmed while it is held', () => {
+    for (const end of ['start', 'end'] as const) {
+      const { onChange } = setup({ graph: described() });
+      const spare = cardEl('suggest:spare');
+      grab('ads-visitors', end);
+      move(spare);
+      expect(spare).toHaveAttribute('data-dim');
+      expect(spare).not.toHaveAttribute('data-drop');
+      release();
+      expect(onChange).not.toHaveBeenCalled();
+      cleanup();
+    }
+  });
+
+  it('a card is lit during an arrow drag only when the drop would be accepted', () => {
+    setup();
+    grab('users-revenue', 'end');
+    move(cardEl('ads'));
+    expect(cardEl('ads')).not.toHaveAttribute('data-drop');
+    move(cardEl('partners'));
+    expect(cardEl('partners')).toHaveAttribute('data-drop');
+    release();
+  });
+
   it('a refused drop says why, dims the card while dragging and changes nothing', () => {
     const { onChange } = setup();
     grab('users-revenue', 'end');
@@ -458,7 +603,7 @@ describe('arrow handles', () => {
     expect(cardEl('revenue')).toHaveAttribute('data-dim');
     release();
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.getByRole('status')).toHaveTextContent('Holds the target metric');
+    expect(screen.getByRole('status')).toHaveTextContent('This is the goal. Change the critical number in Setup.');
   });
 
   it('a drop on the card the handle belongs to changes nothing', () => {
@@ -825,5 +970,324 @@ describe('the canvas scrolls by itself while something is dragged to its edge', 
     unmount();
     expect(cancelled).toHaveBeenCalled();
     expect(frames).toHaveLength(0);
+  });
+});
+
+describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
+  const NOW = '2026-12-21T12:00:00Z';
+  const rich = () => {
+    const nodes = ids.map((id) => ({
+      ...mart(id),
+      contexts: id === 'users' ? [{ id: 'c1', name: 'Marketing', icon: 'campaigns' }, { id: 'c2', name: 'Finance', icon: null }] : [],
+      blendable: { ...mart(id).blendable, availableSources: id === 'users' ? [{ aliasPath: 'orders', dataMartId: 'orders', title: 'Orders', isAccessibleForReporting: true }, { aliasPath: 'ads', dataMartId: 'ads', title: 'Ads', isAccessibleForReporting: true }, { aliasPath: 'ads.deep', dataMartId: 'deep', title: 'Deep', isAccessibleForReporting: true }] : [] },
+    }));
+    const g = fxGraph(nodes);
+    g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' || m.id === 'spare' ? {
+      ...m, icon: 'users', definitionType: 'CONNECTOR', triggersCount: 1, availableForReporting: true, availableForMaintenance: true,
+      contexts: m.id === 'users' ? nodes.find((n) => n.id === 'users')!.contexts : [],
+      dataLastUpdated: { computedAt: NOW, dataLastUpdatedAt: NOW }, createdByUser: { userId: 'u1', fullName: 'Ann Lee' },
+    } : m));
+    g.inputs.projectDescription = 'Look at Users and Spare.';
+    return g;
+  };
+  const quality = new Map([['users', { state: 'PASSED', totalChecks: 2, passedChecks: 2 }]]) as never;
+  type Over = Parameters<typeof setup>[0] & { quality?: unknown; withOpen?: boolean };
+  const board = (over: Over = {}) => {
+    const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
+    render(<FlowBoard flow={over.flow ?? flow} target={null} criticalId="revenue" graph={over.graph ?? rich()} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
+      quality={('quality' in over ? over.quality : quality) as never} projectId="p1" onOpen={over.withOpen === false ? undefined : onOpen} onSelect={onSelect} onChange={onChange} />);
+    return { onChange, onSelect, onOpen };
+  };
+  const foot = (card: HTMLElement) => card.querySelector('.gy-vf-foot') as HTMLElement;
+  const marks = (card: HTMLElement) => [...foot(card).querySelectorAll('[data-mark]')].map((m) => m.getAttribute('data-mark'));
+  const badges = (card: HTMLElement) => [...card.querySelectorAll('.gy-vf-badges > .gy-vf-badge')].map((b) => b.textContent!.trim());
+  /** What assistive technology reads for a card beside its name. */
+  const described = (card: HTMLElement) => document.getElementById(card.getAttribute('aria-describedby')!)!.textContent!;
+  const wrapOf = (card: HTMLElement) => card.closest('.gy-vf-cardwrap') as HTMLElement;
+  const OPEN = 'Open this Data Mart';
+
+  it('has the picked icon, the title and a link to open the Data Mart in OWOX at the right of the head', () => {
+    const { onOpen } = board();
+    const head = el('Users').querySelector('.gy-vf-head')!;
+    expect([...head.children].map((c) => c.className.toString().split(' ')[0] || c.tagName)).toEqual(['lucide', 'gy-vf-title', 'gy-vf-tool']);
+    fireEvent.click(within(el('Users')).getByRole('button', { name: OPEN }));
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users');
+  });
+
+  it('shows the link on every card of the tree, the row and the suggestions, only when the host can open pages', () => {
+    board();
+    // six cards in the tree, Support tickets in the row and the suggested Spare
+    expect(screen.getAllByRole('button', { name: OPEN })).toHaveLength(8);
+    cleanup();
+    board({ withOpen: false });
+    expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+  });
+
+  it('a click, Enter or Space on the link opens the page and does not select the card or adopt a suggestion', () => {
+    const { onOpen, onSelect, onChange } = board();
+    const link = within(el('Users')).getByRole('button', { name: OPEN });
+    fireEvent.keyDown(link, { key: 'Enter' }); fireEvent.keyDown(link, { key: ' ' }); fireEvent.click(link);
+    expect(onSelect).not.toHaveBeenCalled();
+    const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
+    const spareLink = within(wrapOf(spare)).getByRole('button', { name: OPEN });
+    fireEvent.click(spareLink); fireEvent.keyDown(spareLink, { key: 'Enter' });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare');
+  });
+
+  it('a drag that starts on the open link or the quality link does not drag the card, and one on the card itself does', () => {
+    const { onChange } = board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    fireEvent.pointerDown(within(users).getByRole('button', { name: OPEN }));
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).not.toHaveAttribute('data-dragging');
+    expect(dt.setData).not.toHaveBeenCalled();
+    fireEvent.drop(el('Visitors'), { dataTransfer: dt });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    for (const mark of ['quality']) {
+      fireEvent.pointerDown(foot(users).querySelector(`[data-mark="${mark}"]`)!);
+      fireEvent.dragStart(users, { dataTransfer: dt });
+      expect(users).not.toHaveAttribute('data-dragging');
+    }
+    fireEvent.pointerDown(users.querySelector('.gy-vf-title')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('a grab on the contexts strip or on an info mark drags the card, only the links stop it', () => {
+    board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    fireEvent.pointerDown(users.querySelector('.gy-vf-contexts')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.pointerDown(foot(users).querySelector('[data-mark="shared"]')!);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('a grab that began on a link is forgotten at pointer up and at drag end', () => {
+    board();
+    const users = el('Users');
+    const dt = dataTransfer();
+    const link = within(users).getByRole('button', { name: OPEN });
+    fireEvent.pointerDown(link); fireEvent.pointerUp(link);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.pointerDown(link);
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).not.toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+    fireEvent.dragStart(users, { dataTransfer: dt });
+    expect(users).toHaveAttribute('data-dragging');
+    fireEvent.dragEnd(users, { dataTransfer: dt });
+  });
+
+  it('without a host that opens pages, the quality mark is an image with its lines as a name, and on a row card it stays inside the card', () => {
+    const { onSelect } = board({ withOpen: false });
+    const users = el('Users');
+    const q = foot(users).querySelector('[data-mark="quality"]')!;
+    expect(q.tagName).toBe('SPAN');
+    expect(q).toHaveAttribute('role', 'img');
+    expect(q).toHaveAttribute('aria-label', 'Passed. Data quality checks passed. 2 of 2 checks passed');
+    const tickets = within(row()).getByRole('button', { name: 'Support tickets' });
+    const rq = foot(tickets).querySelector('[data-mark="quality"]')!;
+    expect(rq).toHaveAttribute('role', 'img');
+    expect(wrapOf(tickets).querySelectorAll('.gy-vf-qlink')).toHaveLength(0);
+    fireEvent.click(rq);
+    expect(onSelect).toHaveBeenCalledWith('tickets');
+  });
+
+  it('a card whose quality mark is not a link carries the quality lines in its description, one with a link does not', () => {
+    board({ withOpen: false });
+    expect(described(within(row()).getByRole('button', { name: 'Support tickets' }))).toContain('Unknown. Data quality could not be read.');
+    cleanup();
+    board();
+    expect(described(within(row()).getByRole('button', { name: 'Support tickets' }))).not.toContain('Data quality could not be read');
+  });
+
+  it('a tree card without a host that opens pages carries its quality lines in its description, a focused treeitem is read by name and description', () => {
+    board({ withOpen: false });
+    expect(described(el('Users'))).toContain('Data quality checks passed');
+    cleanup();
+    board();
+    expect(described(el('Users'))).not.toContain('Data quality checks passed');
+  });
+
+  it('keeps only the open link and the quality link in the tab order, and the info marks out of it', () => {
+    board();
+    const users = el('Users');
+    const stops = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('*')].filter((e) => e.tabIndex >= 0);
+    expect(stops(users).map((e) => e.getAttribute('aria-label'))).toEqual([OPEN, 'Passed. Data quality checks passed. 2 of 2 checks passed']);
+    for (const mark of foot(users).querySelectorAll('[data-mark]:not([data-mark="quality"])')) {
+      expect((mark as HTMLElement).tabIndex).toBe(-1);
+      expect(mark).not.toHaveAttribute('role');
+    }
+  });
+
+  it('puts no link, button or tab stop inside a card that is a button: they sit beside it in its wrapper', () => {
+    board();
+    expect(document.querySelectorAll('[role="button"] button, [role="button"] a, [role="group"] button')).toHaveLength(0);
+    const tickets = within(row()).getByRole('button', { name: 'Support tickets' });
+    expect([...tickets.querySelectorAll<HTMLElement>('*')].filter((e) => e.tabIndex >= 0)).toHaveLength(0);
+    const links = [...wrapOf(tickets).querySelectorAll<HTMLElement>('button, a')].map((b) => b.getAttribute('aria-label'));
+    expect(links[0]).toBe(OPEN);
+    expect(links[1]).toMatch(/^Unknown\./);
+    expect(links).toHaveLength(2);
+  });
+
+  it('describes a card to assistive technology with its badges, freshness, contexts, sharing and people, whatever the marks do', () => {
+    board();
+    const text = described(el('Users'));
+    for (const part of ['Connector', '2 fields', '1 trigger', '2 relationships', 'Source tables last changed', 'Marketing, Finance', 'Shared for reporting and maintenance', 'Created by: Ann Lee']) expect(text).toContain(part);
+    expect(el('Users')).toHaveAttribute('aria-label', 'Users');
+  });
+
+  it('has no key line and no primary key text: nothing metric-like or key-like', () => {
+    board();
+    expect(el('Users').querySelector('.gy-vf-sub')).toBeNull();
+    expect(screen.queryByText(/^ID /)).toBeNull();
+    expect(screen.queryByText(/no primary key/)).toBeNull();
+  });
+
+  it('puts the kind, fields, triggers and relationships on one badge row, and the contexts elsewhere', () => {
+    board();
+    const users = el('Users');
+    expect(badges(users)).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
+    expect(users.querySelector('.gy-vf-badges')).toHaveClass('gy-vf-badges-row');
+    expect(within(users.querySelector('.gy-vf-badges') as HTMLElement).queryByText('Marketing')).toBeNull();
+    expect(badges(el('Emails'))).toEqual(['2 fields']);
+  });
+
+  it('the foot holds the quality, freshness, contexts, sharing and people, in that order', () => {
+    board();
+    const users = el('Users');
+    expect(marks(users)).toEqual(['quality', 'freshness', 'contexts', 'shared', 'people']);
+    expect(foot(users).querySelector('[title="Context: Marketing"]')).not.toBeNull();
+    expect(foot(users).querySelector('[title="Context: Finance"]')).not.toBeNull();
+    // the words of the bubbles
+    expect(foot(users).querySelector('[data-mark="shared"]')!.textContent).toBe('Shared for reporting and maintenance');
+    expect(foot(users).querySelector('[data-mark="quality"]')!.textContent).toBe('PassedData quality checks passed2 of 2 checks passed');
+  });
+
+  it('draws no quality mark while the summaries are not read, and Unknown once they were read and lack this Data Mart', () => {
+    board({ quality: null });
+    expect(marks(el('Users'))).not.toContain('quality');
+    expect(marks(el('Emails'))).toEqual([]);
+    expect(within(wrapOf(el('Users'))).queryByRole('button', { name: /Passed|Unknown/ })).toBeNull();
+    cleanup();
+    board();
+    expect(foot(el('Emails')).querySelector('[data-mark="quality"]')).toHaveAttribute('aria-label', 'Unknown. Data quality could not be read');
+  });
+
+  it('the quality shield opens the quality page of the Data Mart, and a click on it selects nothing', () => {
+    const { onOpen, onSelect } = board();
+    fireEvent.click(within(foot(el('Users'))).getByRole('button', { name: /^Passed\./ }));
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/quality');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('a running check spins its shield', () => {
+    board({ quality: new Map([['users', { state: 'RUNNING' }]]) });
+    expect(foot(el('Users')).querySelector('[data-mark="quality"] svg')).toHaveClass('gy-vf-spin');
+  });
+
+  it('suggested cards, saved cards in the row and read-only members have the same parts', () => {
+    board();
+    const spare = within(row()).getByRole('button', { name: 'Spare, suggested' });
+    expect(badges(spare)).toEqual(['Connector', '2 fields', '1 trigger']);
+    expect(marks(spare)).toEqual(['quality', 'freshness', 'shared', 'people']);
+    expect(wrapOf(spare).querySelectorAll('button')).toHaveLength(2);
+    expect(marks(within(row()).getByRole('button', { name: 'Support tickets' }))).toContain('quality');
+    cleanup();
+    board({ readOnly: true });
+    expect(badges(el('Users'))).toEqual(['Connector', '2 fields', '1 trigger', '2 relationships']);
+    expect(marks(el('Users'))).toContain('people');
+    const group = within(row()).getByRole('group', { name: 'Spare, suggested' });
+    expect(marks(group)).toContain('people');
+    expect(wrapOf(group).querySelectorAll('button')).toHaveLength(2);
+  });
+
+  it('keeps the border states of the funnel: a suggestion stays dashed and no quality tone is added', () => {
+    board();
+    expect(within(row()).getByRole('button', { name: 'Spare, suggested' })).toHaveClass('gy-vf-suggest');
+    expect(el('Users')).not.toHaveAttribute('data-tone');
+  });
+
+  it('icons that carry meaning have a name, the decorative ones are hidden from assistive technology', () => {
+    board();
+    const users = el('Users');
+    expect(users).toHaveAttribute('aria-label', 'Users');
+    for (const svg of users.querySelectorAll('svg')) expect(svg).toHaveAttribute('aria-hidden', 'true');
+    expect(within(users).getByRole('button', { name: OPEN })).toBeInTheDocument();
+  });
+
+  it('opens the bubbles of a card in the first row of the canvas below it', () => {
+    board();
+    expect(el('Ad campaigns')).toHaveClass('gy-vf-top');
+    expect(el('Users')).not.toHaveClass('gy-vf-top');
+    expect(within(row()).getByRole('button', { name: 'Support tickets' })).not.toHaveClass('gy-vf-top');
+  });
+
+  it.each([
+    ['contexts that are not a list', { contexts: 'x' }],
+    ['owners that are not lists', { createdByUser: 'Ann', ownerUsers: 'Bob', technicalOwnerUsers: [null, 4] }],
+    ['freshness with sources that are not a list', { dataLastUpdated: { computedAt: NOW, sources: 'x' } }],
+    ['a trigger count and a type of the wrong kind', { triggersCount: '3', definitionType: 'constructor' }],
+  ])('a card still renders, without that part, with %s', (_name, bad) => {
+    const g = rich();
+    g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' ? ({ ...m, ...bad } as never) : m));
+    expect(() => board({ graph: g })).not.toThrow();
+    expect(el('Users')).toBeInTheDocument();
+    expect(badges(el('Users'))).toContain('2 fields');
+  });
+
+  describe('contexts', () => {
+    const width = (row: number, named: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(row);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('gy-vf-contexts-measure') ? named : 0; });
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('are named while the names fit', () => {
+      width(200, 120);
+      board();
+      const c = foot(el('Users')).querySelector('.gy-vf-contexts')!;
+      expect(c).not.toHaveClass('gy-vf-contexts-bare');
+      expect(within(c as HTMLElement).getAllByTitle(/^Context: /).map((x) => x.textContent!.trim())).toEqual(['Marketing', 'Finance']);
+    });
+
+    it('fold into one chip with a count and the names on its bubble once they would spill', () => {
+      width(60, 120);
+      board();
+      const c = foot(el('Users')).querySelector('.gy-vf-contexts')!;
+      expect(c).toHaveClass('gy-vf-contexts-bare');
+      const chip = c.querySelector('.gy-vf-contexts-count')!;
+      expect(chip).toHaveTextContent(/^2/);
+      expect(chip.textContent).toContain('Marketing');
+      expect(chip).toHaveProperty('tabIndex', -1);
+      expect(described(el('Users'))).toContain('Marketing, Finance');
+    });
+
+    it('do not rebuild their observer when the board rerenders with the same contexts', () => {
+      const observed: Element[] = [];
+      vi.stubGlobal('ResizeObserver', class { observe(el: Element) { observed.push(el); } disconnect() {} });
+      const g = rich();
+      const props = { flow, target: null, criticalId: 'revenue', graph: g, warnings: [], readOnly: false, selectedId: null, martIcons: {}, onSelect: vi.fn(), onChange: vi.fn() };
+      const mine = () => observed.filter((e) => e.classList.contains('gy-vf-contexts')).length;
+      const { rerender } = render(<FlowBoard {...props} />);
+      const built = mine();
+      expect(built).toBeGreaterThan(0);
+      rerender(<FlowBoard {...props} flow={{ ...flow }} selectedId="users" />);
+      rerender(<FlowBoard {...props} graph={{ ...g, nodes: g.nodes.map((n) => ({ ...n, contexts: [...n.contexts] })), inputs: { ...g.inputs, marts: g.inputs.marts.map((m) => ({ ...m, contexts: [...m.contexts] })) } }} />);
+      expect(mine()).toBe(built);
+      vi.unstubAllGlobals();
+    });
   });
 });

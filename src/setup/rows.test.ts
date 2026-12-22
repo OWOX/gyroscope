@@ -90,7 +90,7 @@ describe('rows over a connected project', () => {
     expect(summary).toMatchObject({ id: 'valueflow.summary', title: 'Classes and metrics', state: 'done', dismissable: false });
     // no flow saved: it counts the proposal the tab shows
     expect(summary.current).toMatch(/^\d+ classes?, \d+ links?, \d+ metrics? without a plan$/);
-    expect(summary.options).toMatchObject([{ label: 'Open Flow', action: { kind: 'tab', tab: 'value-flow' } }]);
+    expect(summary.options).toMatchObject([{ label: 'Open Funnel', action: { kind: 'tab', tab: 'value-flow' } }]);
   });
 
   test('the summary counts the saved flow: classes, links and metrics with no plan', () => {

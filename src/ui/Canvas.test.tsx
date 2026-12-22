@@ -168,7 +168,7 @@ test('the ontology mode shows names only', () => {
 test('the ontology mode with no core classes says so', () => {
   const none = { ...onto, classes: onto.classes.map((x) => ({ ...x, core: false })) } as Model;
   render(<Canvas mode="ontology" model={none} cache={null} comparisonOn refreshing={false} onRetry={() => {}} />);
-  expect(screen.getByText('No core classes yet. An admin can set classes in Settings, Flow.')).toBeInTheDocument();
+  expect(screen.getByText('No core classes yet. An admin can set classes in Settings, Funnel.')).toBeInTheDocument();
 });
 
 test('saved core classes the model left out are named instead of "no core classes"', () => {

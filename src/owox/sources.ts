@@ -6,7 +6,20 @@ export interface SchemaField {
   calculated?: { formula: string; level?: 'metric' | 'column' };
   fields?: SchemaField[];
 }
-export interface MartSummary { id: string; title: string; status: string; description: string | null; icon?: string | null; contexts: { id: string; name: string }[]; modifiedAt: string; availableForReporting?: boolean }
+/** A person a Data Mart records, as the list names them: only the id is guaranteed. */
+export interface OwnerUser { userId?: string; fullName?: string | null; email?: string | null; avatar?: string | null }
+/** What the host's own Data Last Updated tooltip reads, passed through as it arrives. */
+export interface Freshness {
+  dataLastUpdatedAt?: string | null; coverage?: 'complete' | 'partial' | 'unavailable'; computedAt?: string | null;
+  sources?: { table: string; dataLastUpdatedAt?: string | null; note?: string | null }[];
+}
+/** The list entry of a Data Mart. The fields after `availableForReporting` are only for the card and may be missing on an older host. */
+export interface MartSummary {
+  id: string; title: string; status: string; description: string | null; icon?: string | null;
+  contexts: { id: string; name: string; icon?: string | null }[]; modifiedAt: string; availableForReporting?: boolean;
+  definitionType?: string | null; triggersCount?: number; availableForMaintenance?: boolean; dataLastUpdated?: Freshness | null;
+  createdByUser?: OwnerUser | null; ownerUsers?: OwnerUser[]; businessOwnerUsers?: OwnerUser[]; technicalOwnerUsers?: OwnerUser[];
+}
 export interface MartDetail { id: string; title: string; fields: SchemaField[] }
 export interface AvailableSource { aliasPath: string; dataMartId: string; title: string; isAccessibleForReporting: boolean }
 /** A joined field as the data API names it: `name` is the only column name it accepts for it. */

@@ -30,7 +30,7 @@ describe('tree helpers', () => {
     expect(boardLayout(f, 'revenue')).toMatchObject({ cols: 4, rows: 3 });
   });
   it('setLeadsTo refuses a loop', () => { expect(setLeadsTo(f, 'users', 'ads', 'revenue')).toBe('This would make a loop'); expect(setLeadsTo(f, 'users', 'users', 'revenue')).toBe('This would make a loop'); });
-  it('setLeadsTo refuses the critical class', () => { expect(setLeadsTo(f, 'revenue', 'users', 'revenue')).toBe('Holds the target metric'); });
+  it('setLeadsTo refuses the critical class', () => { expect(setLeadsTo(f, 'revenue', 'users', 'revenue')).toBe('This is the goal. Change the critical number in Setup.'); });
   it('setLeadsTo to the same target returns the same flow', () => { expect(setLeadsTo(f, 'users', 'revenue', 'revenue')).toBe(f); });
   it('setLeadsTo replaces the link and carries the branch', () => {
     const g = setLeadsTo(f, 'visitors', 'revenue', 'revenue') as FlowSettings;
@@ -124,8 +124,13 @@ describe('moving the ends of a link', () => {
     expect(causesOf(g, 'visitors').map((c) => c.id)).toEqual(['tickets', 'emails']);
   });
 
+  it('moveLinkStart and moveLinkEnd change nothing for an id that is not a class in the flow', () => {
+    expect(moveLinkStart(f, 'l0', 'suggest:spare', 'revenue')).toBe(f);
+    expect(moveLinkEnd(f, 'l0', 'suggest:spare', 'revenue')).toBe(f);
+  });
+
   it('moveLinkStart refuses the critical class and a loop', () => {
-    expect(moveLinkStart(f, 'l0', 'revenue', 'revenue')).toBe('Holds the target metric');
+    expect(moveLinkStart(f, 'l0', 'revenue', 'revenue')).toBe('This is the goal. Change the critical number in Setup.');
     expect(moveLinkStart(f, 'l0', 'users', 'revenue')).toBe('This would make a loop');
     expect(moveLinkStart(f, 'l0', 'visitors', 'revenue')).toBe('This would make a loop');
   });

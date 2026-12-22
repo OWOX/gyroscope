@@ -4,7 +4,7 @@ import type { BlockInfo, Severity } from './types';
 export const BLOCKS: BlockInfo[] = [
   { id: 'goal', title: 'Goal', question: 'What number does the business live by?', why: 'Every other setting is judged against it.', icon: Target },
   { id: 'teams', title: 'Contexts', question: 'Which contexts own a part of the goal?', why: 'To group the canvas by context and judge each on its own number.', icon: Users },
-  { id: 'metrics', title: 'Metrics', question: 'Which classes and numbers make up the flow from cost to profit?', why: 'So every card reads at a glance, and the flow shows how value is made.', icon: Gauge },
+  { id: 'metrics', title: 'Metrics', question: 'Which classes and numbers make up the funnel from cost to profit?', why: 'So every card reads at a glance, and the funnel shows how value is made.', icon: Gauge },
   { id: 'ratios', title: 'Ratio Metrics', question: 'How well does one step turn into the next?', why: 'It shows how well one step turns into the next.', icon: Divide },
   { id: 'checks', title: 'Data Checks', question: 'Can Gyroscope read what the settings point at?', why: 'A setting that points at missing data shows nothing.', icon: ShieldCheck },
   { id: 'housekeeping', title: 'Housekeeping', question: 'Is Gyroscope itself set up?', why: 'So recommendations and card colors work as you expect.', icon: Settings2 },
@@ -24,7 +24,7 @@ export const COPY: Record<string, Copy> = {
   'team.metric': c('{Team} Critical Number', 'Which number shows whether {Team} moves the needle?', 'To judge each context on its own number.', 'warning'),
   'team.plan': c('{Team} Plan', "What should {Team}'s number be?", 'To show whether the context is on track.', 'notice'),
   'team.description': c('{Team} Number in Context Description', 'Does the context description name its number?', 'So the context and OWOX AI read the same number.', 'notice'),
-  'valueflow.summary': c('Classes and metrics', 'Are the classes, links and plans in place?', 'They are set on the Flow tab, where the flow from cost to profit is drawn.', 'notice'),
+  'valueflow.summary': c('Classes and metrics', 'Are the classes, links and plans in place?', 'They are set on the Funnel tab, where the funnel from cost to profit is drawn.', 'notice'),
   ratio: c('{A} per {B}', 'Should the canvas show {A} per {B}, for example Orders per Session?', 'It shows how well one step turns into the next.', 'notice'),
   'check.goal.access': c('Goal Data Mart Access', 'Is the goal Data Mart published and can you access it?', 'Without it the canvas has no number to show.', 'error'),
   'check.goal.pk': c('Goal Data Mart Primary Key', 'Does the goal Data Mart have a primary key?', 'Without a key its rows cannot be counted or joined.', 'error'),

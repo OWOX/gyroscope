@@ -76,7 +76,7 @@ export function AddClassButton({ tree }: { tree: FlowTreeControls }): ReactNode 
     <>
       <button
         type="button" className="gy-btn gy-flow-btn gy-flow-add" aria-haspopup="menu" aria-expanded={!!anchor} disabled={none}
-        {...(none ? { title: 'Every class of the value flow is shown' } : {})}
+        {...(none ? { title: 'Every class of the funnel is shown' } : {})}
         onClick={(e) => { const el = e.currentTarget; setAnchor((a) => (a ? null : el)); }}
       >
         + Add class
@@ -300,7 +300,7 @@ export function FlowCanvas({ owox, model, steps, tree, window: range, prefs, onP
   })();
 
   const note = data
-    ? data.negative ? 'A flow needs values of 0 or more; a step has negative values.'
+    ? data.negative ? 'A funnel needs values of 0 or more; a step has negative values.'
       : data.empty ? 'A step has no positive values to draw.'
         : plan.links.some((l) => l !== null) ? "One record can sit under more than one node, so a step's values and its ribbons can add up to more than its total." : null
     : null;
@@ -372,7 +372,7 @@ export function FlowCanvas({ owox, model, steps, tree, window: range, prefs, onP
         {loading && <LoadingBar progress={progress} />}
         {error && (
           <div role="alert" className="gy-flow-error">
-            <p>Couldn't load the flow: {error}</p>
+            <p>Couldn't load the funnel: {error}</p>
             <button type="button" className="gy-btn" onClick={retry}>Retry</button>
           </div>
         )}

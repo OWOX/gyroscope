@@ -13,6 +13,10 @@ export interface QualitySummary {
   errorFindings: number;
   highestSeverity: 'notice' | 'warning' | 'error' | null;
   lastRunAt: string | null;
+  /** Only the Funnel card reads these two and the notice count; an older host may leave them out. */
+  totalChecks?: number;
+  notApplicableChecks?: number;
+  noticeFindings?: number;
 }
 
 /**

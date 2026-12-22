@@ -9,7 +9,7 @@ export function LeaveDialog({ changes, save = false, onStay, onLeave }: {
   return (
     <ConfirmDialog
       title={save ? 'Discard changes?' : 'Leave without saving?'}
-      description={<>You have {changes} unsaved {changes === 1 ? 'change' : 'changes'} in Setup and Flow.{save && ' Saving General settings drops them.'}</>}
+      description={<>You have {changes} unsaved {changes === 1 ? 'change' : 'changes'} in Setup and Funnel.{save && ' Saving General settings drops them.'}</>}
       confirmLabel={save ? 'Discard changes' : 'Leave without saving'}
       cancelLabel="Stay"
       onConfirm={onLeave}

@@ -39,7 +39,7 @@ export function stepMenuItems(a: { step: FlowStep; prefs: FlowStepPrefs; model: 
   return [
     { kind: 'group', label: 'Metric', icon: Gauge, items: metric },
     { kind: 'group', label: 'Stack by', icon: ChartColumnStacked, items: stack },
-    ...(remove ? [{ kind: 'action', label: 'Remove from flow', icon: X, disabled: !!remove.problem, ...hintOf(remove.problem ?? undefined), onSelect: remove.onSelect } satisfies FlowMenuItem] : []),
+    ...(remove ? [{ kind: 'action', label: 'Remove from funnel', icon: X, disabled: !!remove.problem, ...hintOf(remove.problem ?? undefined), onSelect: remove.onSelect } satisfies FlowMenuItem] : []),
   ];
 }
 

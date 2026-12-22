@@ -68,11 +68,11 @@ describe('FlowMenu', () => {
     const onSelect = vi.fn(); const onClose = vi.fn();
     const anchor = document.createElement('button');
     document.body.appendChild(anchor);
-    render(<FlowMenu anchor={anchor} label="Add a class" onClose={onClose} items={[{ kind: 'action', label: 'Visitors', icon: Funnel, disabled: true, hint: 'Visitors has no metric a flow can add up', onSelect }]} />);
+    render(<FlowMenu anchor={anchor} label="Add a class" onClose={onClose} items={[{ kind: 'action', label: 'Visitors', icon: Funnel, disabled: true, hint: 'Visitors has no metric a funnel can add up', onSelect }]} />);
     const item = screen.getByRole('menuitem', { name: /Visitors/ });
     expect(item).toHaveAttribute('aria-disabled', 'true');
     expect(item).toHaveAttribute('data-dim', 'true');
-    expect(item).toHaveAccessibleDescription('Visitors has no metric a flow can add up');
+    expect(item).toHaveAccessibleDescription('Visitors has no metric a funnel can add up');
     fireEvent.click(item);
     expect(onSelect).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();

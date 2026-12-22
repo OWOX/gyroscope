@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useBelow } from './anchor';
 
-export interface SelectOption { value: string; label: string; disabled?: boolean; keywords?: string[]; group?: string }
+export interface SelectOption { value: string; label: string; disabled?: boolean; keywords?: string[]; group?: string; /** Small muted text under the label, read with it: why an option is off. */ hint?: string }
 
 /** How an option reads in the closed control and to a screen reader: "group · label". */
 export const optionText = (o: Pick<SelectOption, 'label' | 'group'>) => (o.group ? `${o.group} · ${o.label}` : o.label);
@@ -12,9 +12,11 @@ export const optionText = (o: Pick<SelectOption, 'label' | 'group'>) => (o.group
  * group and keywords and Enter selects the highlighted result. An option with a `group` is drawn on two lines, the group
  * small and muted over the label, and the closed control reads "group · label". The current value is on `data-value`.
  */
-export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder, controlId }: {
+export function Select({ label, value, options: allOptions, className = '', invalid, describedBy, title, onChange, searchPlaceholder, placeholder, controlId }: {
   label: string; value: string; options: SelectOption[]; className?: string;
   invalid?: boolean; describedBy?: string; title?: string; searchPlaceholder?: string;
+  /** What the closed search control shows while no option is the value; the search placeholder when absent. */
+  placeholder?: string;
   /** The DOM id of the control, so a `<label htmlFor>` can point at it. */
   controlId?: string;
   onChange: (v: string) => void;
@@ -101,7 +103,7 @@ export function Select({ label, value, options: allOptions, className = '', inva
           }}
         >
           <input {...control} ref={searchInput} className="gy-pick-text" type="text" aria-autocomplete="list"
-            autoComplete="off" spellCheck={false} readOnly={!open} placeholder={searchPlaceholder}
+            autoComplete="off" spellCheck={false} readOnly={!open} placeholder={!open && placeholder ? placeholder : searchPlaceholder}
             value={open ? query : current ? optionText(current) : value} onChange={(e) => filter(e.target.value)} />
           {chevron}
         </div>
@@ -116,12 +118,13 @@ export function Select({ label, value, options: allOptions, className = '', inva
         <div id={`${id}-list`} role="listbox" aria-label={label} className="gy-combo-list gy-combo-flat" style={style} onMouseDown={(e) => e.preventDefault()}>
           {options.map((o, i) => (
             <div
-              key={o.value} id={optId(i)} role="option" data-value={o.value} aria-label={o.group ? optionText(o) : undefined} aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
+              key={o.value} id={optId(i)} role="option" data-value={o.value} aria-label={o.group || o.hint ? `${optionText(o)}${o.hint ? `, ${o.hint}` : ''}` : undefined} aria-selected={o.value === value} aria-disabled={o.disabled || undefined}
               className={`gy-combo-opt${o.disabled ? ' gy-combo-off' : ''}${active === i ? ' gy-combo-active' : ''}`}
               onMouseEnter={() => { if (!o.disabled) { byKeys.current = false; setActiveValue(o.value); } }} onClick={() => pick(i)}
             >
               {o.group && <span className="gy-combo-group" aria-hidden="true">{o.group}</span>}
               <span className="gy-combo-label">{o.label}</span>
+              {o.hint && <span className="gy-combo-group" aria-hidden="true">{o.hint}</span>}
             </div>
           ))}
           {searchPlaceholder && options.length === 0 && <div role="status" className="gy-combo-empty">No matching options</div>}

@@ -90,7 +90,7 @@ describe('AddClassButton', () => {
     render(<AddClassButton tree={tree()} />);
     const button = screen.getByRole('button', { name: '+ Add class' });
     expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', 'Every class of the value flow is shown');
+    expect(button).toHaveAttribute('title', 'Every class of the funnel is shown');
   });
 });
 
@@ -101,7 +101,7 @@ describe('FlowCanvas', () => {
     const sent = vi.fn(answers);
     const bare = new Map(blendables).set('O', { ...blendables.get('O')!, blendedFields: [] });
     render(view({ owox: stub((id, o) => sent(id, o)), blendables: bare }));
-    expect(await screen.findByText(/Couldn't load the flow: Sessions: source isn't available through the join from Orders\. Include it in the join settings in OWOX\./)).toBeTruthy();
+    expect(await screen.findByText(/Couldn't load the funnel: Sessions: source isn't available through the join from Orders\. Include it in the join settings in OWOX\./)).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
   });
 
@@ -112,8 +112,8 @@ describe('FlowCanvas', () => {
     expect(icons.every((b) => b.closest('.gy-flow-head'))).toBe(true);
     expect(shown()).toEqual([]);
     expect(document.querySelector('.gy-flow-cards, .gy-flow-scroll')).toBeNull();
-    expect(await screen.findByRole('group', { name: 'Flow' })).toBeInTheDocument();
-    expect(document.querySelector('.gy-flow-plot')).toContainElement(screen.getByRole('group', { name: 'Flow' }));
+    expect(await screen.findByRole('group', { name: 'Funnel' })).toBeInTheDocument();
+    expect(document.querySelector('.gy-flow-plot')).toContainElement(screen.getByRole('group', { name: 'Funnel' }));
   });
 
   it('shows a step\'s card while its icon is hovered and hides it after the linger', () => {
@@ -263,7 +263,7 @@ describe('FlowCanvas', () => {
     const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => ({ left: 0, width: 336, top: 0, right: 336, bottom: 0, height: 0, x: 0, y: 0, toJSON() {} }) as DOMRect);
     try {
       render(view());
-      await screen.findByRole('group', { name: 'Flow' });
+      await screen.findByRole('group', { name: 'Funnel' });
       expect(document.querySelector('[data-flow-node="0|google"]')).toHaveAttribute('x', '0');
       expect(document.querySelector('[data-flow-node^="1|"]')).toHaveAttribute('x', '320');
       expect(icon('Sessions').style.left).toBe('0px');
@@ -289,7 +289,7 @@ describe('FlowCanvas', () => {
       const spy = wide();
       try {
         render(view());
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         expect(label('Sessions')).toHaveAttribute('data-side', 'right');
         expect(label('Orders')).toHaveAttribute('data-side', 'left');
         fireEvent.click(icon('Orders'));
@@ -310,7 +310,7 @@ describe('FlowCanvas', () => {
           { aliasPath: 'customers', dataMartId: 'C', title: 'Customers', isAccessibleForReporting: true },
         ], mainUniqueCountKeyFields: ['id'], blendedFields: blendables.get('O')!.blendedFields });
         render(view({ steps, blendables: more }));
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         const left = (el: HTMLElement) => parseFloat(el.style.left);
         const max = (t: string) => parseFloat(label(t).style.maxWidth);
         const order = steps.map((st) => st.title);
@@ -331,7 +331,7 @@ describe('FlowCanvas', () => {
       });
       try {
         render(view());
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         // 400px plot: icons at 0 and 360; Orders (360) faces left, Sessions faces right.
         // Sessions' text starts at 50 and Orders' ends at 350: 300 apart, less 0.75rem = 288; each gets half, 144 (under the 232 cap).
         expect(label('Sessions').style.maxWidth).toBe('144px');
@@ -353,7 +353,7 @@ describe('FlowCanvas', () => {
       const spy = wide();
       try {
         render(view());
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         expect(label('Sessions').style.maxWidth).toBe('232px');
         expect(label('Orders').style.maxWidth).toBe('232px');
       } finally { spy.mockRestore(); }
@@ -382,7 +382,7 @@ describe('FlowCanvas', () => {
     it('puts the card so its icon covers the step icon', async () => {
       const spy = place(false);
       try {
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         const pop = document.querySelector<HTMLElement>('.gy-flow-pop')!;
         expect(pop.style.left).toBe(`${parseFloat(icon('Sessions').style.left) - 14}px`);
         expect(pop.style.top).toBe('-14px');
@@ -393,7 +393,7 @@ describe('FlowCanvas', () => {
     it('mirrors the card at the right edge, its icon at its right end', async () => {
       const spy = place(true);
       try {
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         const pop = document.querySelector<HTMLElement>('.gy-flow-pop')!;
         expect(pop).toHaveAttribute('data-flip');
         expect(pop.style.left).toBe(`${parseFloat(icon('Orders').style.left) + 40 + 14 - 352}px`);
@@ -499,7 +499,7 @@ describe('FlowCanvas', () => {
     const rule: FlowRule = { classId: 'C', field: 'name', operator: 'eq', value: 'zed', slice: false };
     const prefs = { ...base, rules: [rule] };
     render(view({ prefs, owox: stub(answers, reads) }));
-    await screen.findByRole('group', { name: 'Flow' });
+    await screen.findByRole('group', { name: 'Funnel' });
     expect(JSON.stringify(reads)).not.toContain('zed');
     const { container } = render(<RuleChips rules={[rule, { ...rule, classId: 'S', field: 'source', value: 'google' }]} steps={stepsFor(prefs)} model={model} details={details} onRemove={() => {}} />);
     const chips = container.querySelectorAll('.gy-rule');
@@ -523,7 +523,7 @@ describe('FlowCanvas', () => {
 
     it('says a flow needs values of 0 or more', async () => {
       render(view({ prefs: unstacked, owox: stub((id) => (id === 'O' ? [{ 'revenue | SUM': -5 }] : [{ 'Unique Count': 10 }])) }));
-      expect(await screen.findByText('A flow needs values of 0 or more; a step has negative values.')).toBeInTheDocument();
+      expect(await screen.findByText('A funnel needs values of 0 or more; a step has negative values.')).toBeInTheDocument();
       expect(screen.queryByText(/One record can sit/)).toBeNull();
     });
 
@@ -540,7 +540,7 @@ describe('FlowCanvas', () => {
 
     it('has no note for two unstacked steps', async () => {
       render(view({ prefs: unstacked, owox: stub((id) => (id === 'O' ? [{ 'revenue | SUM': 5 }] : [{ 'Unique Count': 10 }])) }));
-      await screen.findByRole('group', { name: 'Flow' });
+      await screen.findByRole('group', { name: 'Funnel' });
       expect(document.querySelector('.gy-flow-notes')).toBeNull();
     });
 
@@ -564,11 +564,11 @@ describe('FlowCanvas', () => {
       },
     } as unknown as OwoxLike;
     const { rerender } = render(view({ owox }));
-    await screen.findByRole('group', { name: 'Flow' });
+    await screen.findByRole('group', { name: 'Funnel' });
     hold = new Promise(() => {});
     rerender(view({ owox, prefs: { ...base, steps: { S: sessionsStack, O: { metric: { kind: 'uniqueCount' } } } } }));
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.getByRole('group', { name: 'Flow' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Funnel' })).toBeInTheDocument();
     expect(document.querySelector('[data-flow-node="0|google"]')).toBeTruthy();
     // the stale nodes are inert: no button, no menu
     expect(document.querySelector('[data-flow-node="0|google"]')).not.toHaveAttribute('role', 'button');
@@ -586,11 +586,11 @@ describe('FlowCanvas', () => {
       },
     } as unknown as OwoxLike;
     const { rerender } = render(view({ owox }));
-    await screen.findByRole('group', { name: 'Flow' });
+    await screen.findByRole('group', { name: 'Funnel' });
     hold = new Promise(() => {});
     rerender(view({ owox, prefs: { ...base, steps: { S: { metric: { kind: 'uniqueCount' } }, O: { metric: ordersMetric } } } }));
     await new Promise((r) => setTimeout(r, 30));
-    expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Funnel' })).toBeNull();
   });
 
   it('draws no chart when every step folds to nothing', async () => {
@@ -626,7 +626,7 @@ describe('FlowCanvas', () => {
         ? ((o.uniqueCount as string[] | undefined)?.includes('sessions') ? [{ sessions__source: 'google', status: 'paid', sessions__unique_count: 50, 'revenue | SUM': 70 }] : [{ status: 'paid', 'revenue | SUM': 90 }])
         : answers(id, o));
       render(view({ prefs: stacked, owox: stub(rows) }));
-      await screen.findByRole('group', { name: 'Flow' });
+      await screen.findByRole('group', { name: 'Funnel' });
       fireEvent.click(await screen.findByLabelText(/Orders · Revenue by status: paid/));
       expect(screen.getByRole('menuitem', { name: 'Exclude paid' })).toBeTruthy();
       expect(screen.queryByRole('menuitem', { name: 'Collapse' })).toBeNull();
@@ -635,7 +635,7 @@ describe('FlowCanvas', () => {
 
   it('makes the last step\'s node inert: no menu to open', async () => {
     render(view());
-    await screen.findByRole('group', { name: 'Flow' });
+    await screen.findByRole('group', { name: 'Funnel' });
     const last = document.querySelector('[data-flow-node^="1|"]')!;
     expect(last).not.toHaveAttribute('role', 'button');
     expect(last).not.toHaveAttribute('aria-haspopup');
@@ -665,7 +665,7 @@ describe('FlowCanvas', () => {
       const spy = wide();
       try {
         render(view({ steps: treeSteps(), blendables: more, owox: stub(treeAnswers) }));
-        await screen.findByRole('group', { name: 'Flow' });
+        await screen.findByRole('group', { name: 'Funnel' });
         const blockTop = (step: number) => Math.min(...[...document.querySelectorAll(`[data-flow-node^="${step}|"]`)].map((n) => parseFloat(n.getAttribute('y')!)));
         expect(blockTop(0)).toBe(HEAD_H);
         expect(blockTop(1)).toBeGreaterThan(blockTop(0));
@@ -676,7 +676,7 @@ describe('FlowCanvas', () => {
 
     it('offers Collapse on both non-critical steps and not on the critical class', async () => {
       render(view({ steps: treeSteps(), blendables: more, owox: stub(treeAnswers) }));
-      await screen.findByRole('group', { name: 'Flow' });
+      await screen.findByRole('group', { name: 'Funnel' });
       for (const step of [0, 1]) {
         fireEvent.click(document.querySelector(`[data-flow-node^="${step}|"]`)!);
         expect(screen.getByRole('menuitem', { name: 'Collapse' })).toBeTruthy();
@@ -696,20 +696,20 @@ describe('FlowCanvas', () => {
   });
 
   describe('the tree controls', () => {
-    it('gives every step but the critical class Remove from flow, dimmed with its reason', () => {
+    it('gives every step but the critical class Remove from funnel, dimmed with its reason', () => {
       const onRemove = vi.fn();
-      render(view({ tree: tree({ onRemove, removeProblem: (id) => (id === 'S' ? 'A flow needs 2 or more classes' : null) }) }));
+      render(view({ tree: tree({ onRemove, removeProblem: (id) => (id === 'S' ? 'A funnel needs 2 or more classes' : null) }) }));
       fireEvent.pointerEnter(icon('Sessions'));
       fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
-      const dim = screen.getByRole('menuitem', { name: /Remove from flow/ });
+      const dim = screen.getByRole('menuitem', { name: /Remove from funnel/ });
       expect(dim).toHaveAttribute('aria-disabled', 'true');
-      expect(dim).toHaveAccessibleDescription('A flow needs 2 or more classes');
+      expect(dim).toHaveAccessibleDescription('A funnel needs 2 or more classes');
       fireEvent.click(dim);
       expect(onRemove).not.toHaveBeenCalled();
       fireEvent.keyDown(screen.getByRole('menu', { name: 'Sessions step' }), { key: 'Escape' });
       fireEvent.pointerEnter(icon('Orders'));
       fireEvent.click(screen.getByRole('button', { name: 'Orders step' }));
-      expect(screen.queryByRole('menuitem', { name: /Remove from flow/ })).toBeNull();
+      expect(screen.queryByRole('menuitem', { name: /Remove from funnel/ })).toBeNull();
     });
 
     it('removes a step by its class id', () => {
@@ -717,7 +717,7 @@ describe('FlowCanvas', () => {
       render(view({ tree: tree({ onRemove }) }));
       fireEvent.pointerEnter(icon('Sessions'));
       fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from flow' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from funnel' }));
       expect(onRemove).toHaveBeenCalledWith('S');
     });
 
@@ -730,9 +730,9 @@ describe('FlowCanvas', () => {
   it('shows the error and a Retry that reads again', async () => {
     let fail = true;
     render(view({ owox: stub((id, o) => { if (fail && id === 'S') throw new Error('boom'); return answers(id, o); }) }));
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the flow: boom");
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load the funnel: boom");
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('group', { name: 'Flow' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'Funnel' })).toBeInTheDocument();
   });
 });

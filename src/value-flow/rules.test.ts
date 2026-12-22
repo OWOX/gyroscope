@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
-import { entityCandidates, factMarts, flowWarnings, coreCut, criticalClass } from './rules';
+import { canDefineClass, entityCandidates, factMarts, flowWarnings, coreCut, criticalClass, goalSlotText } from './rules';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 
 const pk = (n: string) => fxField(n, 'STRING', { isPrimaryKey: true });
@@ -30,11 +30,18 @@ test('factMarts lists the entity mart first and follows joins transitively, skip
 
 const goal = { ...fact('orders', 'revenue'), plan: null };
 
-test('criticalClass is the class holding the target metric, or null', () => {
-  const f = flow([cls('a', 'users', 0), cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
-  expect(criticalClass(f, goal)?.id).toBe('t');
-  expect(criticalClass(f, null)).toBeNull();
+test('criticalClass is the class on the goal Data Mart, with or without the target metric, or null', () => {
+  const holds = flow([cls('a', 'users', 0), cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
+  expect(criticalClass(holds, goal)?.id).toBe('t');
+  const bare = flow([cls('a', 'users', 0), cls('t', 'orders', 0)]);
+  expect(criticalClass(bare, goal)?.id).toBe('t');
+  expect(criticalClass(holds, null)).toBeNull();
   expect(criticalClass(flow([cls('a', 'users', 0)]), goal)).toBeNull();
+});
+
+test('there is no warning about a missing target metric', () => {
+  const f = flow([cls('a', 'users', 0)]);
+  expect(flowWarnings(f, graph, goal).map((w) => w.text).join()).not.toMatch(/target metric|Star/);
 });
 
 describe('coreCut', () => {
@@ -68,23 +75,14 @@ test('flowWarnings names a missing fact field and the classes the main canvas cu
   expect(flowWarnings(withCrit, graph, goal).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows the 7 classes nearest T; not shown: K7');
 });
 
-test('warns about a recommended dimension that is gone', () => {
+test('a recommended dimension that is gone raises no warning, nothing on the Funnel tab edits dimensions', () => {
   const f = flow([cls('users', 'users', 0, [], ['gone_field', 'user_id'])]);
-  expect(flowWarnings(f, graph, null)).toContainEqual({ classId: 'users', text: "gone_field isn't in Users any more" });
+  expect(flowWarnings(f, graph, null)).toEqual([]);
 });
 
 test('flowWarnings reports a class whose Data Mart could not be read', () => {
   const g = { ...graph, failed: new Map([['users', 'boom']]) };
   expect(flowWarnings(flow([cls('a', 'users', 0)]), g, null)).toContainEqual({ classId: 'a', text: "Couldn't read Users" });
-});
-
-test('flowWarnings says so when the goal has no metric in the flow, and not when it has', () => {
-  const goal = { ...fact('orders', 'revenue'), alias: 'Net revenue', plan: null };
-  const none = flow([cls('t', 'orders', 0, [metric('orders', 'other')])]);
-  expect(flowWarnings(none, graph, goal)).toContainEqual({ classId: null, text: "The target metric Net revenue isn't in the value flow. Star a metric or add one for it." });
-  expect(flowWarnings(none, graph, null).some((x) => x.text.includes('target metric'))).toBe(false);
-  const has = flow([cls('t', 'orders', 0, [metric('orders', 'revenue')])]);
-  expect(flowWarnings(has, graph, goal).some((x) => x.text.includes("isn't in the value flow"))).toBe(false);
 });
 
 test('entityCandidates leaves out a Data Mart whose only key field is disconnected', () => {
@@ -99,4 +97,34 @@ test('entityCandidates offers a Data Mart OWOX can count, or one connected singl
   const goneKey = fxMart('gonekey', [dis('a')], [], []);
   const single = fxMart('single', [pk('a')], [], []);
   expect(entityCandidates(fxGraph([counted, lostPart, goneKey, single]), flow([])).map((n) => n.id)).toEqual(['counted', 'single']);
+});
+
+describe('goalSlotText', () => {
+  const lost = fxMart('lost', [pk('a'), pk('b')], [], []);
+  const g = fxGraph([orders, noKey, lost]);
+  const goalOn = (martId: string) => ({ ...fact(martId, 'revenue'), plan: null });
+  const SETUP = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.';
+  test('without a goal it points to Setup', () => expect(goalSlotText(null, null, g)).toBe(SETUP));
+  test('a Data Mart without a primary key can not be the goal', () => {
+    expect(goalSlotText(goalOn('nokey'), goalOn('nokey'), g)).toBe("Nokey owns the critical number but has no primary key, so it can't be the goal of the funnel.");
+  });
+  test('a composite key OWOX can not count can not be the goal either', () => {
+    expect(canDefineClass(lost)).toBe(false);
+    expect(goalSlotText(goalOn('lost'), goalOn('lost'), g)).toBe("OWOX can't count the key of Lost, so it can't be the goal of the funnel.");
+  });
+  test('a single primary key that is disconnected says so', () => {
+    const gone = fxMart('gone', [fxField('id', 'STRING', { isPrimaryKey: true, status: 'DISCONNECTED' })], [], []);
+    const gg = fxGraph([gone]);
+    expect(goalSlotText(goalOn('gone'), goalOn('gone'), gg)).toBe("The key of Gone is disconnected, so it can't be the goal of the funnel.");
+  });
+  test('an unknown Data Mart can not be read', () => {
+    expect(goalSlotText(goalOn('ghost'), goalOn('ghost'), g)).toBe("The Data Mart that owns the critical number can't be read.");
+  });
+  test('a goal picked in Setup and not saved yet waits for Save', () => {
+    expect(goalSlotText(goalOn('orders'), goalOn('users'), g)).toBe('Save to make Orders the goal of the funnel.');
+    expect(goalSlotText(goalOn('orders'), null, g)).toBe('Save to make Orders the goal of the funnel.');
+  });
+  test('a saved goal on a Data Mart that can be a class falls back to Setup', () => {
+    expect(goalSlotText(goalOn('orders'), goalOn('orders'), g)).toBe(SETUP);
+  });
 });

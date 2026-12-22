@@ -677,6 +677,75 @@ describe('value flow', () => {
     expect(result.current.props.dirty).toBeGreaterThan(0);
   });
 
+  test('a saved flow without the goal class gets it at load, and opening the tab changes nothing to save', async () => {
+    const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
+    const store = memoryCollections(); await seed(store);
+    const stored = (await loadSetup(store)).settings;
+    await saveSetup(store, stored, { ...stored, flow: { classes: [], links: [] } }, 'Ann', new Date());
+    const { result } = await start(store);
+    expect(result.current.valueFlow!.draft.flow.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    expect(result.current.valueFlow!.saved!.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    await act(async () => result.current.valueFlow!.open());
+    expect(result.current.props.dirty).toBe(0);
+    // nothing is written until a real save
+    expect((await loadSetup(store)).settings.flow).toEqual({ classes: [], links: [] });
+    void EMPTY_SETUP;
+  });
+
+  test('a staged draft without the goal class gets it after a Refresh, and that is no change', async () => {
+    const { saveSetup } = await import('../store/settings');
+    const store = memoryCollections(); await seed(store);
+    const stored = (await loadSetup(store)).settings;
+    await saveSetup(store, stored, { ...stored, flow: { classes: [], links: [] } }, 'Ann', new Date());
+    const { result } = await start(store);
+    await act(async () => result.current.valueFlow!.edit({ flow: { classes: [], links: [] } }));
+    await act(() => result.current.reload());
+    expect(result.current.valueFlow!.draft.flow.classes.map((c) => c.entityMartId)).toEqual(['orders']);
+    expect(result.current.props.dirty).toBe(0);
+  });
+
+  const withQuality = (quality: (ids: string[]) => unknown) => fakeOwox({
+    projectDescription: 'We sell shoes', contexts: [],
+    marts: [{ id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, contexts: [], modifiedAt: '' }],
+    details: { orders: { id: 'orders', title: 'Orders', fields: [{ name: 'order_id', type: 'STRING', isPrimaryKey: true }, { name: 'date', type: 'DATE', isPrimaryKey: false }, { name: 'revenue', type: 'NUMERIC', isPrimaryKey: false }] } },
+    blendables: { orders: { availableSources: [], mainUniqueCountKeyFields: ['order_id'], blendedFields: [] } },
+    quality, rows: () => [],
+  });
+  const asked = (o: { calls: { path: string }[] }) => o.calls.filter((c) => c.path === '/api/data-marts/data-quality/summaries').length;
+
+  test('the quality summaries load when the tab opens, once, and again on Refresh', async () => {
+    const store = memoryCollections(); await seed(store);
+    const o = withQuality((ids) => ({ items: ids.map((id) => ({ dataMartId: id, summary: { state: 'PASSED', totalChecks: 2, passedChecks: 2 } })) }));
+    const { result } = await start(store, { owox: o });
+    // a page that does not show the Funnel tab asks for nothing
+    expect(asked(o)).toBe(0);
+    await act(async () => { result.current.valueFlow!.open(); });
+    await waitFor(() => expect(result.current.valueFlow!.quality?.get('orders')?.state).toBe('PASSED'));
+    expect(asked(o)).toBe(1);
+    await act(async () => { result.current.valueFlow!.open(); });
+    expect(asked(o)).toBe(1);
+    await act(() => result.current.reload(true));
+    await waitFor(() => expect(asked(o)).toBe(2));
+  });
+
+  test('a refused quality call leaves the icons out and breaks nothing', async () => {
+    const store = memoryCollections(); await seed(store);
+    const o = withQuality(() => { throw new Error('403'); });
+    const { result } = await start(store, { owox: o });
+    await act(async () => { result.current.valueFlow!.open(); });
+    await waitFor(() => expect(asked(o)).toBe(1));
+    expect(result.current.valueFlow!.quality).toBeNull();
+    expect(result.current.valueFlow!.draft.flow.classes.length).toBeGreaterThan(0);
+    expect(result.current.props.message).toBeNull();
+  });
+
+  test('a host without postJson makes no quality call at all', async () => {
+    const store = memoryCollections(); await seed(store);
+    const { result } = await start(store);
+    await act(async () => { result.current.valueFlow!.open(); });
+    expect(result.current.valueFlow!.quality).toBeNull();
+  });
+
   test('a class shows its Data Mart title, and that alone is not an unsaved change', async () => {
     const { saveSetup, EMPTY_SETUP } = await import('../store/settings');
     const store = memoryCollections(); await seed(store);
@@ -991,7 +1060,7 @@ describe('value flow', () => {
     const store = memoryCollections(); await seed(store);
     const { result } = await start(store, { isAdmin: false });
     expect(result.current.valueFlow!.readOnly).toBe(true);
-    expect(result.current.valueFlow!.notice).toBe("An admin hasn't saved the value flow yet.");
+    expect(result.current.valueFlow!.notice).toBe("An admin hasn't saved the funnel yet.");
     await act(async () => result.current.valueFlow!.open());
     await act(async () => result.current.valueFlow!.edit(rename(result)));
     expect(result.current.props.dirty).toBe(0);
@@ -999,7 +1068,7 @@ describe('value flow', () => {
   });
 });
 
-test('the Open Flow option switches a tab and is never staged', async () => {
+test('the Open Funnel option switches a tab and is never staged', async () => {
   const { result } = renderHook(() => useSetup({ owox: owox(), store: memoryCollections(), generateWith: null, isAdmin: true, by: 'Ann', projectId: 'p1', now: () => new Date(), open: vi.fn(), onModel: vi.fn() }));
   await act(() => result.current.reload());
   const summary = result.current.props.rows.find((r) => r.id === 'valueflow.summary')!;

@@ -1,179 +1,207 @@
-import { metricId } from '../model/derive';
-import { dateCandidates, formatFor, kindFor, numericFields, planCandidates, type FieldCand } from '../setup/recommend/fields';
-import { compositeFirstKey, primaryKeyPaths, type MartNode } from '../model/graph';
-import type { AggFn, Measure, MetricFormat, PlanShape } from '../types';
-import { ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
-import { useId } from 'react';
-import { Select, optionText, type SelectOption } from '../ui/Select';
+import { useId, useState } from 'react';
+import { allowsAggregation, fieldAt } from '../model/aggregations';
+import { compositeFirstKey, joinEdges, primaryKeyPaths, type MartNode } from '../model/graph';
+import { dateCandidates, kindFor, numericFields, planCandidates, type FieldCand } from '../setup/recommend/fields';
+import type { AggFn, PlanDef } from '../types';
+import { Select, type SelectOption } from '../ui/Select';
+import type { FlowClass, FlowMetric } from './types';
 
-export type Opt = SelectOption;
+/** The most rows a list shows before it gets a search. */
+const SEARCH_FROM = 8;
+const AGG: Record<string, string> = { SUM: 'Sum', COUNT: 'Count', COUNT_DISTINCT: 'Count distinct', AVG: 'Average', MIN: 'Min', MAX: 'Max' };
+const GOAL_NOTE = 'Critical number, set in Setup';
 
-/** A labelled searchable dropdown; a member sees the chosen label as text. A disabled one reads as text too. */
-export function Pick({ label, value, options, onChange, readOnly, disabled, search = 'Search' }: { label: string; value: string; options: Opt[]; onChange: (v: string) => void; readOnly?: boolean; disabled?: boolean; search?: string }) {
-  const at = options.find((o) => o.value === value);
-  const id = useId();
-  const text = readOnly || disabled;
-  return (
-    <div className="gy-vf-f">
-      {text ? <span className="gy-vf-fl">{label}</span> : <label className="gy-vf-fl" htmlFor={id}>{label}</label>}
-      {text
-        ? <span className="gy-vf-ft">{at ? optionText(at) : value}</span>
-        : <Select label={label} value={value} options={options} onChange={onChange} searchPlaceholder={search} controlId={id} />}
-    </div>
-  );
+/** The date field a class's own-mart metrics share: its value, or `mixed` when they differ. Without such a metric it is `picked`, else the default a new metric gets. */
+export function dateFieldOf(cls: FlowClass, entity: MartNode | undefined, targetId: string | null, picked: string | null): { value: string; mixed: boolean; options: SelectOption[] } {
+  const dates = entity ? dateCandidates(entity) : [];
+  const own = cls.metrics.filter((m) => m.id !== targetId && m.fact.martId === cls.entityMartId);
+  const seen = new Set(own.map((m) => m.fact.dateField ?? ''));
+  const mixed = seen.size > 1;
+  const value = mixed ? '' : own.length > 0 ? [...seen][0]! : picked ?? dates[0]?.path ?? '';
+  const options: SelectOption[] = dates.map((c) => ({ value: c.path, label: c.label, keywords: [c.path] }));
+  if (value && !options.some((o) => o.value === value)) options.push({ value, label: value });
+  return { value, mixed, options };
 }
 
-const AGG: [AggFn, string][] = [['SUM', 'Sum'], ['COUNT', 'Count'], ['COUNT_DISTINCT', 'Count distinct'], ['AVG', 'Average'], ['MIN', 'Min'], ['MAX', 'Max']];
-const SHAPES: [PlanShape, string][] = [['daily', 'Spread daily'], ['cumulative', 'Cumulative'], ['level', 'Level']];
-const FORMATS: [MetricFormat, string][] = [['number', 'Number'], ['percent', 'Percent'], ['currency', 'Currency']];
+/** The cls with `dateField` written as the fact date field of its own-mart metrics and the plan date field of every plan reading this Data Mart that followed its metric's fact date; the goal metric is Setup's. */
+export function withDateField(cls: FlowClass, targetId: string | null, dateField: string): FlowClass {
+  return {
+    ...cls,
+    metrics: cls.metrics.map((m) => {
+      if (m.id === targetId) return m;
+      const fact = m.fact.martId === cls.entityMartId ? { ...m.fact, dateField } : m.fact;
+      // a plan moves only when it read this Data Mart and was following the metric's fact date; one with a date of its own keeps it
+      const plan = m.plan && m.plan.martId === cls.entityMartId && m.plan.dateField === m.fact.dateField ? { ...m.plan, dateField } : m.plan;
+      return fact === m.fact && plan === m.plan ? m : { ...m, fact, plan };
+    }),
+  };
+}
 
-/** Numeric fields of a Data Mart, plan-like ones included, each path once. */
-const seriesFields = (n: MartNode): FieldCand[] => {
-  const seen = new Set<string>();
-  return [...planCandidates([n]), ...numericFields([n])].filter((c) => !seen.has(c.path) && !!seen.add(c.path));
-};
+/** The Date field block: one dropdown over the date fields of the class's own Data Mart; a Data Mart that cannot be read shows its saved value, disabled. */
+export function DateFieldBlock({ cls, entity, state, readOnly, onPick }: { cls: FlowClass; entity: MartNode | undefined; state: ReturnType<typeof dateFieldOf>; readOnly: boolean; onPick: (path: string) => void }) {
+  const label = `Date field of ${cls.name}`;
+  if (entity && state.options.length === 0) return <p className="gy-vf-note">This Data Mart has no date field.</p>;
+  if (!entity || readOnly) {
+    const text = state.options.find((o) => o.value === state.value)?.label ?? state.value;
+    return <input className="gy-input" disabled readOnly aria-label={label} value={state.mixed ? 'Several date fields' : text} />;
+  }
+  return <Select label={label} value={state.value} options={state.options} onChange={onPick} searchPlaceholder="Search fields" placeholder={state.mixed ? 'Several date fields' : undefined} />;
+}
+
 /** A Data Mart field as one dropdown value: the mart and the field path together. */
 const fieldKey = (martId: string, path: string) => JSON.stringify([martId, path]);
 const parseKey = (key: string) => JSON.parse(key) as [string, string];
-const fieldOpt = (n: MartNode, c: FieldCand): Opt => ({ value: fieldKey(n.id, c.path), label: c.label, group: n.title, keywords: [c.path] });
-/** Keeps a current value that dropped out of the list, as its raw ids, so it stays visible and selected. */
-const withCurrentField = (opts: Opt[], nodes: MartNode[], martId: string, path: string | null): Opt[] => {
-  if (path === null || opts.some((o) => o.value === fieldKey(martId, path))) return opts;
-  return [...opts, { value: fieldKey(martId, path), label: path, group: nodes.find((n) => n.id === martId)?.title ?? martId }];
+
+/** The fields OWOX can sum, in the Fact picker's order and with its labels: connected leaves the Fact picker offers, calculated metrics left out. */
+export const sumFields = (n: MartNode): FieldCand[] =>
+  numericFields([n]).filter((c) => { const f = fieldAt(n.detail, c.path); return c.type !== 'METRIC' && !!f && allowsAggregation(f, 'SUM'); });
+
+/** Fields a plan can read: plan-like numbers first, then the summable ones, each path once. */
+const planFields = (n: MartNode): FieldCand[] => {
+  const seen = new Set<string>();
+  return [...planCandidates([n]), ...numericFields([n])].filter((c) => {
+    const f = fieldAt(n.detail, c.path);
+    return c.type !== 'METRIC' && !!f && allowsAggregation(f, 'SUM') && !seen.has(c.path) && !!seen.add(c.path);
+  });
 };
-const withCurrent = (opts: Opt[], value: string | null): Opt[] => (value && !opts.some((o) => o.value === value) ? [...opts, { value, label: value }] : opts);
 
-interface Series { martId: string; measure: Measure; dateField: string }
+/** What a saved metric computes, in words: "Count distinct of users_id", with its Data Mart when it is not the class's own; a count of the class's key reads "Unique count by …". */
+function words(m: FlowMetric, entity: MartNode | undefined, nodes: MartNode[]): string {
+  const { field, fn } = m.fact.measure;
+  if (!entity) return '';
+  const keys = uniqueKeys(m, entity);
+  if (keys) return `Unique count by ${keys.join(' + ')}`;
+  const where = m.fact.martId === entity.id ? '' : ` in ${nodes.find((n) => n.id === m.fact.martId)?.title ?? m.fact.martId}`;
+  return fn === null ? `Calculated metric ${field}${where}` : `${AGG[fn as AggFn] ?? fn} of ${field}${where}`;
+}
 
-/** One dropdown of every series field, each under its Data Mart, and the date field of the chosen mart; `none` adds a "Not set" entry that clears it. */
-function SeriesPicker({ fieldLabel, dateLabel, value, graphNodes, none, onChange, readOnly }: { fieldLabel: string; dateLabel: string; value: Series | null; graphNodes: MartNode[]; none?: boolean; onChange: (v: Series | null) => void; readOnly?: boolean }) {
-  const usable = graphNodes.filter((n) => dateCandidates(n).length > 0 && seriesFields(n).length > 0);
-  const node = graphNodes.find((n) => n.id === value?.martId);
-  const all = usable.flatMap((n) => seriesFields(n).map((c) => fieldOpt(n, c)));
-  const current = value ? withCurrentField(all, graphNodes, value.martId, value.measure.field) : all;
-  const fields = none ? [{ value: '', label: 'Not set' }, ...current] : current;
-  const dates = node ? withCurrent(dateCandidates(node).map((c) => ({ value: c.path, label: c.label })), value?.dateField ?? null) : [];
-  const pick = (key: string) => {
-    if (!key) return onChange(null);
-    const [martId, path] = parseKey(key);
-    const n = graphNodes.find((x) => x.id === martId)!;
-    const cand = seriesFields(n).find((c) => c.path === path);
-    if (!cand) return;
-    // a field of the same mart keeps the date field; another mart starts at its first date candidate
-    onChange({ martId, measure: kindFor(cand).measure, dateField: martId === value?.martId ? value.dateField : dateCandidates(n)[0]!.path });
+/** The key fields a metric counts when it is the class's unique count, else null. Without OWOX's key list the schema's key paths stand in for a composite key. */
+function uniqueKeys(m: FlowMetric, entity: MartNode): string[] | null {
+  const { field, fn } = m.fact.measure;
+  if (m.fact.martId !== entity.id || fn !== 'COUNT_DISTINCT') return null;
+  const counted = entity.blendable.mainUniqueCountKeyFields;
+  const keys = counted.length === 0 && field === compositeFirstKey(entity.detail) ? primaryKeyPaths(entity.detail.fields) : counted;
+  return keys.length > 0 && keys[0] === field ? keys : null;
+}
+
+/** A metric of the list: its place in the class, the text and state of its checkbox, and what it stands for. */
+interface Row { key: string; index?: number; name: string; muted: string; checked: boolean; disabled: boolean; note: string; metric?: FlowMetric; cand?: FieldCand; locked?: boolean }
+
+interface Props {
+  cls: FlowClass; nodes: MartNode[]; readOnly: boolean;
+  /** The goal metric's id when this class holds it; it shows the goal's name and plan from Setup and cannot change. */
+  targetId: string | null; goal: { alias: string; plan: PlanDef | null } | null;
+  onCheck: (cand: FieldCand) => void; onUncheck: (index: number) => void; onPlan: (index: number, plan: PlanDef | null) => void;
+}
+
+/** The metrics of a class as a checklist of the fields of its Data Mart that OWOX can sum, and under each checked one its plan. */
+export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck, onUncheck, onPlan }: Props) {
+  const uid = useId();
+  const [term, setTerm] = useState('');
+  const entity = nodes.find((n) => n.id === cls.entityMartId);
+  // the goal metric shows Setup's name and plan, whatever the flow holds
+  const firstGoal = cls.metrics.findIndex((m) => m.id === targetId);
+  const metrics = cls.metrics.map((m, i) => (i === firstGoal && goal ? { ...m, name: goal.alias, plan: goal.plan } : m));
+  const sums = entity ? sumFields(entity) : [];
+  const listed = new Set(sums.map((c) => c.path));
+  const isListed = (m: FlowMetric) => m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'SUM' && listed.has(m.fact.measure.field);
+  // a field that is the plan of a metric, or a metric of the class, is not also the other
+  const planned = new Map<string, string>();
+  for (const m of metrics) if (m.plan) { const k = fieldKey(m.plan.martId, m.plan.measure.field); if (!planned.has(k)) planned.set(k, m.name); }
+  const taken = new Set(metrics.filter((m) => m.fact.measure.fn === 'SUM').map((m) => fieldKey(m.fact.martId, m.fact.measure.field)));
+
+  // each metric stands in one row: the goal's first, then the field it sums (the first metric on it), else an extra row at the top
+  const goalAt = firstGoal;
+  const claimed = new Set<number>(goalAt >= 0 ? [goalAt] : []);
+  const claimOf = new Map<string, number>();
+  const goalField = goalAt >= 0 && isListed(metrics[goalAt]!) ? metrics[goalAt]!.fact.measure.field : null;
+  for (const c of sums) {
+    if (c.path === goalField) continue;
+    const at = metrics.findIndex((m, i) => !claimed.has(i) && isListed(m) && m.fact.measure.field === c.path);
+    if (at >= 0) { claimed.add(at); claimOf.set(c.path, at); }
+  }
+  const metricRow = (m: FlowMetric, i: number, over: Partial<Row>): Row => ({ key: `m${i}`, index: i, name: m.name, muted: words(m, entity, nodes), checked: true, disabled: readOnly, note: '', metric: m, ...over });
+  const rows: Row[] = [];
+  if (goalAt >= 0) rows.push(metricRow(metrics[goalAt]!, goalAt, { disabled: true, note: GOAL_NOTE, locked: true }));
+  metrics.forEach((m, i) => { if (!claimed.has(i)) rows.push(metricRow(m, i, {})); });
+  for (const c of sums) {
+    if (c.path === goalField) continue;
+    const at = claimOf.get(c.path);
+    if (at !== undefined) { rows.push(metricRow(metrics[at]!, at, { muted: metrics[at]!.name === c.path ? '' : c.path, cand: c })); continue; }
+    const by = planned.get(fieldKey(cls.entityMartId, c.path));
+    rows.push({ key: `f:${c.path}`, name: c.label, muted: c.label === c.path ? '' : c.path, checked: false, disabled: readOnly || by !== undefined, note: by !== undefined ? `Plan of ${by}` : '', cand: c });
+  }
+
+  // a plan reads a field of the Data Mart or of one it joins directly
+  const sources = entity ? [entity, ...joinEdges(entity.id, entity.blendable).filter((e) => e.from === entity.id).flatMap((e) => nodes.find((n) => n.id === e.to) ?? [])] : [];
+  const planBase: SelectOption[] = sources.filter((n) => dateCandidates(n).length > 0).flatMap((n) => planFields(n).map((c) => ({ value: fieldKey(n.id, c.path), label: c.label, group: n.title, keywords: [c.path] })));
+  const planOptions = (m: FlowMetric): SelectOption[] => {
+    const own = fieldKey(m.fact.martId, m.fact.measure.field);
+    let opts: SelectOption[] = planBase.filter((o) => o.value !== own).map((o) => (taken.has(o.value) ? { ...o, disabled: true, hint: 'Checked as a metric' } : o));
+    if (m.plan) {
+      const k = fieldKey(m.plan.martId, m.plan.measure.field);
+      if (!opts.some((o) => o.value === k)) opts = [...opts, { value: k, label: m.plan.measure.field, group: nodes.find((n) => n.id === m.plan!.martId)?.title ?? m.plan.martId }];
+    }
+    return [{ value: '', label: 'Not set' }, ...opts];
   };
+  const pickPlan = (i: number, m: FlowMetric, value: string) => {
+    if (!value) return onPlan(i, null);
+    const [martId, path] = parseKey(value);
+    const n = nodes.find((x) => x.id === martId);
+    const cand = n && planFields(n).find((c) => c.path === path);
+    if (!n || !cand) return;
+    // a field of the same Data Mart keeps the date field; another one starts at its first date field
+    onPlan(i, { martId, measure: kindFor(cand).measure, dateField: martId === m.plan?.martId ? m.plan.dateField : dateCandidates(n)[0]!.path, shape: m.plan?.shape ?? (m.fact.kind === 'level' ? 'level' : 'daily') });
+  };
+  const planText = (m: FlowMetric) => {
+    if (!m.plan) return 'Not set';
+    const n = nodes.find((x) => x.id === m.plan!.martId);
+    const c = n && planFields(n).find((f) => f.path === m.plan!.measure.field);
+    return `${n?.title ?? m.plan.martId} · ${c?.label ?? m.plan.measure.field}`;
+  };
+
+  const t = term.trim().toLowerCase();
+  const shown = t ? rows.filter((r) => `${r.name} ${r.muted}`.toLowerCase().includes(t)) : rows;
   return (
     <>
-      <Pick label={fieldLabel} value={value ? fieldKey(value.martId, value.measure.field) : ''} readOnly={readOnly} onChange={pick} options={fields} search="Search fields" />
-      {value && node && <Pick label={dateLabel} value={value.dateField} readOnly={readOnly} options={dates} onChange={(d) => onChange({ ...value, dateField: d })} search="Search fields" />}
+      {rows.length > SEARCH_FROM && <input type="search" className="gy-input" aria-label="Search metrics" placeholder="Search metrics" value={term} onChange={(e) => setTerm(e.target.value)} />}
+      <ul className="gy-vf-mlist">
+        {shown.map((r, i) => {
+          const m = r.metric;
+          const mutedId = `${uid}-m${i}`;
+          const noteId = `${uid}-n${i}`;
+          const described = [r.muted && mutedId, r.note && noteId].filter(Boolean).join(' ');
+          // a metric read through a join never saves a plan of its own, so it has no picker; a plan it holds stays stored
+          const plannable = !!m && !!entity && m.fact.martId === cls.entityMartId;
+          return (
+            <li key={r.key} className="gy-vf-mi">
+              <label className="gy-vf-check">
+                <input type="checkbox" checked={r.checked} disabled={r.disabled} aria-label={r.name} aria-describedby={described || undefined}
+                  onChange={() => (r.checked ? onUncheck(r.index!) : onCheck(r.cand!))} />
+                <span className="gy-vf-mn">{r.name}</span>
+                {r.muted && <span id={mutedId} className="gy-vf-mm">{r.muted}</span>}
+              </label>
+              {r.note && <span id={noteId} className="gy-vf-mm gy-vf-mnote">{r.note}</span>}
+              {r.checked && m && plannable && (r.locked || readOnly
+                ? <span className="gy-vf-plan"><span className="gy-vf-fl">Plan</span><span className="gy-vf-ft">{planText(m)}</span></span>
+                : <PlanPick metric={m} options={planOptions(m)} onChange={(v) => pickPlan(r.index!, m, v)} />)}
+            </li>
+          );
+        })}
+      </ul>
+      {!entity ? <p className="gy-vf-note">This Data Mart couldn't be read.</p> : sums.length === 0 && <p className="gy-vf-note">This Data Mart has no field OWOX can sum.</p>}
     </>
   );
 }
 
-interface Props {
-  cls: FlowClass; metric: FlowMetric; nodes: MartNode[]; factMartIds: string[]; readOnly: boolean; isTarget: boolean;
-  /** Replaces the metric; the panel remaps links and the target when its id changes. */
-  onChange: (next: FlowMetric) => void; onTarget: () => void; onRemove: () => void;
-  /** Switches Settings to the Setup tab, where the target's fact and plan are set. */
-  onOpenSetup?: () => void;
-}
-
-/** One metric of a class: name, fact, plan, forecast, format, card and target. */
-export function MetricEditor({ cls, metric: m, nodes, factMartIds, readOnly, isTarget, onChange, onTarget, onRemove, onOpenSetup }: Props) {
-  const factNode = nodes.find((n) => n.id === m.fact.martId);
-  const factMarts = nodes.filter((n) => factMartIds.includes(n.id));
-  const joined = m.fact.martId !== cls.entityMartId;
-  const onCard = cls.metrics.filter((x) => x.onCard).length;
-  const starOk = !joined && !!m.fact.dateField;
-  const setFact = (martId: string, path: string, dateField: string | null | undefined) => {
-    const n = nodes.find((x) => x.id === martId)!;
-    const cand = numericFields([n]).find((c) => c.path === path) ?? { path, label: path, type: 'NUMERIC', martId, martTitle: n.title };
-    const k = kindFor(cand);
-    const alias = cand.label;
-    const fmt = formatFor(cand.label);
-    onChange({
-      ...m, name: m.name === m.fact.alias ? alias : m.name,
-      fact: { martId, measure: k.measure, kind: k.kind, alias, dateField: dateField === undefined ? dateCandidates(n)[0]?.path ?? null : dateField },
-      ...(path === m.fact.measure.field && martId === m.fact.martId ? {} : fmt),
-    });
-  };
-  // a field of the same Data Mart keeps the date field; a field of another one starts at that mart's first date candidate
-  const pickFact = (key: string) => { const [martId, path] = parseKey(key); setFact(martId, path, martId === m.fact.martId ? m.fact.dateField : undefined); };
-  const factFields = withCurrentField(factMarts.flatMap((n) => numericFields([n]).map((c) => fieldOpt(n, c))), nodes, m.fact.martId, m.fact.measure.field);
-  const dates = factNode ? withCurrent(dateCandidates(factNode).map((c) => ({ value: c.path, label: c.label })), m.fact.dateField) : [];
-  const forecastMode = m.forecast === null ? 'none' : m.forecast.kind;
-  const who = m.name;
-  // the class's unique count over a composite key counts distinct combinations of every key field, so it has no one fact to pick
-  const entity = nodes.find((n) => n.id === cls.entityMartId);
-  const counted = entity?.blendable.mainUniqueCountKeyFields ?? [];
-  // without OWOX's key list (a key field is disconnected) the schema's key paths stand in, so the count cannot be turned into a one-field count
-  const lostList = counted.length === 0 && !!entity && m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'COUNT_DISTINCT' && m.fact.measure.field === compositeFirstKey(entity.detail);
-  const keys = lostList ? primaryKeyPaths(entity!.detail.fields) : counted;
-  const compositeCount = lostList || (keys.length > 1 && m.id === metricId(cls.entityMartId, { field: keys[0]!, fn: 'COUNT_DISTINCT' }));
-  // the target's fact and plan are Setup's goal: shown here, changed there
-  const locked = readOnly || isTarget;
-
+function PlanPick({ metric, options, onChange }: { metric: FlowMetric; options: SelectOption[]; onChange: (v: string) => void }) {
+  const id = useId();
+  const label = `Plan of ${metric.name}`;
+  const value = metric.plan ? fieldKey(metric.plan.martId, metric.plan.measure.field) : '';
   return (
-    <fieldset className="gy-vf-metric" aria-label={`Metric ${who}`}>
-      <div className="gy-vf-mh">
-        {locked ? <b>{m.name}</b> : <input className="gy-input gy-vf-mname" aria-label={`Name of ${who}`} value={m.name} onChange={(e) => onChange({ ...m, name: e.target.value })} />}
-        {isTarget && <span className="gy-vf-star" title="Target metric">★</span>}
-      </div>
-      <div className="gy-vf-grid">
-        {compositeCount ? (
-          <div className="gy-vf-f"><span className="gy-vf-fl">{`Fact of ${who}`}</span><span className="gy-vf-ft">{`Unique count by ${keys.join(' + ')}`}</span></div>
-        ) : (
-          <>
-            <Pick label={`Fact of ${who}`} value={fieldKey(m.fact.martId, m.fact.measure.field)} readOnly={locked} options={factFields} onChange={pickFact} search="Search fields" />
-            <Pick label={`Aggregation of ${who}`} value={m.fact.measure.fn ?? ''} readOnly={locked} disabled={m.fact.measure.fn === null}
-              options={m.fact.measure.fn === null ? [{ value: '', label: 'Calculated' }] : AGG.map(([v, l]) => ({ value: v, label: l }))}
-              onChange={(v) => onChange({ ...m, fact: { ...m.fact, measure: { ...m.fact.measure, fn: v as AggFn } } })} />
-          </>
-        )}
-        <Pick label={`Fact date field of ${who}`} value={m.fact.dateField ?? ''} readOnly={locked} options={[{ value: '', label: 'No date field' }, ...dates]}
-          onChange={(d) => onChange({ ...m, fact: { ...m.fact, dateField: d || null } })} search="Search fields" />
-      </div>
-      {isTarget && <p className="gy-vf-note"><button type="button" className="gy-btn" onClick={onOpenSetup} disabled={!onOpenSetup}>Set in Setup, Goal</button></p>}
-      {joined && <p className="gy-vf-note">Shows on the main canvas once the flow view ships</p>}
-      <div className="gy-vf-grid">
-        <SeriesPicker fieldLabel={`Plan of ${who}`} dateLabel={`Plan date field of ${who}`} none readOnly={locked} graphNodes={nodes} value={m.plan}
-          onChange={(v) => onChange({ ...m, plan: v && { ...v, shape: m.plan?.shape ?? (m.fact.kind === 'level' ? 'level' : 'daily') } })} />
-        {m.plan && <Pick label={`Plan shape of ${who}`} value={m.plan.shape} readOnly={locked} options={SHAPES.map(([v, l]) => ({ value: v, label: l }))} onChange={(s) => onChange({ ...m, plan: { ...m.plan!, shape: s as PlanShape } })} />}
-      </div>
-      <div className="gy-vf-grid">
-        <Pick label={`Forecast of ${who}`} value={forecastMode} readOnly={readOnly}
-          options={[{ value: 'none', label: 'Not set' }, { value: 'trend', label: 'Trend of the fact' }, { value: 'mart', label: 'A Data Mart field' }]}
-          onChange={(v) => {
-            if (v === 'none') onChange({ ...m, forecast: null });
-            else if (v === 'trend') onChange({ ...m, forecast: { kind: 'trend' } });
-            else { const n = nodes.find((x) => x.id === m.fact.martId); const f = n && seriesFields(n)[0]; const d = n && dateCandidates(n)[0]; if (n && f && d) onChange({ ...m, forecast: { kind: 'mart', def: { martId: n.id, measure: kindFor(f).measure, dateField: d.path } } }); }
-          }} />
-        {m.forecast?.kind === 'mart' && <SeriesPicker fieldLabel={`Forecast field of ${who}`} dateLabel={`Forecast date field of ${who}`} readOnly={readOnly} graphNodes={nodes} value={m.forecast.def} onChange={(v) => v && onChange({ ...m, forecast: { kind: 'mart', def: v } })} />}
-      </div>
-      <div className="gy-vf-grid">
-        <Pick label={`Format of ${who}`} value={m.format} readOnly={readOnly} options={FORMATS.map(([v, l]) => ({ value: v, label: l }))} onChange={(f) => onChange({ ...m, format: f as MetricFormat, currency: f === 'currency' ? m.currency : null })} />
-        {m.format === 'currency' && (
-          <label className="gy-vf-f"><span className="gy-vf-fl">Currency</span>
-            {readOnly ? <span className="gy-vf-ft">{m.currency ?? 'None'}</span> : <input className="gy-input" aria-label={`Currency of ${who}`} maxLength={3} value={m.currency ?? ''} onChange={(e) => onChange({ ...m, currency: e.target.value.toUpperCase() || null })} />}
-          </label>
-        )}
-      </div>
-      <div className="gy-vf-mrow">
-        <label className="gy-vf-check">
-          <input type="checkbox" checked={m.onCard} disabled={readOnly || (!m.onCard && onCard >= ON_CARD_MAX)} onChange={(e) => onChange({ ...m, onCard: e.target.checked })} aria-label={`On the card: ${who}`} />
-          On the card{!m.onCard && onCard >= ON_CARD_MAX ? ` (at most ${ON_CARD_MAX})` : ''}
-        </label>
-        <label className="gy-vf-check">
-          <input type="checkbox" checked={m.recommended} disabled={readOnly} onChange={(e) => onChange({ ...m, recommended: e.target.checked })} aria-label={`Recommended: ${who}`} />
-          Recommended
-        </label>
-        {!readOnly && (
-          <>
-            <button type="button" className="gy-btn" aria-pressed={isTarget} aria-label={`Target metric: ${who}`} disabled={!starOk} title={starOk ? undefined : 'Only a metric of the entity Data Mart with a date field can be the target'} onClick={onTarget}>★ Target</button>
-            <button type="button" className="gy-btn" aria-label={`Remove metric ${who}`} onClick={onRemove}>Remove</button>
-          </>
-        )}
-      </div>
-    </fieldset>
+    <div className="gy-vf-plan">
+      <label className="gy-vf-fl" htmlFor={id}>Plan</label>
+      <Select label={label} value={value} options={options} onChange={onChange} searchPlaceholder="Search fields" controlId={id} />
+    </div>
   );
 }

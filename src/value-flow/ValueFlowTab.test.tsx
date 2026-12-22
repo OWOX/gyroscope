@@ -40,13 +40,13 @@ const setup = (over: Partial<ValueFlowState> = {}, f: FlowSettings = flow) => {
   return { edit, open };
 };
 
-test('draws a card per class in the tree, with the target starred', () => {
+test('draws a card per class in the tree, with no star', () => {
   const { open } = setup();
   expect(open).toHaveBeenCalledTimes(1);
   const cards = screen.getAllByRole('treeitem', { name: /^(Visitors|Buyers|Deals)$/ });
   expect(cards.map((c) => c.getAttribute('aria-label')).sort()).toEqual(['Buyers', 'Deals', 'Visitors']);
-  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
-  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).getByText('★')).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('2 fields')).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Deals' })).queryByText('★')).toBeNull();
   expect(screen.queryByText(/Not in the tree yet/)).toBeNull();
 });
 
@@ -65,24 +65,40 @@ test('draws one arrow per link between placed classes, with its name when set', 
   expect(document.querySelectorAll('.gy-vf-pill')).toHaveLength(1);
 });
 
-test('classes with no path to the critical class sit in the tray, and the ones that lead to a tray class ride in its count', () => {
+test('classes with no path to the critical class sit in the row below the canvas, each as a card', () => {
   const loose: FlowSettings = {
     ...flow,
     classes: [...flow.classes, cls('d', 'Leads', 'orders2', 0, []), cls('e', 'Tickets', 'tickets', 1, [])],
     links: [...flow.links, { id: 'l3', from: { classId: 'd', metricId: null }, to: { classId: 'e', metricId: null }, name: '' }],
   };
   setup({}, loose);
-  const section = screen.getByRole('region', { name: 'Not in the tree yet' });
-  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Tickets', '+ Add class']);
-  expect(within(section).getByText('+1 cause')).toBeInTheDocument();
+  const section = screen.getByRole('region', { name: 'Not in the funnel' });
+  expect(within(section).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Leads', 'Tickets', '+ Add class']);
+  expect(within(section).queryByText(/cause/)).toBeNull();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(2);
 });
 
-test('with no critical class every class is not in the tree yet', () => {
+test('the slot says why when the goal Data Mart can not be the goal class', () => {
+  const noKeyGoal = { ...fact('nokey', 'x'), plan: null };
+  setup({ goal: noKeyGoal, savedGoal: noKeyGoal, target: null });
+  expect(screen.getByText("Nokey owns the critical number but has no primary key, so it can't be the goal of the funnel.")).toBeInTheDocument();
+  cleanup();
+  const ghost = { ...fact('ghost', 'x'), plan: null };
+  setup({ goal: ghost, savedGoal: ghost, target: null });
+  expect(screen.getByText("The Data Mart that owns the critical number can't be read.")).toBeInTheDocument();
+});
+
+test('a goal picked in Setup and not saved yet says Save makes its Data Mart the goal', () => {
+  const picked = { ...fact('orders', 'order_id'), plan: null };
+  const onlyDeals: FlowSettings = { classes: [cls('c', 'Deals', 'deals', 0, [])], links: [] };
+  setup({ goal: picked, savedGoal: dealsGoal, target: null }, onlyDeals);
+  expect(screen.getByText('Save to make Orders the goal of the funnel.')).toBeInTheDocument();
+});
+
+test('with no goal class every class is in the row', () => {
   setup({ goal: null, target: null });
-  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Deals']);
-  expect(screen.getByText('+2 causes')).toBeInTheDocument();
-  expect(screen.getByText('Star the target metric to set the Company level critical class')).toBeInTheDocument();
+  expect(within(screen.getByRole('list')).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Visitors', 'Buyers', 'Deals']);
+  expect(screen.getByText('Set the critical number in Setup. Its Data Mart is the goal of the funnel.')).toBeInTheDocument();
   expect(document.querySelectorAll('[data-from]')).toHaveLength(0);
 });
 
@@ -130,14 +146,14 @@ test('clicking a card opens the class in a sheet titled with its name, and Escap
   setup();
   fireEvent.click(screen.getByRole('treeitem', { name: 'Buyers' }));
   const sheet = screen.getByRole('dialog', { name: 'Buyers' });
-  expect(within(sheet).getByText('Class of the value tree')).toBeInTheDocument();
+  expect(within(sheet).getByText('Class of the funnel')).toBeInTheDocument();
   expect(within(sheet).getByText('panel b')).toBeInTheDocument();
   expect(document.querySelector('aside')).toBeNull();
   fireEvent.keyDown(sheet, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.keyDown(screen.getByRole('treeitem', { name: 'Deals' }), { key: 'Enter' });
   const critical = screen.getByRole('dialog', { name: 'Deals' });
-  expect(within(critical).getByText('Company level critical class')).toBeInTheDocument();
+  expect(within(critical).getByText('Goal of the funnel')).toBeInTheDocument();
 });
 
 test('the sheet closes from its X, and focus goes back to the card', () => {
@@ -156,13 +172,15 @@ test('the panel can close the sheet', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-test('admins read the tree hint; members read the short one', () => {
-  setup();
-  expect(screen.getByText('Drag a class onto the class it leads to, or drag either end of an arrow to another card. Click a card to edit it.')).toBeInTheDocument();
-  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
-  cleanup();
-  setup({ readOnly: true });
-  expect(screen.getByText('Click a card to see its metrics.')).toBeInTheDocument();
+test('the tab has no hint, no legend and no empty toolbar, for admins and members', () => {
+  for (const readOnly of [false, true]) {
+    setup({ readOnly });
+    expect(screen.queryByText(/Drag a class onto the class it leads to, or drag/)).toBeNull();
+    expect(screen.queryByText('Click a card to see its metrics.')).toBeNull();
+    expect(screen.queryByText(/Dots per metric/)).toBeNull();
+    expect(screen.queryByText('Target metric')).toBeNull();
+    cleanup();
+  }
 });
 
 test('members see no add buttons', () => {
@@ -172,12 +190,9 @@ test('members see no add buttons', () => {
   expect(screen.getByText('panel b')).toBeInTheDocument();
 });
 
-test('with every class but the critical one in the tray, admins read the one-line hint', () => {
+test('there is no one-line hint about dragging each class, with every class in the tray or not', () => {
   setup({}, { ...flow, links: [] });
-  expect(screen.getByText('Drag each class onto the class it leads to')).toBeInTheDocument();
-  cleanup();
-  setup({ readOnly: true }, { ...flow, links: [] });
-  expect(screen.queryByText('Drag each class onto the class it leads to')).toBeNull();
+  expect(screen.queryByText(/Drag each class/)).toBeNull();
 });
 
 /** A tab that keeps its own draft, so the cards really move when the panel edits the flow. */

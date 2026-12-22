@@ -30,7 +30,7 @@ export interface SetupTabProps {
   /** Re-reads the descriptions and Data Marts and recomputes the suggestions. Writes no settings and leaves unsaved choices alone, except dropping ones that no longer apply. */
   onRefresh: () => void;
   onOpen?: (path: string) => void;
-  /** Switches Settings to another tab: the Classes and metrics row's "Open Flow". */
+  /** Switches Settings to another tab: the Classes and metrics row's "Open Funnel". */
   onTab?: (tab: 'value-flow') => void;
   /** Where the progress bar goes (a slot in the page's sticky top). `undefined` keeps it inline; `null` means the slot isn't there, so no bar. */
   progressSlot?: HTMLElement | null;

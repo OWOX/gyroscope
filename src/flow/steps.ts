@@ -51,7 +51,7 @@ export function metricOptions(classId: string, model: Model, detail: MartDetail 
     if (count && fm.id === count.id) continue;
     const onCard = model.metrics.find((m) => m.id === fm.id);
     const label = onCard ? cardMetricName(onCard, detail) : fm.name;
-    if (fm.fact.martId !== cls.entityMartId) { others.push({ id: fm.id, label, hint: `Read from ${martTitle?.(fm.fact.martId) ?? fm.fact.martId}, not available in the flow yet` }); continue; }
+    if (fm.fact.martId !== cls.entityMartId) { others.push({ id: fm.id, label, hint: `Read from ${martTitle?.(fm.fact.martId) ?? fm.fact.martId}, not available in the funnel yet` }); continue; }
     const fn = fm.fact.measure.fn;
     // without OWOX's key list the card has no Count, but a count of a composite key's first field is still not a count of that one field
     if (detail && fm.fact.martId === cls.entityMartId && fn === 'COUNT_DISTINCT' && fm.fact.measure.field === compositeFirstKey(detail)) {
@@ -99,7 +99,7 @@ export function recommendedStacks(detail: MartDetail | undefined, cls: FlowClass
   return cls.dimensions.flatMap((path) => all.find((f) => f.path === path) ?? []);
 }
 
-/** One step against the model and the live schema; null when it has no metric a flow can add up. `parent` and `col` are set by the caller. */
+/** One step against the model and the live schema; null when it has no metric a funnel can add up. `parent` and `col` are set by the caller. */
 export function resolveStep(classId: string, prefs: FlowStepPrefs | undefined, model: Model, detail: MartDetail | undefined, flowClass?: FlowClass): FlowStep | null {
   const cls = model.classes.find((c) => c.id === classId);
   if (!cls) return null;

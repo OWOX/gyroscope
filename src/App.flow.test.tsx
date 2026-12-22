@@ -81,19 +81,19 @@ async function setup(opts: { prefs?: FlowPrefs; range?: boolean; failLink?: { on
 }
 const ctx = () => ({ projectId: 'p', ui: { setRoute: vi.fn() } }) as never;
 const card = (id: string) => document.querySelector<HTMLElement>(`[data-class-id="${id}"]`)!;
-const flowSvg = () => screen.findByRole('group', { name: 'Flow' });
+const flowSvg = () => screen.findByRole('group', { name: 'Funnel' });
 const settled = () => waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
 const filterOf = (r: Read) => (r.options.filter as Record<string, unknown>[] | null) ?? [];
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('Flow on the canvas', () => {
-  it('turns Flow on with the value flow\'s classes as steps, in flow order, and hides the rest', async () => {
+  it('turns Flow on with the funnel\'s classes as steps, in flow order, and hides the rest', async () => {
     const { deps } = await setup();
     render(<App ctx={ctx()} deps={deps} />);
     await screen.findByRole('button', { name: 'Date range' });
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    const flow = screen.getByRole('button', { name: 'Flow' });
+    const flow = screen.getByRole('button', { name: 'Funnel' });
     await waitFor(() => expect(flow).toBeEnabled());
     fireEvent.click(flow);
     await flowSvg();
@@ -101,15 +101,15 @@ describe('Flow on the canvas', () => {
     expect(card(OID)).toBeNull();
     expect(card(CID)).toBeNull();
     expect(document.querySelector('.gy-bands')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Flow' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Funnel' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('disables Flow and names the admin when no value flow is saved', async () => {
     const { deps } = await setup({ flow: null });
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    const flow = screen.getByRole('button', { name: 'Flow' });
-    await waitFor(() => expect(flow).toHaveAccessibleDescription("An admin hasn't set up the value flow yet"));
+    const flow = screen.getByRole('button', { name: 'Funnel' });
+    await waitFor(() => expect(flow).toHaveAccessibleDescription("An admin hasn't set up the funnel yet"));
     expect(flow).toBeDisabled();
   });
 
@@ -120,10 +120,10 @@ describe('Flow on the canvas', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'Clear' }).at(-1)!);
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
-    expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
-    const flow = screen.getByRole('button', { name: 'Flow' });
+    expect(screen.queryByRole('group', { name: 'Funnel' })).toBeNull();
+    const flow = screen.getByRole('button', { name: 'Funnel' });
     expect(flow).toBeDisabled();
-    expect(flow).toHaveAccessibleDescription('Pick a date range to see a flow');
+    expect(flow).toHaveAccessibleDescription('Pick a date range to see a funnel');
   });
 
   it('adds an Include as a chip, applies it, and removes it', async () => {
@@ -147,7 +147,7 @@ describe('Flow on the canvas', () => {
     const { deps, store } = await setup({ prefs: FLOW_ON, range: false });
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(document.querySelector('.gy-orbit')).toBeTruthy());
-    expect(screen.getByRole('button', { name: 'Flow' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Funnel' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Date range' }));
     fireEvent.click(screen.getByRole('button', { name: 'This month' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
@@ -184,15 +184,15 @@ describe('Flow on the canvas', () => {
     const { deps, store } = await setup();
     render(<App ctx={ctx()} deps={deps} />);
     await waitFor(() => expect(card(OID)).toBeTruthy());
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Flow' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: 'Flow' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Funnel' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Funnel' }));
     await flowSvg();
     await act(async () => { vi.advanceTimersByTime(400); });
     await waitFor(async () => expect(await loadFlowPrefs(store)).toMatchObject({ on: true }));
     cleanup();
     render(<App ctx={ctx()} deps={deps} />);
     await flowSvg();
-    expect(screen.getByRole('button', { name: 'Flow' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Funnel' })).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelectorAll('.gy-flow-step')).toHaveLength(2);
     expect(card(CID)).toBeNull();
   });
@@ -221,8 +221,8 @@ describe('Flow on the canvas', () => {
     const failLink = { on: true };
     const { deps, traversals } = await setup({ prefs: FLOW_ON, failLink });
     render(<App ctx={ctx()} deps={deps} />);
-    expect(await screen.findByText(/Couldn't load the flow: boom/)).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Flow' })).toBeNull();
+    expect(await screen.findByText(/Couldn't load the funnel: boom/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Funnel' })).toBeNull();
     await settled();
     const before = traversals();
     failLink.on = false;
@@ -250,14 +250,14 @@ describe('Flow on the canvas', () => {
       expect(screen.getByRole('button', { name: '+ Add class' })).toBeDisabled();
     });
 
-    it('Remove from flow removes the step', async () => {
+    it('Remove from funnel removes the step', async () => {
       const { deps, store } = await setup({ prefs: { ...FLOW_ON, shown: [OID, SID, CID] }, flow: TREE_FLOW });
       render(<App ctx={ctx()} deps={deps} />);
       await flowSvg();
       await waitFor(() => expect(titles()).toEqual(['Sessions', 'Customers', 'Orders']));
       fireEvent.pointerEnter(screen.getByRole('button', { name: 'Sessions' }));
       fireEvent.click(screen.getByRole('button', { name: 'Sessions step' }));
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from flow' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from funnel' }));
       await waitFor(() => expect(titles()).toEqual(['Customers', 'Orders']));
       await waitFor(async () => expect((await loadFlowPrefs(store)).shown).toEqual([OID, CID]), { timeout: 2000 });
     });
@@ -279,7 +279,7 @@ describe('Flow on the canvas', () => {
       const { deps } = await setup({ flow: alone });
       render(<App ctx={ctx()} deps={deps} />);
       await waitFor(() => expect(card(OID)).toBeTruthy());
-      const flow = screen.getByRole('button', { name: 'Flow' });
+      const flow = screen.getByRole('button', { name: 'Funnel' });
       await waitFor(() => expect(flow).toHaveAccessibleDescription('Nothing leads to Orders yet'));
       expect(flow).toBeDisabled();
     });

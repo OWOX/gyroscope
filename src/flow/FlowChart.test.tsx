@@ -76,7 +76,7 @@ describe('FlowChart', () => {
 
   it('makes the SVG as tall as its layout and lists the ribbons for screen readers', () => {
     render(chart());
-    const svg = screen.getByRole('group', { name: 'Flow' });
+    const svg = screen.getByRole('group', { name: 'Funnel' });
     expect(Number(svg.getAttribute('height'))).toBeGreaterThanOrEqual(360);
     expect(svg.getAttribute('width')).toBe('320');
     expect(screen.getByRole('table', { hidden: true })).toHaveTextContent('Sessions → Orders');

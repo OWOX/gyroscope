@@ -6,14 +6,14 @@ import { dismiss, make, martPage, martTitle, setOption, type Ctx } from './commo
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** One summary row; classes, plans and links are edited on the Flow tab. With no flow saved it counts the proposal the tab shows. */
+/** One summary row; classes, plans and links are edited on the Funnel tab. With no flow saved it counts the proposal the tab shows. */
 export function metricRows(ctx: Ctx): Row[] {
   const flow = ctx.s.flow ?? proposeFlow(ctx.s, ctx.graph).flow;
   const unplanned = flow.classes.reduce((n, c) => n + c.metrics.filter((m) => m.plan === null).length, 0);
   const row = make(ctx, 'valueflow.summary', 'valueflow.summary', 'metrics', {}, {
     state: 'done', severity: 'notice',
     current: `${count(flow.classes.length, 'class', 'classes')}, ${count(flow.links.length, 'link', 'links')}, ${count(unplanned, 'metric', 'metrics')} without a plan`,
-    options: [{ id: 'valueflow.open', label: 'Open Flow', action: { kind: 'tab', tab: 'value-flow' } }],
+    options: [{ id: 'valueflow.open', label: 'Open Funnel', action: { kind: 'tab', tab: 'value-flow' } }],
   });
   return [{ ...row, dismissable: false }];
 }

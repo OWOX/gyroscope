@@ -87,7 +87,7 @@ describe('class metrics from Settings', () => {
   it('lists the count, then every metric of the class from Settings', () => {
     const o = metricOptions('users', usersModel, usersDetail, cls, title);
     expect(o.offered.map((x) => [x.label, x.recommended])).toEqual([['Count', true], ['Revenue', false], ['Signups', true]]);
-    expect(o.others).toEqual([{ id: rateId, label: 'Rate', hint: 'No Sum or Count unique' }, { id: spendId, label: 'Spend', hint: 'Read from Ad costs, not available in the flow yet' }]);
+    expect(o.others).toEqual([{ id: rateId, label: 'Rate', hint: 'No Sum or Count unique' }, { id: spendId, label: 'Spend', hint: 'Read from Ad costs, not available in the funnel yet' }]);
     expect(o.offered[2]!.hint).toBe('New accounts');
   });
   it('puts a metric on a field the Data Mart no longer has among the dimmed ones, never recommended or the default', () => {

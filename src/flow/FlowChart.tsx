@@ -42,7 +42,7 @@ export function FlowChart({ data, steps, xs, width, collapsed, onNode, canOpen, 
 
   return (
     <div className="gy-flow">
-      <svg role="group" aria-label="Flow" width={width} height={layout.height} viewBox={`0 0 ${width} ${layout.height}`} style={{ display: 'block' }}>
+      <svg role="group" aria-label="Funnel" width={width} height={layout.height} viewBox={`0 0 ${width} ${layout.height}`} style={{ display: 'block' }}>
         <defs>
           <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--gy-blank)" />
