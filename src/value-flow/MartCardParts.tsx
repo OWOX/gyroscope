@@ -8,7 +8,7 @@ import { count, num, type MartFacts, type Party, type Person, type Tone } from '
 /** The link to the Data Mart's page in OWOX, in a new tab, at the right of the card's head. Beside the card when `beside`, for a card that is a button. */
 export function OpenLink({ link, beside }: { link: PageLink; beside?: boolean }) {
   return (
-    <a href={link.href} target="_blank" rel="noreferrer" className={`gy-vf-tool${beside ? ' gy-vf-tool-beside' : ''}`} aria-label="Open this Data Mart" title="Open this Data Mart" onClick={(e) => { e.stopPropagation(); link.onClick(e); }}>
+    <a href={link.href} target="_blank" rel="noreferrer" className={`gy-vf-tool${beside ? ' gy-vf-tool-beside' : ''}`} aria-label="Open this Data Mart" title="Open this Data Mart" onClick={(e) => { e.stopPropagation(); link.onClick(e); }} onAuxClick={link.onAuxClick}>
       <ExternalLink size={14} aria-hidden="true" />
     </a>
   );
@@ -32,7 +32,7 @@ function Mark({ name, tone, lines, className = '', link, children }: { name: str
   const cls = `gy-vf-mark${className ? ` ${className}` : ''}`;
   const body = <>{children}<span className="gy-vf-bubble gy-vf-mark-body" aria-hidden="true">{lines.map((l) => <span key={l}>{l}</span>)}</span></>;
   return link
-    ? <a href={link.href} target="_blank" rel="noreferrer" className={cls} data-mark={name} data-tone={tone} aria-label={lines.join('. ')} onClick={(e) => { e.stopPropagation(); link.onClick(e); }}>{body}</a>
+    ? <a href={link.href} target="_blank" rel="noreferrer" className={cls} data-mark={name} data-tone={tone} aria-label={lines.join('. ')} onClick={(e) => { e.stopPropagation(); link.onClick(e); }} onAuxClick={link.onAuxClick}>{body}</a>
     : <span className={cls} data-mark={name} data-tone={tone} tabIndex={-1} {...(name === 'quality' ? { role: 'img', 'aria-label': lines.join('. ') } : {})}>{body}</span>;
 }
 

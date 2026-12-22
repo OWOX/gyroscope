@@ -16,3 +16,8 @@ test('says where the classes that lead to it go, or keeps the short text', () =>
   expect(removalOf(flow, flow.classes[1]!, 'c')).toMatchObject({ title: 'Remove B?', confirm: 'Remove class', text: 'The class and its links will be removed. The classes that lead to it move to the row below the canvas.' });
   expect(removalOf(flow, flow.classes[0]!, 'c').text).toBe('The class and the links that touch it will be removed.');
 });
+
+test('a class that is in the row says so: nothing moves, the classes that led to it stay in the row', () => {
+  const row: FlowSettings = { classes: [cls('c', 'C'), cls('x', 'X'), cls('y', 'Y')], links: [link('y', 'x')] };
+  expect(removalOf(row, row.classes[1]!, 'c')).toMatchObject({ title: 'Remove X?', text: 'X and its metrics are removed. Classes that led to it stay in the row.' });
+});

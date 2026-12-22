@@ -10,8 +10,6 @@ import { removalOf } from './removeClass';
 import { GOAL_FIXED, ON_CARD_MAX, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
-type Ask = { title: string; text: string; confirm: string; run: () => void };
-
 /** The body and footer of the class sheet: the metrics of the class as a checklist, each checked one with its plan. Every change stages the whole next draft. */
 export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState; classId: string; onClose: () => void }) {
   const { draft, graph, readOnly } = state;
@@ -19,7 +17,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const criticalId = criticalClass(flow, state.goal)?.id ?? null;
   const cls = flow.classes.find((c) => c.id === classId);
   const [problem, setProblem] = useState('');
-  const [ask, setAsk] = useState<Ask | null>(null);
+  const [asking, setAsking] = useState(false);
   // the date field picked with no own-mart metric to carry it; it lives here until the next check
   const [picked, setPicked] = useState<string | null>(null);
   if (!cls) return null;
@@ -79,11 +77,9 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   };
   const setPlan = (index: number, plan: PlanDef | null) => setMetrics(cls.metrics.map((m, i) => (i === index ? { ...m, plan } : m)));
 
-  const removeClass = () => {
-    if (cls.id === criticalId) { setProblem(GOAL_FIXED); return; }
-    const r = removalOf(flow, cls, criticalId);
-    setAsk({ title: r.title, text: r.text, confirm: r.confirm, run: () => { commit({ flow: r.flow }); onClose(); } });
-  };
+  // the dialog's words and the removal are worked out from the flow as it is when the dialog shows and when it is confirmed
+  const removal = asking ? removalOf(flow, cls, criticalId) : null;
+  const removeClass = () => { if (cls.id === criticalId) setProblem(GOAL_FIXED); else setAsking(true); };
 
   return (
     <div className="gy-sheet-form gy-vf-form">
@@ -103,7 +99,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
         <button type="button" className="gy-btn gy-btn-primary gy-btn-block" onClick={onClose}>{readOnly ? 'Close' : 'Done'}</button>
         {!readOnly && <p className="gy-vf-draft">Changes are kept as a draft until you save Settings</p>}
       </div>
-      {ask && <ConfirmDialog title={ask.title} description={ask.text} cancelLabel="Cancel" confirmLabel={ask.confirm} onCancel={() => setAsk(null)} onConfirm={() => { const run = ask.run; setAsk(null); run(); }} />}
+      {removal && <ConfirmDialog title={removal.title} description={removal.text} cancelLabel="Cancel" confirmLabel={removal.confirm} onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); commit({ flow: removal.flow }); onClose(); }} />}
     </div>
   );
 }

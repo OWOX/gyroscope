@@ -1,3 +1,4 @@
+import { martPage, martQualityPage } from '../owox/paths';
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKey, type MouseEvent as ReactMouse, type ReactNode } from 'react';
 import { ExternalLink, Info, Lock, ShieldAlert, ShieldCheck, ShieldX, TriangleAlert } from 'lucide-react';
 import { qualityBadge, type QualitySummary } from '../owox/quality';
@@ -339,7 +340,7 @@ export function Card({ cls, mart, marts, metrics, cache, comparisonOn, refreshin
   const comparingNow = comparisonOn && !!compareLabel;
   const hidden = noAccess || !key;
   const note = key && !key.isUniqueCount ? fieldNote(details?.get(key.martId), key.measure.field) : undefined;
-  const header = <CardHead title={cls.title} martId={cls.martId} metric={hidden ? undefined : cardMetricName(key, details?.get(key.martId))} metricNote={hidden ? undefined : note} mart={mart} markdown={markdown} openPath={noAccess ? undefined : `/ui/${projectId}/data-marts/${cls.martId}/overview`} onOpen={onOpen} menu={menu} tools={onOpen && !noAccess ? <QualityTool quality={quality} path={`/ui/${projectId}/data-marts/${cls.martId}/quality`} onOpen={onOpen} /> : undefined} />;
+  const header = <CardHead title={cls.title} martId={cls.martId} metric={hidden ? undefined : cardMetricName(key, details?.get(key.martId))} metricNote={hidden ? undefined : note} mart={mart} markdown={markdown} openPath={noAccess ? undefined : martPage(projectId, cls.martId)} onOpen={onOpen} menu={menu} tools={onOpen && !noAccess ? <QualityTool quality={quality} path={martQualityPage(projectId, cls.martId)} onOpen={onOpen} /> : undefined} />;
 
   /** The attributes every `<article>` carries; a click on a control inside the card keeps its own meaning. */
   const sel = !selectable ? {} : {

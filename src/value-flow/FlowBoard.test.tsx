@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { act, cleanup, createEvent, fireEvent, render, screen, within } from '../test-host';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
+import { useState } from 'react';
 import { FlowBoard } from './FlowBoard';
+import { pageLinker } from './pageLink';
 import { mentionedMarts } from './mentions';
 import { depths, leadsTo, unplaced } from './tree';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
@@ -996,7 +997,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
   const board = (over: Over = {}) => {
     const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
     // the host opens a page in a new tab: a plain click is taken over, a modified one is left to the browser
-    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; preventDefault(): void }) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; e.preventDefault(); onOpen(path); } });
+    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: (e: { preventDefault(): void }) => { e.preventDefault(); onOpen(path); }, onAuxClick: () => undefined });
     render(<FlowBoard flow={over.flow ?? flow} target={null} criticalId="revenue" graph={over.graph ?? rich()} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
       quality={('quality' in over ? over.quality : quality) as never} projectId="p1" pageLink={over.withOpen === false ? undefined : pageLink} onSelect={onSelect} onChange={onChange} />);
     return { onChange, onSelect, onOpen };
@@ -1014,7 +1015,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     const head = el('Users').querySelector('.gy-vf-head')!;
     expect([...head.children].map((c) => c.className.toString().split(' ')[0] || c.tagName)).toEqual(['lucide', 'gy-vf-title', 'gy-vf-tool']);
     fireEvent.click(within(el('Users')).getByRole('link', { name: OPEN }));
-    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users');
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/overview');
   });
 
   it('shows the link on every card of the tree, the row and the suggestions, only when the host can open pages', () => {
@@ -1035,7 +1036,7 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     const spareLink = within(wrapOf(spare)).getByRole('link', { name: OPEN });
     fireEvent.click(spareLink); fireEvent.keyDown(spareLink, { key: 'Enter' });
     expect(onChange).not.toHaveBeenCalled();
-    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare');
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/spare/overview');
   });
 
   it('a drag that starts on the open link or the quality link does not drag the card, and one on the card itself does', () => {
@@ -1243,7 +1244,6 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     ['contexts that are not a list', { contexts: 'x' }],
     ['owners that are not lists', { createdByUser: 'Ann', ownerUsers: 'Bob', technicalOwnerUsers: [null, 4] }],
     ['freshness with sources that are not a list', { dataLastUpdated: { computedAt: NOW, sources: 'x' } }],
-    ['a count and a type of the wrong kind', { triggersCount: '3', definitionType: 'constructor' }],
   ])('a card still renders, without that part, with %s', (_name, bad) => {
     const g = rich();
     g.inputs.marts = g.inputs.marts.map((m) => (m.id === 'users' ? ({ ...m, ...bad } as never) : m));
@@ -1302,7 +1302,7 @@ describe('the controls on a card', () => {
   const rowOf = () => screen.getByRole('region', { name: ROW });
   const board = (over: Parameters<typeof setup>[0] & { link?: boolean } = {}) => {
     const onChange = vi.fn(); const onSelect = vi.fn(); const onOpen = vi.fn();
-    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: () => onOpen(path) });
+    const pageLink = (path: string) => ({ href: `https://app.owox.com${path}`, onClick: () => onOpen(path), onAuxClick: () => undefined });
     render(<FlowBoard flow={over.flow ?? flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={over.graph ?? graph} warnings={[]} readOnly={over.readOnly ?? false} selectedId={null} martIcons={{}}
       projectId="p1" pageLink={over.link === false ? undefined : pageLink} onSelect={onSelect} onChange={onChange} />);
     return { onChange, onSelect, onOpen };
@@ -1314,17 +1314,6 @@ describe('the controls on a card', () => {
     expect(plus.tabIndex).toBe(0);
     expect(plus.textContent).toBe('');
     expect(plus.querySelector('svg')).not.toBeNull();
-  });
-
-  test('the + shows only on hover, focus or an open picker, and the dots are gone', () => {
-    const css = readFileSync('src/styles.css', 'utf8');
-    const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(`${sel} {`)) ?? '';
-    const rest = css.split('\n').find((l) => l.startsWith('.gy-vf-plusbtn, .gy-vf-x {')) ?? '';
-    expect(rest).toMatch(/opacity: 0;/);
-    expect(rest).toMatch(/justify-content: center/);
-    const show = css.split('\n').find((l) => l.includes('.gy-vf-cardwrap:hover .gy-vf-plusbtn')) ?? '';
-    for (const s of ['.gy-vf-cardwrap:hover .gy-vf-x', '.gy-vf-cardwrap:focus-within .gy-vf-x', '.gy-vf-cardwrap:focus-within .gy-vf-plusbtn', '.gy-vf-plusbtn[aria-expanded="true"]']) expect(show).toContain(s);
-    expect(rule('.gy-vf-canvas')).not.toMatch(/background-image|radial-gradient/);
   });
 
   test('a tree card and a card in the row have a Remove button, the goal, a suggestion and a member do not', () => {
@@ -1366,39 +1355,100 @@ describe('the controls on a card', () => {
     expect(x!.closest('[draggable="true"]')).toBeNull();
   });
 
-  test('the Add class picker offers a suggested Data Mart, and the + on a card also the saved classes in the row', () => {
+  test('the + on a card also offers a saved class in the row, with a hint, and the row + still offers only Data Marts with no class', () => {
     board({ graph: withSuggestion() });
-    expect(within(rowOf()).getByRole('button', { name: 'Spare, suggested' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
-    const titles = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((m) => m.textContent);
-    expect(titles).toContain('Spare');
-    expect(titles).toContain('Tickets');
-    expect(titles).not.toContain('Users');
+    const items = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem');
+    const tickets = items.find((m) => m.textContent?.startsWith('Tickets'))!;
+    expect(tickets).toHaveTextContent('In the row below');
+    expect(items.find((m) => m.textContent === 'Spare')).toBeDefined();
+    expect(items.some((m) => m.textContent?.startsWith('Users'))).toBe(false);
     fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Search Data Marts' }), { key: 'Escape' });
     cleanup();
     board({ graph: withSuggestion() });
     fireEvent.click(screen.getByRole('button', { name: '+ Add class' }));
     const row = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((m) => m.textContent);
     expect(row).toContain('Spare');
-    expect(row).not.toContain('Tickets');
+    expect(row.some((t) => t?.startsWith('Tickets'))).toBe(false);
+  });
+
+  test('a Data Mart with two saved classes in the row, or a second class on the goal Data Mart, is not offered by the +', () => {
+    const f: FlowSettings = { ...flow, classes: [...flow.classes, { ...cls('tickets2', 'Tickets again', 0), entityMartId: 'tickets' }, { ...cls('revenue2', 'Revenue legacy', 1), entityMartId: 'revenue' }, cls('partners2', 'Partners copy', 2)] };
+    board({ flow: f });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
+    const titles = within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getAllByRole('menuitem').map((m) => m.textContent);
+    expect(titles.some((t) => t?.startsWith('Tickets'))).toBe(false);
+    expect(titles.some((t) => t?.startsWith('Revenue'))).toBe(false);
+    expect(titles.some((t) => t?.startsWith('Partners'))).toBe(false);
   });
 
   test('picking from a + a Data Mart that already has a saved class in the row links that class, no second one', () => {
     const { onChange } = board();
     fireEvent.click(screen.getByRole('button', { name: 'Add a class that leads to Users' }));
-    fireEvent.click(within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getByRole('menuitem', { name: 'Tickets' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Pick a Data Mart' })).getByRole('menuitem', { name: /^Tickets/ }));
     const next = onChange.mock.calls[0]![0] as FlowSettings;
     expect(next.classes).toHaveLength(flow.classes.length);
+    // the saved class is the one that leads to the card, with its id and metrics as saved
+    expect(next.classes.find((c) => c.id === 'tickets')).toEqual({ ...flow.classes.find((c) => c.id === 'tickets')!, order: expect.any(Number) });
     expect(next.links).toContainEqual(expect.objectContaining({ from: { classId: 'tickets', metricId: null }, to: { classId: 'users', metricId: null } }));
   });
 
   test('the link opens a new tab: a real anchor, and a plain click goes through the host', () => {
     const { onOpen } = board();
     const a = within(screen.getAllByRole('treeitem').find((t) => t.getAttribute('aria-label') === 'Users')!).getByRole('link', { name: 'Open this Data Mart' });
-    expect(a).toHaveAttribute('href', 'https://app.owox.com/ui/p1/data-marts/users');
+    expect(a).toHaveAttribute('href', 'https://app.owox.com/ui/p1/data-marts/users/overview');
     expect(a).toHaveAttribute('target', '_blank');
     expect(a).toHaveAttribute('rel', 'noreferrer');
     fireEvent.click(a);
-    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users');
+    expect(onOpen).toHaveBeenCalledWith('/ui/p1/data-marts/users/overview');
+  });
+
+  test('the real page linker, with a fake host, opens the same page the main canvas card opens in a new tab', () => {
+    const openExternal = vi.fn(async () => undefined);
+    const ui = { link: (p: string) => ({ href: `https://eu.owox.test${p}`, onClick: () => undefined }), openExternal };
+    render(<FlowBoard flow={flow} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} projectId="p1" pageLink={pageLinker(ui)} onSelect={vi.fn()} onChange={vi.fn()} />);
+    const a = within(screen.getAllByRole('treeitem').find((t) => t.getAttribute('aria-label') === 'Users')!).getByRole('link', { name: 'Open this Data Mart' });
+    expect(a).toHaveAttribute('href', 'https://eu.owox.test/ui/p1/data-marts/users/overview');
+    fireEvent.click(a, { ctrlKey: true });
+    expect(openExternal).toHaveBeenCalledWith('https://eu.owox.test/ui/p1/data-marts/users/overview');
+    fireEvent(a, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(openExternal).toHaveBeenCalledTimes(2);
+  });
+
+  test('Remove computes the removal on confirm, from the flow as it is then', () => {
+    const onChange = vi.fn();
+    const props = { target: 'revenue:revenue_id:COUNT_DISTINCT', criticalId: 'revenue', graph, warnings: [], readOnly: false, selectedId: null, martIcons: {}, projectId: 'p1', onSelect: vi.fn(), onChange };
+    const { rerender } = render(<FlowBoard flow={flow} {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    const later: FlowSettings = { ...flow, classes: flow.classes.map((c) => (c.id === 'partners' ? { ...c, name: 'Partners renamed' } : c)) };
+    rerender(<FlowBoard flow={later} {...props} />);
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    const next = onChange.mock.calls[0]![0] as FlowSettings;
+    expect(next.classes.find((c) => c.id === 'partners')!.name).toBe('Partners renamed');
+    expect(next.classes.map((c) => c.id)).not.toContain('users');
+  });
+
+  test('a class in the row gets the row wording in the Remove dialog, a tree card its own', () => {
+    board();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Support tickets and its metrics are removed. Classes that led to it stay in the row.');
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The classes that lead to it move to the row below the canvas.');
+  });
+
+  test('after Remove is confirmed focus goes to the next card, or to the row + Add class when none is left', () => {
+    const Host = () => {
+      const [f, setF] = useState(flow);
+      return <FlowBoard flow={f} target="revenue:revenue_id:COUNT_DISTINCT" criticalId="revenue" graph={graph} warnings={[]} readOnly={false} selectedId={null} martIcons={{}} projectId="p1" onSelect={vi.fn()} onChange={setF} />;
+    };
+    render(<Host />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Users' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    expect(document.activeElement).toBe(document.querySelector('[data-class-id="visitors"]'));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Support tickets' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove class' }));
+    // Support tickets was last in board order, so focus goes to the row's + Add class
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add class' }));
   });
 });

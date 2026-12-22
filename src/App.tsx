@@ -177,7 +177,7 @@ export function App({ ctx, deps: injected }: { ctx: PluginContext; deps?: AppDep
 
   const setup = useSetup({
     owox, store, generateWith, isAdmin, by: editor ?? userId, projectId: ctx.projectId, now,
-    open: navigate, pageLink: useMemo(() => pageLinker(ctx.ui), [ctx.ui]), onModel,
+    open: navigate, pageLink: useMemo(() => pageLinker(ctx.ui, ctx.appOrigin), [ctx.ui, ctx.appOrigin]), onModel,
   });
   dirtyNow.current = setup.props.dirty;
   savingNow.current = setup.props.saving;
