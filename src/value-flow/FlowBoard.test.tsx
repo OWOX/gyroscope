@@ -1112,10 +1112,12 @@ describe('a card reads like the Data Mart card of the Data Flow plugin', () => {
     expect(described(within(row()).getByRole('button', { name: 'Support tickets' }))).not.toContain('Data quality could not be read');
   });
 
-  it('a tree card without a host that opens pages is not described with its quality twice, its mark already carries the lines', () => {
+  it('a tree card without a host that opens pages carries its quality lines in its description, a focused treeitem is read by name and description', () => {
     board({ withOpen: false });
+    expect(described(el('Users'))).toContain('Data quality checks passed');
+    cleanup();
+    board();
     expect(described(el('Users'))).not.toContain('Data quality checks passed');
-    expect(foot(el('Users')).querySelector('[data-mark="quality"]')).toHaveAttribute('aria-label', expect.stringContaining('Data quality checks passed'));
   });
 
   it('keeps only the open link and the quality link in the tab order, and the info marks out of it', () => {

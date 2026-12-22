@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '../test-host';
+import { flowWarnings } from './rules';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
@@ -7,7 +8,7 @@ import { ClassPanel } from './ClassPanel';
 import { withGoalClass } from './newClass';
 import { applyFlow, targetOf } from './writeBack';
 import { EMPTY_SETUP } from '../store/settings';
-import type { PlanDef } from '../types';
+import type { PlanDef, ProjectSettingsV5 } from '../types';
 import type { FlowClass, FlowMetric, FlowSettings } from './types';
 import type { FlowDraft } from './writeBack';
 
@@ -296,7 +297,7 @@ describe('saved metrics the list cannot express', () => {
     const { edit } = setup('a', {}, f);
     expect(rowNames()).toEqual(['Users', 'Spenders', 'Order revenue', 'Margin', 'Old sum', 'ltv', 'spend']);
     for (const n of ['Users', 'Spenders', 'Order revenue', 'Margin', 'Old sum']) expect(box(n)).toBeChecked();
-    expect(screen.getByText('Count distinct of user_id')).toBeInTheDocument();
+    expect(screen.getByText('Unique count by user_id')).toBeInTheDocument();
     expect(screen.getByText('Average of spend')).toBeInTheDocument();
     expect(screen.getByText('Sum of amount in Orders')).toBeInTheDocument();
     expect(screen.getByText('Calculated metric ltv')).toBeInTheDocument();
@@ -305,9 +306,9 @@ describe('saved metrics the list cannot express', () => {
     expect(last(edit).flow.classes[0]!.metrics.map((m) => m.id)).toEqual([UID, 'orders:amount:SUM', 'users:ltv:calc', 'users:removed_field:SUM']);
   });
 
-  test('keeps its plan picker', () => {
+  test('keeps its plan picker, showing the saved plan', () => {
     setup('a');
-    expect(screen.getByRole('combobox', { name: 'Plan of Users' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Plan of Users' })).toHaveValue('Not set');
   });
 
   test('the legacy count of the class has no row to bring it back', () => {
@@ -328,7 +329,7 @@ describe('the goal class', () => {
     expect(rowNames()).toEqual(['Deals won', 'amount']);
     expect(box('Deals won')).toBeChecked();
     expect(box('Deals won')).toBeDisabled();
-    expect(box('Deals won')).toHaveAccessibleDescription('Critical number, set in Setup');
+    expect(box('Deals won')).toHaveAccessibleDescription('Unique count by deal_id Critical number, set in Setup');
     expect(screen.queryByRole('combobox', { name: 'Plan of Deals won' })).toBeNull();
     expect(screen.getByText('Orders · amount')).toBeInTheDocument();
   });
@@ -486,14 +487,55 @@ describe('what the sheet no longer shows stays as saved', () => {
     expect(JSON.stringify(trimmed)).toBe(before);
   });
 
-  test('load, open the sheet, check one metric and save: every hidden setting is byte-equal', () => {
-    const base = rich();
-    const settings = { ...EMPTY_SETUP, flow: base };
-    const { edit } = setup('a', {}, base);
+  /** A project with a goal and everything the legacy keys store. */
+  const project = (base: FlowSettings, keyUsers: string = UID) => ({
+    ...EMPTY_SETUP, goal: dealsGoal, flow: base, coreClasses: ['users', 'orders'],
+    classes: {
+      users: { keyMetricId: keyUsers, shown: [fact('users', 'user_id', 'created_at'), ...(keyUsers === 'users:ltv:SUM' ? [sum('users', 'ltv', 'ltv').fact] : [])] },
+      orders: { keyMetricId: OID, shown: [fact('orders', 'order_id')] },
+      deals: { keyMetricId: DID, shown: [fact('deals', 'deal_id')] },
+    },
+    plans: { 'users:ltv:SUM': planOf('orders', 'amount') }, formats: { [UID]: { format: 'percent' as const, currency: null }, 'users:ltv:SUM': { format: 'currency' as const, currency: 'EUR' } },
+  });
+  const flowOf = (ltv: boolean): FlowSettings => {
+    const f = rich();
+    if (ltv) f.classes[0]!.metrics.push(sum('users', 'ltv', 'ltv', { onCard: true, format: 'currency', currency: 'EUR', plan: planOf('orders', 'amount') }));
+    return f;
+  };
+  const without = (s: ProjectSettingsV5, id: string): ProjectSettingsV5 => ({
+    ...s, formats: Object.fromEntries(Object.entries(s.formats).filter(([k]) => k !== id)), plans: Object.fromEntries(Object.entries(s.plans).filter(([k]) => k !== id)),
+    classes: Object.fromEntries(Object.entries(s.classes).map(([k, c]) => [k, { ...c, shown: c.shown.filter((f) => `${f.martId}:${f.measure.field}:${f.measure.fn}` !== id) }])),
+    flow: s.flow && { ...s.flow, classes: s.flow.classes.map((c) => ({ ...c, metrics: c.metrics.filter((m) => m.id !== id) })) },
+  });
+
+  test('load, open the sheet, check one metric and save: the whole result differs from an untouched save by the new metric only', () => {
+    const base = flowOf(false);
+    const settings = project(base);
+    const { edit } = setup('a', { goal: dealsGoal, stored: { plans: settings.plans, formats: settings.formats } }, base, DID);
     fireEvent.click(box('ltv'));
-    const saved = applyFlow(settings, last(edit)).flow!;
-    const strip = (f: FlowSettings) => JSON.stringify({ ...f, classes: f.classes.map((c) => ({ ...c, metrics: c.metrics.filter((m) => m.id !== 'users:ltv:SUM') })) });
-    expect(strip(saved)).toBe(JSON.stringify(base));
+    const checked = applyFlow(settings, last(edit));
+    const untouched = applyFlow(settings, { flow: base });
+    expect(checked.classes.users!.shown.map((f) => f.measure.field)).toContain('ltv');
+    expect(checked.formats['users:ltv:SUM']).toBeDefined();
+    expect(JSON.stringify(without(checked, 'users:ltv:SUM'))).toBe(JSON.stringify(without(untouched, 'users:ltv:SUM')));
+    expect(checked.classes.users!.keyMetricId).toBe(UID);
+  });
+
+  test('unchecking one metric and saving differs from an untouched save by that metric only, and the key moves only when the key itself was unchecked', () => {
+    const base = flowOf(true);
+    const settings = project(base);
+    const { edit } = setup('a', { goal: dealsGoal }, base, DID);
+    fireEvent.click(box('ltv'));
+    const unchecked = applyFlow(settings, last(edit));
+    const untouched = applyFlow(settings, { flow: base });
+    expect(JSON.stringify(without(unchecked, 'users:ltv:SUM'))).toBe(JSON.stringify(without(untouched, 'users:ltv:SUM')));
+    expect(unchecked.classes.users!.shown.map((f) => f.measure.field)).toEqual(['user_id']);
+    expect(unchecked.classes.users!.keyMetricId).toBe(UID);
+    cleanup();
+    const keyed = project(base, 'users:ltv:SUM');
+    const again = setup('a', { goal: dealsGoal }, base, DID);
+    fireEvent.click(box('ltv'));
+    expect(applyFlow(keyed, last(again.edit)).classes.users!.keyMetricId).toBe(UID);
   });
 
   test('opening the sheet and closing it stages nothing', () => {
@@ -515,18 +557,23 @@ describe('what the sheet no longer shows stays as saved', () => {
 });
 
 describe('accessibility', () => {
-  test('each checkbox is named by its metric and a disabled one says why through aria-describedby', () => {
+  test('each checkbox is named by its metric and described by its muted text and the reason it is off', () => {
     const f = flow();
-    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv', { plan: planOf('users', 'spend', 'created_at') })];
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'Lifetime value', { plan: planOf('users', 'spend', 'created_at') }), metric('users', 'user_id', 'Users')];
     setup('a', {}, f);
-    expect(box('ltv')).toBeEnabled();
-    expect(box('spend').getAttribute('aria-describedby')).toBeTruthy();
-    expect(screen.getByRole('combobox', { name: 'Plan of ltv' })).toBeInTheDocument();
+    expect(box('Lifetime value')).toHaveAccessibleDescription('ltv');
+    expect(box('Users')).toHaveAccessibleDescription('Unique count by user_id');
+    expect(box('spend')).toBeDisabled();
+    expect(box('spend')).toHaveAccessibleDescription('Plan of Lifetime value');
+    expect(screen.getByRole('combobox', { name: 'Plan of Lifetime value' })).toHaveValue('Users · spend');
   });
 
-  test('a checkbox is a native one, so Space and Tab work through the list', () => {
-    setup('a');
-    for (const c of screen.getAllByRole('checkbox')) { expect(c.tagName).toBe('INPUT'); expect(c.tabIndex).toBe(0); }
+  test('a checkbox takes focus and toggles from the keyboard', () => {
+    const { edit } = setup('a');
+    box('ltv').focus();
+    expect(box('ltv')).toHaveFocus();
+    fireEvent.click(box('ltv'));
+    expect(last(edit).flow.classes[0]!.metrics.at(-1)!.id).toBe('users:ltv:SUM');
   });
 });
 
@@ -599,5 +646,170 @@ describe('removing a class', () => {
     setup('a');
     fireEvent.click(screen.getByRole('button', { name: 'Remove class' }));
     expect(screen.getByRole('alertdialog')).toHaveTextContent('The class and the links that touch it will be removed.');
+  });
+});
+
+describe('rows and what stands behind them', () => {
+  const gl = (plan: PlanDef | null = null) => ({ martId: 'deals', measure: { field: 'amount', fn: 'SUM' as const }, dateField: 'date', kind: 'flow' as const, alias: 'Net', plan });
+
+  test('a goal that sums a listed field takes that field place, no second row', () => {
+    const f = flow();
+    f.classes[2]!.metrics = [sum('deals', 'amount', 'Revenue', { onCard: true })];
+    setup('c', { goal: gl() }, f, 'deals:amount:SUM');
+    expect(rowNames()).toEqual(['Net']);
+    expect(box('Net')).toBeChecked();
+    expect(box('Net')).toBeDisabled();
+  });
+
+  test('a check or a plan pick in the goal class never writes the goal alias, date or plan into the flow', () => {
+    const f = flow();
+    f.classes[2]!.metrics = [metric('deals', 'deal_id', 'Deals created', { fact: fact('deals', 'deal_id', 'date') })];
+    const goal = { ...fact('deals', 'deal_id'), alias: 'Deals won', dateField: 'signed', plan: planOf('orders', 'amount') };
+    const { edit } = setup('c', { goal }, f, DID);
+    fireEvent.click(box('amount'));
+    const m = last(edit).flow.classes[2]!.metrics[0]!;
+    expect(m.name).toBe('Deals created');
+    expect(m.fact.dateField).toBe('date');
+    expect(m.plan).toBeNull();
+  });
+
+  test('checking a metric seeds it from the one saved in the loaded flow, so unchecking and checking again restores it', () => {
+    const saved = sum('orders', 'amount', 'Gross', { plan: planOf('refunds', 'refunded'), format: 'percent', forecast: { kind: 'trend' }, onCard: false, recommended: true });
+    const loaded: FlowSettings = { classes: [cls('b', 'Buyers', 'orders', 0, [saved])], links: [] };
+    const { edit } = setup('b', { saved: loaded }, { classes: [cls('b', 'Buyers', 'orders', 0, [])], links: [] });
+    fireEvent.click(box('amount'));
+    expect(last(edit).flow.classes[0]!.metrics[0]).toEqual({ ...saved, fact: { ...saved.fact, dateField: 'date' } });
+  });
+
+  test('without a saved metric it takes the stored plan and format of its id, then the defaults', () => {
+    const stored = { plans: { 'orders:amount:SUM': planOf('refunds', 'refunded') }, formats: { 'orders:amount:SUM': { format: 'currency' as const, currency: 'EUR' } } };
+    const { edit } = setup('b', { stored }, { classes: [cls('b', 'Buyers', 'orders', 0, [])], links: [] });
+    fireEvent.click(box('amount'));
+    expect(last(edit).flow.classes[0]!.metrics[0]).toMatchObject({ name: 'amount', plan: planOf('refunds', 'refunded'), format: 'currency', currency: 'EUR', forecast: null, recommended: false, onCard: true });
+    cleanup();
+    const { edit: again } = setup('b', { stored }, { classes: [cls('b', 'Buyers', 'orders', 0, [])], links: [] });
+    fireEvent.click(box('tax'));
+    expect(last(again).flow.classes[0]!.metrics[0]).toMatchObject({ plan: null, format: 'number' });
+  });
+
+  test('a Data Mart that cannot be read says so, shows saved metrics as plain checked rows and the saved date field disabled', () => {
+    const lost: FlowSettings = { classes: [cls('x', 'Ghost', 'ghost', 0, [sum('ghost', 'alpha', 'Alpha', { fact: { ...sum('ghost', 'alpha', 'Alpha').fact, dateField: 'seen_at' } }), { ...metric('ghost', 'id', 'Ghosts'), fact: { ...fact('ghost', 'id', 'seen_at') } }])], links: [] };
+    const { edit } = setup('x', { graph: fxGraph([]) }, lost);
+    expect(screen.getByText("This Data Mart couldn't be read.")).toBeInTheDocument();
+    expect(rowNames()).toEqual(['Alpha', 'Ghosts']);
+    expect(screen.queryByText(/Sum of|Count distinct of/)).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Date field of Ghost' })).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Date field of Ghost' })).toHaveValue('seen_at');
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  test('a unique count reads "Unique count by" its key, a composite one by every key field', () => {
+    const comp = fxMart('comp', [pk('a'), pk('b'), fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], ['a', 'b']);
+    const one = fxMart('one', [pk('id'), fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], 'id');
+    setup('x', { graph: fxGraph([comp, one]) }, { classes: [cls('x', 'Comp', 'comp', 0, [metric('comp', 'a', 'Pairs')]), cls('y', 'One', 'one', 1, [metric('one', 'id', 'Ones')])], links: [] });
+    expect(screen.getByText('Unique count by a + b')).toBeInTheDocument();
+    cleanup();
+    setup('y', { graph: fxGraph([comp, one]) }, { classes: [cls('x', 'Comp', 'comp', 0, [metric('comp', 'a', 'Pairs')]), cls('y', 'One', 'one', 1, [metric('one', 'id', 'Ones')])], links: [] });
+    expect(screen.getByText('Unique count by id')).toBeInTheDocument();
+  });
+
+  test('an extra row on a joined Data Mart has no plan picker, and its saved plan stays', () => {
+    const f = flow();
+    f.classes[0]!.metrics.push(sum('orders', 'amount', 'Order revenue', { plan: planOf('orders', 'tax') }));
+    const { edit } = setup('a', {}, f);
+    expect(screen.getByText('Sum of amount in Orders')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Plan of Order revenue' })).toBeNull();
+    fireEvent.click(box('ltv'));
+    expect(last(edit).flow.classes[0]!.metrics[1]).toEqual(f.classes[0]!.metrics[1]);
+  });
+
+  test('two stored metrics with the same fact are two rows, and unchecking one removes only it', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv one'), sum('users', 'ltv', 'ltv two')];
+    const { edit } = setup('a', {}, f);
+    expect(rowNames()).toEqual(['ltv two', 'ltv one', 'spend']);
+    expect(spy.mock.calls.filter((c) => String(c[0]).includes('same key'))).toHaveLength(0);
+    spy.mockRestore();
+    fireEvent.click(box('ltv two'));
+    expect(last(edit).flow.classes[0]!.metrics.map((m) => m.name)).toEqual(['ltv one']);
+    fireEvent.click(box('ltv one'));
+    expect(last(edit).flow.classes[0]!.metrics.map((m) => m.name)).toEqual(['ltv two']);
+  });
+
+  test('a field that is both checked and the plan of another metric stays checked and enabled, and its plan option is off', () => {
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv'), sum('users', 'spend', 'spend', { plan: planOf('users', 'ltv', 'created_at') })];
+    setup('a', {}, f);
+    expect(box('ltv')).toBeChecked();
+    expect(box('ltv')).toBeEnabled();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Plan of spend' }));
+    expect(within(screen.getByRole('listbox', { name: 'Plan of spend' })).getByRole('option', { name: /Users · ltv/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a saved plan on a joined Data Mart with no date field shows as the current value', () => {
+    const nodate = fxMart('nodate', [pk('id'), fxField('quota', 'NUMERIC')], [], 'id');
+    const host = fxMart('host', [pk('hid'), fxField('v', 'NUMERIC'), fxField('d', 'DATE')], [{ aliasPath: 'nodate', dataMartId: 'nodate' }], 'hid');
+    const f: FlowSettings = { classes: [cls('h', 'Host', 'host', 0, [sum('host', 'v', 'v', { plan: planOf('nodate', 'quota') })])], links: [] };
+    setup('h', { graph: fxGraph([host, nodate]) }, f);
+    expect(screen.getByRole('combobox', { name: 'Plan of v' })).toHaveValue('Nodate · quota');
+    fireEvent.click(screen.getByRole('combobox', { name: 'Plan of v' }));
+    expect(within(screen.getByRole('listbox')).queryByRole('option', { name: /Nodate · quota/ })).not.toBeNull();
+  });
+
+  test('typing a Data Mart name in the plan list finds its fields', () => {
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv')];
+    setup('a', {}, f);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Plan of ltv' }));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Plan of ltv' }), { target: { value: 'orders' } });
+    const options = screen.getAllByRole('option');
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every((o) => o.getAttribute('aria-label')!.startsWith('Orders'))).toBe(true);
+  });
+
+  test('a pick by pointer keeps the sheet open, and Blur closes an open list without losing the sheet', () => {
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv')];
+    const { edit, onClose } = setup('a', {}, f, null, true);
+    const plan = screen.getByRole('combobox', { name: 'Plan of ltv' });
+    fireEvent.click(plan);
+    const option = within(screen.getByRole('listbox', { name: 'Plan of ltv' })).getByRole('option', { name: 'Orders · tax' });
+    expect(fireEvent.mouseDown(option)).toBe(false);
+    fireEvent.click(option);
+    expect(last(edit).flow.classes[0]!.metrics[0]!.plan!.measure.field).toBe('tax');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.click(plan);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+    fireEvent.blur(plan);
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Sheet' })).toBeInTheDocument();
+  });
+
+  test('a member never stages anything', () => {
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv', { plan: planOf('orders', 'amount') })];
+    const { edit, onClose } = setup('a', { readOnly: true }, f);
+    for (const c of screen.getAllByRole('checkbox')) fireEvent.click(c);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(edit).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  test('a gone date field is warned about until a pick in the Date field block clears it', () => {
+    const f: FlowSettings = { classes: [cls('b', 'Buyers', 'orders', 0, [{ ...sum('orders', 'amount', 'amount'), fact: { ...sum('orders', 'amount', 'amount').fact, dateField: 'removed_at' } }])], links: [] };
+    expect(flowWarnings(f, graph, null).map((w) => w.text)).toContain("removed_at isn't in Orders any more");
+    const { edit } = setup('b', {}, f);
+    fireEvent.click(screen.getByRole('combobox', { name: 'Date field of Buyers' }));
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'shipped_at' }));
+    expect(flowWarnings(last(edit).flow, graph, null)).toEqual([]);
+  });
+
+  test('the Date field block has no label that only repeats its heading', () => {
+    setup('b', {}, { classes: [cls('b', 'Buyers', 'orders', 0, [])], links: [] });
+    expect(document.querySelector('label[for]')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Date field of Buyers' })).toBeInTheDocument();
   });
 });

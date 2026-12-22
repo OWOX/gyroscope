@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DateFieldBlock, dateFieldOf, MetricsChecklist, withDateField } from './MetricEditor';
 import { criticalClass } from './rules';
 import { causesOf } from './tree';
-import { GOAL_FIXED, ON_CARD_MAX, type FlowClass, type FlowMetric } from './types';
+import { GOAL_FIXED, ON_CARD_MAX, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
 type Ask = { title: string; text: string; confirm: string; run: () => void };
@@ -26,30 +26,40 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
 
   const commit = (next: FlowDraft) => { setProblem(''); state.edit(next); };
   const setMetrics = (metrics: FlowMetric[]) => commit({ flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? { ...c, metrics } : c)) } });
-  // checking a field adds a metric that sums it, as picking that field as a Fact did
+  // checking a field adds a metric that sums it, seeded from what is known for its id: the metric as saved in the loaded flow, then the legacy plan and format, then the defaults
   const check = (cand: FieldCand) => {
     const n = graph.nodes.find((x) => x.id === cls.entityMartId);
     if (!n) return;
     const k = kindFor(cand);
+    const id = metricId(n.id, k.measure);
+    if (cls.metrics.some((x) => x.id === id)) return;
     const date = dateFieldOf(cls, n, state.target, picked);
+    const dateField = (date.mixed ? picked ?? dateCandidates(n)[0]?.path : date.value) || null;
+    const was = state.saved?.classes.find((c) => c.id === classId)?.metrics.find((m) => m.id === id);
+    if (was) return setMetrics([...cls.metrics, { ...was, fact: { ...was.fact, dateField } }]);
+    const f = state.stored?.formats[id];
     const m: FlowMetric = {
-      id: metricId(n.id, k.measure), name: cand.label, fact: { martId: n.id, measure: k.measure, dateField: (date.mixed ? picked ?? dateCandidates(n)[0]?.path : date.value) || null, kind: k.kind, alias: cand.label },
-      plan: null, forecast: null, recommended: false, ...formatFor(cand.label), onCard: cls.metrics.filter((x) => x.onCard).length < ON_CARD_MAX,
+      id, name: cand.label, fact: { martId: n.id, measure: k.measure, dateField, kind: k.kind, alias: cand.label },
+      plan: state.stored?.plans[id] ?? null, forecast: null, recommended: false, ...formatFor(cand.label), ...(f ? { format: f.format, currency: f.currency } : {}),
+      onCard: cls.metrics.filter((x) => x.onCard).length < ON_CARD_MAX,
     };
-    if (cls.metrics.some((x) => x.id === m.id)) return;
     setMetrics([...cls.metrics, m]);
   };
-  // an arrow end that named the metric keeps its class and loses the metric
-  const uncheck = (id: string) => {
-    if (id === state.target) { setProblem(GOAL_FIXED); return; }
+  // an arrow end that named the metric keeps its class and loses the metric, unless another metric of the class still has that id
+  const uncheck = (index: number) => {
+    const gone = cls.metrics[index];
+    if (!gone) return;
+    if (gone.id === state.target) { setProblem(GOAL_FIXED); return; }
+    const metrics = cls.metrics.filter((_, i) => i !== index);
+    const stays = metrics.some((m) => m.id === gone.id);
     commit({
       flow: {
         ...flow,
-        classes: flow.classes.map((c) => (c.id === classId ? { ...c, metrics: c.metrics.filter((m) => m.id !== id) } : c)),
-        links: flow.links.map((l) => ({
+        classes: flow.classes.map((c) => (c.id === classId ? { ...c, metrics } : c)),
+        links: stays ? flow.links : flow.links.map((l) => ({
           ...l,
-          from: l.from.classId === classId && l.from.metricId === id ? { ...l.from, metricId: null } : l.from,
-          to: l.to.classId === classId && l.to.metricId === id ? { ...l.to, metricId: null } : l.to,
+          from: l.from.classId === classId && l.from.metricId === gone.id ? { ...l.from, metricId: null } : l.from,
+          to: l.to.classId === classId && l.to.metricId === gone.id ? { ...l.to, metricId: null } : l.to,
         })),
       },
     });
@@ -61,7 +71,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     const next = withDateField(cls, state.target, path);
     if (next.metrics.some((m, i) => m !== cls.metrics[i])) commit({ flow: { ...flow, classes: flow.classes.map((c) => (c.id === classId ? next : c)) } });
   };
-  const setPlan = (id: string, plan: PlanDef | null) => setMetrics(cls.metrics.map((m) => (m.id === id ? { ...m, plan } : m)));
+  const setPlan = (index: number, plan: PlanDef | null) => setMetrics(cls.metrics.map((m, i) => (i === index ? { ...m, plan } : m)));
 
   const hasCauses = causesOf(flow, classId, criticalId).length > 0;
   const removeClass = () => cls.id === criticalId ? setProblem(GOAL_FIXED) : setAsk({
@@ -84,7 +94,7 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
         </div>
         <div className="gy-sched-box gy-vf-sec">
           <h4>Metrics</h4>
-          <MetricsChecklist cls={cls as FlowClass} nodes={graph.nodes} readOnly={readOnly} targetId={state.target} goal={state.goal ? { alias: state.goal.alias, plan: state.goal.plan } : null} onCheck={check} onUncheck={uncheck} onPlan={setPlan} />
+          <MetricsChecklist cls={cls} nodes={graph.nodes} readOnly={readOnly} targetId={state.target} goal={state.goal ? { alias: state.goal.alias, plan: state.goal.plan } : null} onCheck={check} onUncheck={uncheck} onPlan={setPlan} />
         </div>
       </div>
       <div className="gy-sheet-footer">

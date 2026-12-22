@@ -7,13 +7,11 @@ import { FlowBoard } from './FlowBoard';
 interface Props {
   state: ValueFlowState;
   martIcons: Record<string, string | null>;
-  panel: (classId: string, close: () => void, onOpenSetup?: () => void) => ReactNode;
-  /** Switches Settings to the Setup tab; the critical number's fact and plan are set there. */
-  onOpenSetup?: () => void;
+  panel: (classId: string, close: () => void) => ReactNode;
 }
 
 /** The Funnel tab: the tree of classes and links, ending at the goal class, with the selected class edited in a sheet. */
-export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
+export function ValueFlowTab({ state, martIcons, panel }: Props) {
   const [selected, setSelected] = useState<string | null>(null);
   const { open } = state;
   useEffect(() => { open(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -42,7 +40,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
           returnTo={() => document.querySelector<HTMLElement>(`[data-class-id="${current}"]`) ?? document.querySelector<HTMLElement>('.gy-vf-row .gy-vf-add')}
           onClose={() => setSelected(null)}
         >
-          {panel(current, () => setSelected(null), onOpenSetup)}
+          {panel(current, () => setSelected(null))}
         </Sheet>
       )}
     </div>

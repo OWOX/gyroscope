@@ -162,3 +162,11 @@ J. Each checkbox is named by its metric, the plan dropdown by "Plan of <name>", 
 3. A pick is written in one change as the fact date field of every metric of the class whose fact is on this Data Mart and as the plan date field of every plan of the class that reads it. Facts and plans on other Data Marts and the goal's critical-number metric (its date comes from Setup) are never written. Metrics checked afterwards take it.
 4. With no metric to carry it, the pick lives in the sheet's state until the next check; no new key is saved.
 5. Members see the value, disabled.
+
+### L. Review changes to the checklist
+
+1. A goal that sums a listed field shows as the locked first row only; the field has no second row.
+2. Checking a metric starts from the metric as saved in the loaded flow, then the stored legacy plan and format of its id, then the defaults.
+3. A Data Mart that cannot be read says "This Data Mart couldn't be read."; saved metrics show as plain checked rows and the date field shows disabled. A count of the class's key reads "Unique count by <key fields>". A metric read through a joined Data Mart has no plan picker; a saved plan stays stored.
+4. Rows are identified by their place in the class, so two stored metrics with the same fact are two rows and unchecking removes only the one.
+5. The missing recommended dimension warning is no longer raised; the missing date field warning stays, and the Date field block clears it.

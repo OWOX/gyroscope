@@ -33,6 +33,8 @@ export interface ValueFlowState {
   /** The staged flow, else the saved one; with none saved, the proposal. Never carries the goal overlay. */
   draft: FlowDraft;
   saved: FlowSettings | null;
+  /** The plans and formats as stored under the legacy keys; a metric checked in the class sheet starts from its own. */
+  stored?: { plans: ProjectSettingsV5['plans']; formats: ProjectSettingsV5['formats'] };
   graph: Graph;
   /** Derived from the settings with the draft flow applied; null while that is blocked. */
   model: Model | null;
@@ -489,7 +491,7 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
     onOpen: args.open && ((path) => latest.current.open?.(path)),
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
-    draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
+    draft: flow.shown, saved: flow.saved, stored: { plans: loaded.settings.plans, formats: loaded.settings.formats }, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
     target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal, quality, projectId: args.projectId, openPath: args.open,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },

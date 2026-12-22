@@ -3,7 +3,6 @@ import { connectedKeyPaths, hasPrimaryKey, joinReachable, primaryKeyPaths, type 
 import type { Graph } from '../model/graph-load';
 import { allFieldPaths } from '../owox/sources';
 import type { ProjectSettingsV5 } from '../types';
-import { stackOptions } from '../flow/steps';
 import { boardOrder, depths } from './tree';
 import type { FlowClass, FlowSettings } from './types';
 
@@ -96,11 +95,7 @@ export function flowWarnings(flow: FlowSettings, graph: Graph, goal: ProjectSett
       const gone = [m.fact.measure.field, m.fact.dateField].find((p) => p !== null && !paths.has(p));
       if (gone) out.push({ classId: cls.id, metricId: m.id, text: `${gone} isn't in ${node.title} any more` });
     }
-    const entity = nodes.get(cls.entityMartId);
-    if (entity) {
-      const have = new Set(stackOptions(entity.detail).map((f) => f.path));
-      for (const path of cls.dimensions) if (!have.has(path)) out.push({ classId: cls.id, text: `${path} isn't in ${entity.title} any more` });
-    }
+    // recommended dimensions are not checked: nothing on the Funnel tab edits them any more, so a warning about one could not be cleared
   }
   const critical = criticalClass(flow, goal);
   const { cut } = coreCut(flow, goal);

@@ -43,3 +43,13 @@ test('a value that is not in the list stays visible', () => {
   render(<Select label="Field" value="gone" options={options} onChange={vi.fn()} searchPlaceholder="Search" />);
   expect(screen.getByRole('combobox', { name: 'Field' })).toHaveValue('gone');
 });
+
+test('an option with a hint draws it under the label, is named by it, and stays disabled', () => {
+  const onChange = vi.fn();
+  render(<Select label="Field" value="a" options={[{ value: 'a', label: 'Spend', group: 'Ads' }, { value: 'b', label: 'Clicks', group: 'Ads', disabled: true, hint: 'Checked as a metric' }]} onChange={onChange} searchPlaceholder="Search fields" />);
+  fireEvent.click(screen.getByRole('combobox', { name: 'Field' }));
+  const o = screen.getByRole('option', { name: 'Ads · Clicks, Checked as a metric' });
+  expect(o).toHaveTextContent('Checked as a metric');
+  fireEvent.click(o);
+  expect(onChange).not.toHaveBeenCalled();
+});

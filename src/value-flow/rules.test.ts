@@ -75,9 +75,9 @@ test('flowWarnings names a missing fact field and the classes the main canvas cu
   expect(flowWarnings(withCrit, graph, goal).find((x) => x.text.startsWith('The main canvas'))?.text).toBe('The main canvas shows the 7 classes nearest T; not shown: K7');
 });
 
-test('warns about a recommended dimension that is gone', () => {
+test('a recommended dimension that is gone raises no warning, nothing on the Funnel tab edits dimensions', () => {
   const f = flow([cls('users', 'users', 0, [], ['gone_field', 'user_id'])]);
-  expect(flowWarnings(f, graph, null)).toContainEqual({ classId: 'users', text: "gone_field isn't in Users any more" });
+  expect(flowWarnings(f, graph, null)).toEqual([]);
 });
 
 test('flowWarnings reports a class whose Data Mart could not be read', () => {
