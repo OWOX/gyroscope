@@ -4,7 +4,7 @@ Gyroscope is an OWOX Data Marts plugin that answers one question first: are we o
 
 1. With no date range, the default, the canvas is the ontology view. The class that owns the goal sits in the center, with 3 to 7 core dictionary classes (Customers, Users, Products) around it. Cards show class names only.
 2. With a date range, the canvas is the metrics view. Each card shows one key metric against plan, with a trend, and with a forecast when the range ends in the future. Classes connected to the core ones appear below them: those a calculated field references, and the Data Marts in a context that have a relationship with a core class. A line still means a calculated field.
-3. Settings → Funnel holds the business's value flow: classes, each with one entity Data Mart, their metrics with fact, plan and forecast, and cause-and-effect links that run from the classes that start the value to the goal class. The classes form one tree that ends at the goal class, the Data Mart that owns the critical number. An admin edits it; members read it.
+3. Settings → Funnel holds the business's value flow: classes, each with one entity Data Mart, their metrics with a plan, and cause-and-effect links that run from the classes that start the value to the goal class. The classes form one tree that ends at the goal class, the Data Mart that owns the critical number. An admin edits it; members read it.
 4. In the metrics view, a member can turn on Funnel on the canvas. Its steps are classes of the value tree that the member adds and removes, in tree order, up to 8. Each step has an adjustable metric and a field to split it by, and ribbons show how it carries into the class the step leads to. Click a step's metric to pin its card with the sparkline.
 
 The [shared ontology spec](docs/superpowers/specs/2026-11-11-shared-ontology-design.md) describes both views.
@@ -22,18 +22,20 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
-### Next
+### 0.9.0
 
 1. The Settings → Value flow tab is now named Funnel, and the Flow button on the canvas is named Funnel.
-2. The value tree sits on a canvas, and a class card shows only its Data Mart: name, key, field count and contexts. Below the canvas, one row lists the saved classes that are not in the tree, then the Data Marts that the project description and the contexts mention and that have no class yet (dashed cards), then a dashed Add class card. Drag a suggestion onto a card, or click it, to make it a class. Drag a card from the tree onto the row to take it out.
-3. The goal of the funnel is the Data Mart that owns the critical number from Setup. Its class is always in the funnel and is the rightmost card, with no label. It can't be removed, re-pointed or made to lead anywhere on the Funnel tab, and there is no star to move it.
-4. A class opens in a sheet on the right instead of a docked panel. It has no name field: a class carries its Data Mart's name.
-5. Every dropdown in the sheet is searchable. A field is picked in one list with its Data Mart shown over it, and recommended dimensions have a search too.
-6. Drag either end of an arrow to another card to move it. Dropped on empty canvas, the link is removed.
-7. Save in the Settings header has the standard button size.
-8. A class now always carries its Data Mart's name. Custom class names saved earlier are replaced by it.
-9. A Data Mart with several primary key fields can be a class. Its key is the combination of those fields, and its count is the number of distinct combinations. The Add class list has a search field.
-10. On a Data Mart with several primary key fields, a count of distinct values of its first key field is now the count of distinct key combinations. A goal, a context metric or a card metric built on it shows the new number, and its plan is compared with that number. To count one key field, pick another field or a different aggregation.
+2. The value tree sits on a canvas. A class card looks like a Data Mart card in Data Flow: the Data Mart's icon and name with a link that opens it, its kind, field count, triggers and relationships, then data quality, freshness, contexts, sharing and owners. A card shows no metrics.
+3. Below the canvas, one row lists the saved classes that are not in the tree, then the Data Marts that the project description and the contexts mention and that have no class yet (dashed cards), then a dashed Add class card with a search field. Drag a suggestion onto a card, or click it, to make it a class. Drag a card from the tree onto the row to take it out.
+4. The goal of the funnel is the Data Mart that owns the critical number from Setup. Its class is always in the funnel and is the rightmost card, with no label. It can't be removed, re-pointed or made to lead anywhere on the Funnel tab, and there is no star to move it.
+5. A class opens in a sheet on the right instead of a docked panel. The sheet has two blocks. Date field sets one date field for the class, from its own Data Mart. Metrics lists the fields of the Data Mart that OWOX can sum, each with a checkbox.
+6. A checked metric gets a Plan picker with a search. It offers the fields OWOX can sum in the class's Data Mart and in the Data Marts it joins directly. A field used as a plan can't also be checked as a metric.
+7. Metrics saved earlier that are not sums, such as a count of users, stay in the list as checked rows. Unchecking one removes it.
+8. The sheet no longer edits a class's name, its Data Mart, the metrics on an arrow, an arrow's name, forecasts, formats or recommended dimensions. Values saved earlier are kept and still used. A class carries its Data Mart's name; custom class names saved earlier are replaced by it.
+9. Drag either end of an arrow to another card to move it. Dropped on empty canvas, the link is removed.
+10. Save in the Settings header has the standard button size.
+11. A Data Mart with several primary key fields can be a class. Its key is the combination of those fields, and its count is the number of distinct combinations.
+12. On a Data Mart with several primary key fields, a count of distinct values of its first key field is now the count of distinct key combinations. A goal, a context metric or a card metric built on it shows the new number, and its plan is compared with that number. To count one key field, pick another field or a different aggregation.
 
 ### 0.8.0
 
