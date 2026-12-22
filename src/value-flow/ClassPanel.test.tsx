@@ -958,11 +958,37 @@ describe('the Unique count row', () => {
     expect(box('Bs')).toBeChecked();
   });
 
-  test('a checked row has the plan picker, and a plan field of the class is disabled in the list', () => {
+  test('a checked row has the plan picker, and a plan field of the class is disabled in the list under the row name', () => {
     const { edit } = setup('a', {}, bare('a', 'users', [metric('users', 'user_id', 'Visitors')]));
     expect(screen.getByRole('combobox', { name: 'Plan of Unique count' })).toHaveValue('Not set');
+    expect(box('spend')).not.toBeDisabled();
     choose('Plan of Unique count', 'Users · spend');
     expect(last(edit).flow.classes[0]!.metrics[0]!.plan).toMatchObject({ martId: 'users', measure: { field: 'spend', fn: 'SUM' } });
+  });
+
+  test('a field that is the plan of the Unique count row is disabled and says "Plan of Unique count"', () => {
+    setup('a', {}, bare('a', 'users', [metric('users', 'user_id', 'Visitors', { plan: planOf('users', 'spend', 'created_at') })]));
+    expect(box('spend')).toBeDisabled();
+    expect(box('spend')).not.toBeChecked();
+    expect(box('spend')).toHaveAccessibleDescription('Plan of Unique count');
+  });
+
+  test('a checkbox keeps focus after a toggle, the Unique count row and a sum row alike', () => {
+    const Host = () => {
+      const [f, setF] = useState(bare('a', 'users'));
+      const state: ValueFlowState = { draft: { flow: f }, target: null, goal: null, saved: null, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: (d) => setF(d.flow), setTarget: vi.fn(), open: vi.fn(), notice: null };
+      return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
+    };
+    render(<Host />);
+    for (const name of ['Unique count', 'ltv']) {
+      box(name).focus();
+      fireEvent.click(box(name));
+      expect(box(name)).toBeChecked();
+      expect(box(name)).toHaveFocus();
+      fireEvent.click(box(name));
+      expect(box(name)).not.toBeChecked();
+      expect(box(name)).toHaveFocus();
+    }
   });
 
   test('a goal that is the unique count of the Data Mart takes the place of the row, no second row', () => {

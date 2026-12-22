@@ -108,18 +108,20 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   const sums = entity ? sumFields(entity) : [];
   const listed = new Set(sums.map((c) => c.path));
   const isListed = (m: FlowMetric) => m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'SUM' && listed.has(m.fact.measure.field);
+  // the class's unique count: offered when the Data Mart can be counted; a saved count of its key stands in this row, and a goal that is that count has its own row
+  const ucKey = entity && canDefineClass(entity) ? uniqueCountKey(entity) : undefined;
+  const isUc = (m: FlowMetric) => ucKey !== undefined && m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'COUNT_DISTINCT' && m.fact.measure.field === ucKey;
   // a field that is the plan of a metric, or a metric of the class, is not also the other
   const planned = new Map<string, string>();
-  for (const m of metrics) if (m.plan) { const k = fieldKey(m.plan.martId, m.plan.measure.field); if (!planned.has(k)) planned.set(k, m.name); }
+  // a plan is named by the row it belongs to: the Unique count row has its own name, whatever the saved metric is called
+  const firstUc = ucKey === undefined || (firstGoal >= 0 && isUc(metrics[firstGoal]!)) ? -1 : metrics.findIndex((m, i) => i !== firstGoal && isUc(m));
+  metrics.forEach((m, i) => { if (m.plan) { const k = fieldKey(m.plan.martId, m.plan.measure.field); if (!planned.has(k)) planned.set(k, i === firstUc ? UNIQUE : m.name); } });
   const taken = new Set(metrics.filter((m) => m.fact.measure.fn === 'SUM').map((m) => fieldKey(m.fact.martId, m.fact.measure.field)));
 
   // each metric stands in one row: the goal's first, then the field it sums (the first metric on it), else an extra row at the top
   const goalAt = firstGoal;
   const claimed = new Set<number>(goalAt >= 0 ? [goalAt] : []);
   const claimOf = new Map<string, number>();
-  // the class's unique count: offered when the Data Mart can be counted; a saved count of its key stands in this row, and a goal that is that count has its own row
-  const ucKey = entity && canDefineClass(entity) ? uniqueCountKey(entity) : undefined;
-  const isUc = (m: FlowMetric) => ucKey !== undefined && m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'COUNT_DISTINCT' && m.fact.measure.field === ucKey;
   const goalIsUc = goalAt >= 0 && isUc(metrics[goalAt]!);
   const ucAt = ucKey === undefined || goalIsUc ? -1 : metrics.findIndex((m, i) => !claimed.has(i) && isUc(m));
   if (ucAt >= 0) claimed.add(ucAt);
@@ -131,17 +133,17 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   }
   const metricRow = (m: FlowMetric, i: number, over: Partial<Row>): Row => ({ key: `m${i}`, index: i, name: m.name, muted: words(m, entity, nodes), checked: true, disabled: readOnly, note: '', metric: m, ...over });
   const rows: Row[] = [];
-  if (goalAt >= 0) rows.push(metricRow(metrics[goalAt]!, goalAt, { disabled: true, note: GOAL_NOTE, locked: true }));
+  if (goalAt >= 0) rows.push(metricRow(metrics[goalAt]!, goalAt, { key: 'goal', disabled: true, note: GOAL_NOTE, locked: true }));
   if (ucKey !== undefined && !goalIsUc) {
     const by = `by ${uniqueCountKeys(entity!).join(' + ')}`;
-    if (ucAt >= 0) rows.push(metricRow(metrics[ucAt]!, ucAt, { name: UNIQUE, muted: by, unique: true }));
+    if (ucAt >= 0) rows.push(metricRow(metrics[ucAt]!, ucAt, { key: 'unique', name: UNIQUE, muted: by, unique: true }));
     else rows.push({ key: 'unique', name: UNIQUE, muted: by, checked: false, disabled: readOnly, note: '', unique: true });
   }
   metrics.forEach((m, i) => { if (!claimed.has(i)) rows.push(metricRow(m, i, {})); });
   for (const c of sums) {
     if (c.path === goalField) continue;
     const at = claimOf.get(c.path);
-    if (at !== undefined) { rows.push(metricRow(metrics[at]!, at, { muted: metrics[at]!.name === c.path ? '' : c.path, cand: c })); continue; }
+    if (at !== undefined) { rows.push(metricRow(metrics[at]!, at, { key: `f:${c.path}`, muted: metrics[at]!.name === c.path ? '' : c.path, cand: c })); continue; }
     const by = planned.get(fieldKey(cls.entityMartId, c.path));
     rows.push({ key: `f:${c.path}`, name: c.label, muted: c.label === c.path ? '' : c.path, checked: false, disabled: readOnly || by !== undefined, note: by !== undefined ? `Plan of ${by}` : '', cand: c });
   }
