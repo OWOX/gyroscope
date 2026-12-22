@@ -1,5 +1,5 @@
 import { metricId, uniqueCountMetric } from '../model/derive';
-import { primaryKeyPaths } from '../model/graph';
+import { primaryKeyPaths, type MartNode } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import type { ProjectSettingsV5 } from '../types';
 import { goalMetric, savedClass } from './propose';
@@ -10,17 +10,33 @@ import type { FlowClass, FlowMetric, FlowSettings } from './types';
 /** The order a new class takes among the classes that lead nowhere. */
 const nextOrder = (flow: FlowSettings): number => Math.max(-1, ...flow.classes.filter((c) => !flow.links.some((l) => l.from.classId === c.id)).map((c) => c.order)) + 1;
 
+/** The unique-count key of a Data Mart: OWOX's first key field, else a single primary key; undefined when nothing can stand in for it. */
+export function uniqueCountKey(node: MartNode): string | undefined {
+  const paths = primaryKeyPaths(node.detail.fields);
+  return node.blendable.mainUniqueCountKeyFields[0] ?? (paths.length === 1 ? paths[0] : undefined);
+}
+
+/** The key fields a unique count of this Data Mart counts, in words: OWOX's list, else the single primary key. */
+export function uniqueCountKeys(node: MartNode): string[] {
+  const key = uniqueCountKey(node);
+  return node.blendable.mainUniqueCountKeyFields.length > 0 ? node.blendable.mainUniqueCountKeyFields : key === undefined ? [] : [key];
+}
+
+/** The unique count metric of a Data Mart as the pre-0.9.0 editor created it, on the card, or null when the Data Mart has no key to count by. */
+export function uniqueCountFlowMetric(node: MartNode): FlowMetric | null {
+  // OWOX's Unique Count counts every key field, so the metric keeps the id built from the first one; without OWOX's list only a single key can stand in for it
+  const key = uniqueCountKey(node);
+  const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key] });
+  return uc ? { id: uc.id, name: uc.alias, fact: { martId: node.id, measure: uc.measure, dateField: uc.dateField, kind: 'flow', alias: uc.alias }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false } : null;
+}
+
 /** The class a Data Mart defines, named after it, with its unique count as the first metric. A composite key counts distinct combinations of all its fields. */
 export function newClass(flow: FlowSettings, graph: Graph, martId: string): FlowClass | null {
   const node = graph.nodes.find((n) => n.id === martId);
   if (!node) return null;
-  // OWOX's Unique Count counts every key field, so the metric keeps the id built from the first one; without OWOX's list only a single key can stand in for it
-  const paths = primaryKeyPaths(node.detail.fields);
-  const key = node.blendable.mainUniqueCountKeyFields[0] ?? (paths.length === 1 ? paths[0] : undefined);
-  const uc = key === undefined ? null : uniqueCountMetric(node.detail, { ...node.blendable, mainUniqueCountKeyFields: [key] });
+  const uc = uniqueCountFlowMetric(node);
   const order = nextOrder(flow);
-  const metrics: FlowMetric[] = uc ? [{ id: uc.id, name: uc.alias, fact: { martId, measure: uc.measure, dateField: uc.dateField, kind: 'flow', alias: uc.alias }, plan: null, forecast: null, format: 'number', currency: null, onCard: true, recommended: false }] : [];
-  return { id: newId('c_'), name: node.title, entityMartId: martId, order, metrics, dimensions: [] };
+  return { id: newId('c_'), name: node.title, entityMartId: martId, order, metrics: uc ? [uc] : [], dimensions: [] };
 }
 
 /**

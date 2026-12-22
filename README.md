@@ -22,6 +22,11 @@ In Settings → Schedules, each member can schedule a cache refresh for up to fi
 
 ## Release notes
 
+### Next
+
+1. The class sheet's Metrics list starts with a "Unique count" row, "by <key>" in muted text, when the Data Mart can be counted. Checking it adds the unique count of the class's Data Mart, the same metric the class gets when it is created, with the class's date field and on the card while there is room. It has a plan picker like any checked row. A saved unique count of the class's key shows as this row, and the goal's own row takes its place when the goal is that count.
+2. In the Metrics list the checkbox, the name and the muted text now sit on one line, centred on each other.
+
 ### 0.9.1
 
 1. On a funnel card the round + that adds a class and a new round × that removes the class show while you hover the card, focus it with the keyboard, or have the picker open. Both are centred in their circle, and on a touch screen they always show. The × sits on the top right corner, asks before it removes the class, moves focus to the next card, and is not on the goal card, on suggested cards, or for members.

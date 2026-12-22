@@ -210,8 +210,8 @@ describe('the date field of the class', () => {
 describe('the list of fields OWOX can sum', () => {
   test('lists the summable fields of the entity Data Mart, one checkbox each, not keys, dates or text', () => {
     setup('a');
-    // the legacy count row comes first, then ltv and spend in schema order
-    expect(rowNames()).toEqual(['Users', 'ltv', 'spend']);
+    // the Unique count row comes first, then ltv and spend in schema order
+    expect(rowNames()).toEqual(['Unique count', 'ltv', 'spend']);
     expect(box('ltv')).not.toBeChecked();
   });
 
@@ -219,7 +219,7 @@ describe('the list of fields OWOX can sum', () => {
     const odd = fxMart('odd', [pk('id'), fxField('a_ok', 'NUMERIC'), fxField('b_no', 'NUMERIC', { allowedAggregations: ['AVG'] }), fxField('c_gone', 'NUMERIC', { status: 'DISCONNECTED' }), fxField('d_hidden', 'NUMERIC', { isHiddenForReporting: true }),
       fxField('e', 'RECORD', { fields: [fxField('inner', 'NUMERIC')] }), fxField('when', 'DATE')], [], 'id');
     setup('x', { graph: fxGraph([odd]) }, { classes: [cls('x', 'Odd', 'odd', 0, [])], links: [] });
-    expect(rowNames()).toEqual(['a_ok', 'inner']);
+    expect(rowNames()).toEqual(['Unique count', 'a_ok', 'inner']);
     expect(screen.getByText('e.inner')).toBeInTheDocument();
   });
 
@@ -232,7 +232,7 @@ describe('the list of fields OWOX can sum', () => {
     const f = flow();
     f.classes[0]!.metrics.push(sum('users', 'ltv', 'Lifetime value'));
     setup('a', {}, f);
-    expect(rowNames()).toEqual(['Users', 'Lifetime value', 'spend']);
+    expect(rowNames()).toEqual(['Unique count', 'Lifetime value', 'spend']);
     expect(box('Lifetime value')).toBeChecked();
     expect(screen.getByText('ltv')).toBeInTheDocument();
   });
@@ -240,7 +240,7 @@ describe('the list of fields OWOX can sum', () => {
   test('a search shows above a list of more than eight rows and filters it', () => {
     const wide = fxMart('wide', [pk('id'), ...Array.from({ length: 9 }, (_, i) => fxField(`m${i}`, 'NUMERIC', i === 3 ? { alias: 'Revenue' } : {})), fxField('d', 'DATE')], [], 'id');
     setup('w', { graph: fxGraph([wide]) }, { classes: [cls('w', 'Wide', 'wide', 0, [])], links: [] });
-    expect(screen.getAllByRole('checkbox')).toHaveLength(9);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(10);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search metrics' }), { target: { value: 'rev' } });
     expect(rowNames()).toEqual(['Revenue']);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search metrics' }), { target: { value: 'm5' } });
@@ -288,7 +288,7 @@ describe('checking and unchecking', () => {
     const f = flow();
     f.classes[0]!.metrics.push(sum('users', 'ltv', 'ltv', { plan: planOf('orders', 'amount') }));
     setup('a', { readOnly: true }, f);
-    expect(rowNames()).toEqual(['Users', 'ltv', 'spend']);
+    expect(rowNames()).toEqual(['Unique count', 'ltv', 'spend']);
     for (const c of screen.getAllByRole('checkbox')) expect(c).toBeDisabled();
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.getByText('Orders · amount')).toBeInTheDocument();
@@ -308,9 +308,9 @@ describe('saved metrics the list cannot express', () => {
       sum('users', 'removed_field', 'Old sum'),
     );
     const { edit } = setup('a', {}, f);
-    expect(rowNames()).toEqual(['Users', 'Spenders', 'Order revenue', 'Margin', 'Old sum', 'ltv', 'spend']);
-    for (const n of ['Users', 'Spenders', 'Order revenue', 'Margin', 'Old sum']) expect(box(n)).toBeChecked();
-    expect(screen.getByText('Unique count by user_id')).toBeInTheDocument();
+    expect(rowNames()).toEqual(['Unique count', 'Spenders', 'Order revenue', 'Margin', 'Old sum', 'ltv', 'spend']);
+    for (const n of ['Unique count', 'Spenders', 'Order revenue', 'Margin', 'Old sum']) expect(box(n)).toBeChecked();
+    expect(screen.getByText('by user_id')).toBeInTheDocument();
     expect(screen.getByText('Average of spend')).toBeInTheDocument();
     expect(screen.getByText('Sum of amount in Orders')).toBeInTheDocument();
     expect(screen.getByText('Calculated metric ltv')).toBeInTheDocument();
@@ -321,14 +321,15 @@ describe('saved metrics the list cannot express', () => {
 
   test('keeps its plan picker, showing the saved plan', () => {
     setup('a');
-    expect(screen.getByRole('combobox', { name: 'Plan of Users' })).toHaveValue('Not set');
+    expect(screen.getByRole('combobox', { name: 'Plan of Unique count' })).toHaveValue('Not set');
   });
 
-  test('the legacy count of the class has no row to bring it back', () => {
+  test('a class with no count saved still offers the Unique count row, unchecked', () => {
     const f = flow();
     f.classes[0]!.metrics = [];
     setup('a', {}, f);
-    expect(rowNames()).toEqual(['ltv', 'spend']);
+    expect(rowNames()).toEqual(['Unique count', 'ltv', 'spend']);
+    expect(box('Unique count')).not.toBeChecked();
   });
 });
 
@@ -437,7 +438,7 @@ describe('the plan of a metric', () => {
 
   test('an extra row keeps a plan picker that stores the plan', () => {
     const { edit } = setup('a');
-    choose('Plan of Users', 'Orders · amount');
+    choose('Plan of Unique count', 'Orders · amount');
     expect(last(edit).flow.classes[0]!.metrics[0]!.plan).toEqual({ martId: 'orders', measure: { field: 'amount', fn: 'SUM' }, dateField: 'date', shape: 'daily' });
   });
 });
@@ -575,7 +576,7 @@ describe('accessibility', () => {
     f.classes[0]!.metrics = [sum('users', 'ltv', 'Lifetime value', { plan: planOf('users', 'spend', 'created_at') }), metric('users', 'user_id', 'Users')];
     setup('a', {}, f);
     expect(box('Lifetime value')).toHaveAccessibleDescription('ltv');
-    expect(box('Users')).toHaveAccessibleDescription('Unique count by user_id');
+    expect(box('Unique count')).toHaveAccessibleDescription('by user_id');
     expect(box('spend')).toBeDisabled();
     expect(box('spend')).toHaveAccessibleDescription('Plan of Lifetime value');
     expect(screen.getByRole('combobox', { name: 'Plan of Lifetime value' })).toHaveValue('Users · spend');
@@ -675,7 +676,7 @@ describe('rows and what stands behind them', () => {
     const f = flow();
     f.classes[2]!.metrics = [sum('deals', 'amount', 'Revenue', { onCard: true })];
     setup('c', { goal: gl() }, f, 'deals:amount:SUM');
-    expect(rowNames()).toEqual(['Net']);
+    expect(rowNames()).toEqual(['Net', 'Unique count']);
     expect(box('Net')).toBeChecked();
     expect(box('Net')).toBeDisabled();
   });
@@ -727,10 +728,10 @@ describe('rows and what stands behind them', () => {
     const comp = fxMart('comp', [pk('a'), pk('b'), fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], ['a', 'b']);
     const one = fxMart('one', [pk('id'), fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], 'id');
     setup('x', { graph: fxGraph([comp, one]) }, { classes: [cls('x', 'Comp', 'comp', 0, [metric('comp', 'a', 'Pairs')]), cls('y', 'One', 'one', 1, [metric('one', 'id', 'Ones')])], links: [] });
-    expect(screen.getByText('Unique count by a + b')).toBeInTheDocument();
+    expect(screen.getByText('by a + b')).toBeInTheDocument();
     cleanup();
     setup('y', { graph: fxGraph([comp, one]) }, { classes: [cls('x', 'Comp', 'comp', 0, [metric('comp', 'a', 'Pairs')]), cls('y', 'One', 'one', 1, [metric('one', 'id', 'Ones')])], links: [] });
-    expect(screen.getByText('Unique count by id')).toBeInTheDocument();
+    expect(screen.getByText('by id')).toBeInTheDocument();
   });
 
   test('an extra row on a joined Data Mart has no plan picker, and its saved plan stays', () => {
@@ -748,7 +749,7 @@ describe('rows and what stands behind them', () => {
     const f = flow();
     f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv one'), sum('users', 'ltv', 'ltv two')];
     const { edit } = setup('a', {}, f);
-    expect(rowNames()).toEqual(['ltv two', 'ltv one', 'spend']);
+    expect(rowNames()).toEqual(['Unique count', 'ltv two', 'ltv one', 'spend']);
     expect(spy.mock.calls.filter((c) => String(c[0]).includes('same key'))).toHaveLength(0);
     spy.mockRestore();
     fireEvent.click(box('ltv two'));
@@ -883,5 +884,101 @@ describe('restoring a metric', () => {
     setup('a', {}, f);
     fireEvent.click(screen.getByText('Plan'));
     expect(screen.getByRole('combobox', { name: 'Plan of ltv' })).toHaveFocus();
+  });
+});
+
+describe('the Unique count row', () => {
+  const bare = (id: string, mart: string, metrics: FlowMetric[] = []): FlowSettings => ({ classes: [cls(id, 'Class', mart, 0, metrics)], links: [] });
+  const comp = fxMart('comp', [pk('a'), pk('b'), fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], ['a', 'b']);
+  const keyless = fxMart('keyless', [fxField('n', 'NUMERIC'), fxField('d', 'DATE')], [], undefined);
+  const g = fxGraph([users, orders, comp, keyless]);
+  const UNIQUE = 'Unique count';
+
+  test('is the first row, unchecked, named by "by <key>", and the sums follow', () => {
+    setup('a', {}, bare('a', 'users'));
+    expect(rowNames()).toEqual([UNIQUE, 'ltv', 'spend']);
+    expect(box(UNIQUE)).not.toBeChecked();
+    expect(box(UNIQUE)).toHaveAccessibleDescription('by user_id');
+  });
+
+  test('a composite key reads "by a + b"', () => {
+    setup('a', { graph: g }, bare('a', 'comp'));
+    expect(box(UNIQUE)).toHaveAccessibleDescription('by a + b');
+  });
+
+  test('is not offered when the Data Mart cannot be counted', () => {
+    setup('a', { graph: g }, bare('a', 'keyless'));
+    expect(rowNames()).toEqual(['n']);
+  });
+
+  test('checking writes the unique count the old editor made, with the class date field, on the card', () => {
+    const { edit } = setup('a', {}, bare('a', 'users'));
+    fireEvent.click(box(UNIQUE));
+    expect(last(edit).flow.classes[0]!.metrics).toEqual([{
+      id: UID, name: 'users', fact: { martId: 'users', measure: { field: 'user_id', fn: 'COUNT_DISTINCT' }, dateField: 'created_at', kind: 'flow', alias: 'users' },
+      plan: null, forecast: null, recommended: false, format: 'number', currency: null, onCard: true,
+    }]);
+  });
+
+  test('checking takes the date field the class shares, and goes off the card when the card is full', () => {
+    const f = bare('a', 'users', ['one', 'two', 'three'].map((n, i) => sum('users', i === 0 ? 'ltv' : i === 1 ? 'spend' : 'zzz', n, { onCard: true, fact: { ...sum('users', 'ltv', 'x').fact, measure: { field: i === 0 ? 'ltv' : i === 1 ? 'spend' : 'zzz', fn: 'SUM' }, dateField: 'created_at' } })));
+    const { edit } = setup('a', {}, f);
+    fireEvent.click(box(UNIQUE));
+    const added = last(edit).flow.classes[0]!.metrics.at(-1)!;
+    expect(added.id).toBe(UID);
+    expect(added.fact.dateField).toBe('created_at');
+    expect(added.onCard).toBe(false);
+  });
+
+  test('seeds from the saved metric, then from the stored plan and format, like any row', () => {
+    const saved = metric('users', 'user_id', 'Visitors', { plan: planOf('users', 'ltv', 'created_at'), format: 'percent', onCard: false, recommended: true });
+    const { edit } = setup('a', { saved: bare('a', 'users', [saved]) }, bare('a', 'users'));
+    fireEvent.click(box(UNIQUE));
+    expect(last(edit).flow.classes[0]!.metrics[0]).toEqual({ ...saved, fact: { ...saved.fact, dateField: 'created_at' } });
+    cleanup();
+    const stored = { plans: { [UID]: planOf('users', 'spend', 'created_at') }, formats: { [UID]: { format: 'currency' as const, currency: 'EUR' } } };
+    const { edit: again } = setup('a', { stored }, bare('a', 'users'));
+    fireEvent.click(box(UNIQUE));
+    expect(last(again).flow.classes[0]!.metrics[0]).toMatchObject({ plan: planOf('users', 'spend', 'created_at'), format: 'currency', currency: 'EUR' });
+  });
+
+  test('a saved unique count of the key is this row, checked, and unchecking removes it', () => {
+    const { edit } = setup('a', {}, bare('a', 'users', [metric('users', 'user_id', 'Visitors')]));
+    expect(rowNames()).toEqual([UNIQUE, 'ltv', 'spend']);
+    expect(box(UNIQUE)).toBeChecked();
+    fireEvent.click(box(UNIQUE));
+    expect(last(edit).flow.classes[0]!.metrics).toEqual([]);
+  });
+
+  test('a count distinct of another field, or of a key that is not the class key, stays an extra row', () => {
+    const f = bare('a', 'comp', [metric('comp', 'b', 'Bs'), metric('comp', 'n', 'Ns')]);
+    setup('a', { graph: g }, f);
+    expect(rowNames()).toEqual([UNIQUE, 'Bs', 'Ns', 'n']);
+    expect(box(UNIQUE)).not.toBeChecked();
+    expect(box('Bs')).toBeChecked();
+  });
+
+  test('a checked row has the plan picker, and a plan field of the class is disabled in the list', () => {
+    const { edit } = setup('a', {}, bare('a', 'users', [metric('users', 'user_id', 'Visitors')]));
+    expect(screen.getByRole('combobox', { name: 'Plan of Unique count' })).toHaveValue('Not set');
+    choose('Plan of Unique count', 'Users · spend');
+    expect(last(edit).flow.classes[0]!.metrics[0]!.plan).toMatchObject({ martId: 'users', measure: { field: 'spend', fn: 'SUM' } });
+  });
+
+  test('a goal that is the unique count of the Data Mart takes the place of the row, no second row', () => {
+    setup('c', { goal: { ...fact('deals', 'deal_id'), alias: 'Deals won', plan: null } }, flow(), DID);
+    expect(rowNames()).toEqual(['Deals won', 'amount']);
+  });
+
+  test('comes right after the locked goal row when the goal sums a field', () => {
+    const f = flow();
+    f.classes[2]!.metrics = [sum('deals', 'amount', 'Revenue', { onCard: true })];
+    setup('c', { goal: { martId: 'deals', measure: { field: 'amount', fn: 'SUM' }, dateField: 'date', kind: 'flow', alias: 'Net', plan: null } }, f, 'deals:amount:SUM');
+    expect(rowNames()).toEqual(['Net', UNIQUE]);
+  });
+
+  test('a member sees it disabled', () => {
+    setup('a', { readOnly: true }, bare('a', 'users'));
+    expect(box(UNIQUE)).toBeDisabled();
   });
 });
