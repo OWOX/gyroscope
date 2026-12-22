@@ -6,7 +6,7 @@ import type { ValueFlowState } from '../setup/useSetup';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { DateFieldBlock, dateFieldOf, MetricsChecklist, withDateField } from './MetricEditor';
 import { criticalClass } from './rules';
-import { causesOf } from './tree';
+import { removalOf } from './removeClass';
 import { GOAL_FIXED, ON_CARD_MAX, type FlowMetric } from './types';
 import type { FlowDraft } from './writeBack';
 
@@ -79,16 +79,11 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   };
   const setPlan = (index: number, plan: PlanDef | null) => setMetrics(cls.metrics.map((m, i) => (i === index ? { ...m, plan } : m)));
 
-  const hasCauses = causesOf(flow, classId, criticalId).length > 0;
-  const removeClass = () => cls.id === criticalId ? setProblem(GOAL_FIXED) : setAsk({
-    title: `Remove ${cls.name}?`,
-    text: hasCauses ? 'The class and its links will be removed. The classes that lead to it move to the row below the canvas.' : 'The class and the links that touch it will be removed.',
-    confirm: 'Remove class',
-    run: () => {
-      commit({ flow: { ...flow, classes: flow.classes.filter((c) => c.id !== classId), links: flow.links.filter((l) => l.from.classId !== classId && l.to.classId !== classId) } });
-      onClose();
-    },
-  });
+  const removeClass = () => {
+    if (cls.id === criticalId) { setProblem(GOAL_FIXED); return; }
+    const r = removalOf(flow, cls, criticalId);
+    setAsk({ title: r.title, text: r.text, confirm: r.confirm, run: () => { commit({ flow: r.flow }); onClose(); } });
+  };
 
   return (
     <div className="gy-sheet-form gy-vf-form">

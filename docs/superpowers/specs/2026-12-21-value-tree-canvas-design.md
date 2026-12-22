@@ -170,3 +170,12 @@ J. Each checkbox is named by its metric, the plan dropdown by "Plan of <name>", 
 3. A Data Mart that cannot be read says "This Data Mart couldn't be read."; saved metrics show as plain checked rows and the date field shows disabled. A count of the class's key reads "Unique count by <key fields>". A metric read through a joined Data Mart has no plan picker; a saved plan stays stored.
 4. Rows are identified by their place in the class, so two stored metrics with the same fact are two rows and unchecking removes only the one.
 5. The missing recommended dimension warning is no longer raised; the missing date field warning stays, and the Date field block clears it.
+
+## Addendum: card controls (asked 2026, Dec 21)
+
+1. The + that adds a class and the × that removes one show while the card's wrapper is hovered, anything in it has focus, or the picker is open. Both stay in the DOM and the tab order. Their glyphs are drawn icons, centred by flex.
+2. The × sits half over the card's top right corner, named "Remove <name>". It asks with the same dialog as "Remove class" in the sheet (one shared `removalOf`) and removes the class and its links. Tree cards and saved cards in the row have it; suggested cards, the goal card and members do not. It is a sibling of the card, so it never selects, drags or opens the sheet, and it stays clear of the open link.
+3. The badge row is "N fields" only; the kind, triggers and relationships are not read.
+4. The open link and the quality link are real anchors with `target="_blank"` that open the page in a new tab. A plain click goes through the host's `openExternal` with an absolute address; the address takes the host's origin from `ui.link`, and falls back to the Data Flow plugin's `https://app.owox.com` when the host cannot say. Without `openExternal` the anchor opens itself. Nothing navigates the Settings page.
+5. The Add class picker offers every Data Mart that can be a class and has no class in the tree, suggestions included. From a card's +, it also offers the saved classes in the row, and a pick links that class to the card. From the row's + Add class, a Data Mart that has a class anywhere is not offered.
+6. The canvas has no dot pattern.

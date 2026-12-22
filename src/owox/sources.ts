@@ -17,7 +17,7 @@ export interface Freshness {
 export interface MartSummary {
   id: string; title: string; status: string; description: string | null; icon?: string | null;
   contexts: { id: string; name: string; icon?: string | null }[]; modifiedAt: string; availableForReporting?: boolean;
-  definitionType?: string | null; triggersCount?: number; availableForMaintenance?: boolean; dataLastUpdated?: Freshness | null;
+  availableForMaintenance?: boolean; dataLastUpdated?: Freshness | null;
   createdByUser?: OwnerUser | null; ownerUsers?: OwnerUser[]; businessOwnerUsers?: OwnerUser[]; technicalOwnerUsers?: OwnerUser[];
 }
 export interface MartDetail { id: string; title: string; fields: SchemaField[] }

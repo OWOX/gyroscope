@@ -1,6 +1,6 @@
 // What a funnel card shows about its Data Mart, in the words of the Data Flow plugin's Data Mart card.
 // The rules and sentences are ported from that plugin (src/format.ts and src/owox.ts), so a mart reads the same in both.
-import { Asterisk, Code, Grip, LoaderCircle, Plug, Shield, ShieldAlert, ShieldBan, ShieldCheck, ShieldMinus, ShieldOff, ShieldX, Table, type LucideIcon } from 'lucide-react';
+import { LoaderCircle, Shield, ShieldAlert, ShieldBan, ShieldCheck, ShieldMinus, ShieldOff, ShieldX, type LucideIcon } from 'lucide-react';
 import type { MartNode } from '../model/graph';
 import type { MartSummary } from '../owox/sources';
 import { flattenFields } from '../owox/sources';
@@ -18,15 +18,6 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 /** Every number on a card, grouped by the reader's own locale. */
 export const num = (n: number) => n.toLocaleString();
 export const count = (n: number, noun: string) => `${num(n)} ${noun}${n === 1 ? '' : 's'}`;
-
-/** The host's own definition-type glyphs and names. */
-export const KIND: Record<string, { icon: LucideIcon; label: string }> = {
-  SQL: { icon: Code, label: 'SQL' },
-  TABLE: { icon: Table, label: 'Table' },
-  VIEW: { icon: Grip, label: 'View' },
-  TABLE_PATTERN: { icon: Asterisk, label: 'Pattern' },
-  CONNECTOR: { icon: Plug, label: 'Connector' },
-};
 
 /** The data quality shield: the host's `getDataQualityStatusVisual`, same shields, labels and tones per state. */
 export function qualityVisual(summary?: Quality): { icon: LucideIcon; tone: Tone; label: string; spin: boolean } {
@@ -123,8 +114,7 @@ function owners(m: MartSummary): Party[] {
 
 export interface MartFacts {
   icon: string | null | undefined;
-  kind: { icon: LucideIcon; label: string } | undefined;
-  fields: number; triggers: number; relationships: number;
+  fields: number;
   /** Null while the quality has not been read: the card draws no mark rather than a guess. */
   quality: (ReturnType<typeof qualityVisual> & { lines: string[] }) | null;
   freshness: string[];
@@ -138,20 +128,15 @@ const contextsOf = (v: unknown): MartFacts['contexts'] =>
 
 /**
  * Everything a funnel card shows about its Data Mart, from what is loaded already: its schema and joins, its list entry and its quality summary.
- * A relationship is another Data Mart this one joins directly, counted once. Every field of the list entry is read loosely: one of the wrong
+ * Every field of the list entry is read loosely: one of the wrong
  * type leaves that part of the card out and never fails the card. `quality` is null while the summaries have not been read and undefined
  * when they were read and this Data Mart has none.
  */
 export function martFacts(node: MartNode, summary: MartSummary | undefined, quality: Quality | undefined | null): MartFacts {
   const visual = qualityVisual(quality ?? undefined);
-  const type = summary?.definitionType;
-  const joined = new Set((Array.isArray(node.blendable.availableSources) ? node.blendable.availableSources : []).filter((s) => isObj(s) && isStr(s.aliasPath) && !s.aliasPath.includes('.') && isStr(s.dataMartId) && s.dataMartId !== node.id).map((s) => s.dataMartId));
   return {
     icon: isStr(summary?.icon) ? summary.icon : undefined,
-    kind: isStr(type) && Object.hasOwn(KIND, type) ? KIND[type] : undefined,
     fields: flattenFields(node.detail.fields).length,
-    triggers: isNum(summary?.triggersCount) ? summary.triggersCount : 0,
-    relationships: joined.size,
     quality: quality === null ? null : { ...visual, lines: [visual.label, qualityLine(visual.label), ...qualityChecks(quality)] },
     freshness: freshnessLines(summary?.dataLastUpdated),
     contexts: contextsOf(summary ? summary.contexts : node.contexts),
@@ -161,13 +146,12 @@ export function martFacts(node: MartNode, summary: MartSummary | undefined, qual
 }
 
 /**
- * The words of a card for assistive technology: what its badges, freshness, contexts, sharing and people say. The quality mark speaks for itself
+ * The words of a card for assistive technology: what its field count, freshness, contexts, sharing and people say. The quality mark speaks for itself
  * when it is drawn in the card with its lines as its name, or is a link; `qualityIsLink` is true then. Otherwise the description adds the lines.
  */
 export function describeFacts(f: MartFacts, qualityIsLink = true): string {
-  const badges = [f.kind?.label, `${num(f.fields)} ${f.fields === 1 ? 'field' : 'fields'}`, f.triggers > 0 ? count(f.triggers, 'trigger') : undefined, f.relationships > 0 ? count(f.relationships, 'relationship') : undefined].filter(Boolean).join(', ');
   return [
-    `${badges}.`, ...(f.quality && !qualityIsLink ? f.quality.lines : []), ...f.freshness,
+    `${num(f.fields)} ${f.fields === 1 ? 'field' : 'fields'}.`, ...(f.quality && !qualityIsLink ? f.quality.lines : []), ...f.freshness,
     ...(f.contexts.length > 0 ? [`${count(f.contexts.length, 'context')}: ${f.contexts.map((c) => c.name).join(', ')}`] : []),
     ...(f.sharing ? [f.sharing] : []), ...f.people.map((p) => `${p.role}: ${p.who.map((w) => w.name).join(', ')}`),
   ].map((l) => (l.endsWith('.') ? l : `${l}.`)).join(' ');

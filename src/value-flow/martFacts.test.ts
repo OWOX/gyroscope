@@ -1,8 +1,9 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { Asterisk, Code, Grip, LoaderCircle, Plug, Shield, ShieldAlert, ShieldBan, ShieldCheck, ShieldMinus, ShieldOff, ShieldX, Table } from 'lucide-react';
+import { LoaderCircle, Shield, ShieldAlert, ShieldBan, ShieldCheck, ShieldMinus, ShieldOff, ShieldX } from 'lucide-react';
 import { fxField, fxMart } from '../test/fixtures';
 import type { MartSummary } from '../owox/sources';
-import { ago, count, freshnessLines, KIND, martFacts, num, qualityChecks, qualityLine, qualityVisual, sharedFor } from './martFacts';
+import * as facts from './martFacts';
+import { ago, count, freshnessLines, martFacts, num, qualityChecks, qualityLine, qualityVisual, sharedFor } from './martFacts';
 
 afterEach(() => vi.useRealTimers());
 
@@ -72,12 +73,12 @@ test('what a mart is shared for', () => {
   expect(sharedFor(false, false)).toBeUndefined();
 });
 
-test('definition types carry the host glyphs', () => {
-  expect(KIND.CONNECTOR).toEqual({ icon: Plug, label: 'Connector' });
-  expect(KIND.SQL).toEqual({ icon: Code, label: 'SQL' });
-  expect(KIND.TABLE).toEqual({ icon: Table, label: 'Table' });
-  expect(KIND.VIEW).toEqual({ icon: Grip, label: 'View' });
-  expect(KIND.TABLE_PATTERN).toEqual({ icon: Asterisk, label: 'Pattern' });
+test('a card says nothing about the kind of a Data Mart, its triggers or its joins', () => {
+  expect('KIND' in facts).toBe(false);
+  const f = martFacts(node(), summary, undefined);
+  expect(Object.keys(f)).not.toContain('kind');
+  expect(Object.keys(f)).not.toContain('triggers');
+  expect(Object.keys(f)).not.toContain('relationships');
 });
 
 const node = () => fxMart('orders', [fxField('id', 'STRING', { isPrimaryKey: true }), fxField('a', 'STRING'), { ...fxField('nested', 'RECORD'), fields: [fxField('b', 'STRING')] }, fxField('hidden', 'STRING', { isHiddenForReporting: true })], [
@@ -88,19 +89,15 @@ const node = () => fxMart('orders', [fxField('id', 'STRING', { isPrimaryKey: tru
 const summary: MartSummary = {
   id: 'orders', title: 'Orders', status: 'PUBLISHED', description: null, icon: 'lucide:box', modifiedAt: '', availableForReporting: true,
   contexts: [{ id: 'c1', name: 'Marketing', icon: 'campaigns' }, { id: 'c2', name: 'Finance' }],
-  definitionType: 'CONNECTOR', triggersCount: 2, availableForMaintenance: true,
+  availableForMaintenance: true,
   dataLastUpdated: { computedAt: '2026-12-21T11:00:00Z', dataLastUpdatedAt: '2026-12-21T09:00:00Z' },
   createdByUser: { userId: 'u1', fullName: 'Ann Lee' }, ownerUsers: [{ userId: 'u2', email: 'bob@x.io' }], technicalOwnerUsers: [],
 };
 
 test('martFacts reads everything the card shows from the Data Mart, its list entry and its quality', () => {
   const f = martFacts(node(), summary, { state: 'PASSED', totalChecks: 2, passedChecks: 2 });
-  expect(f.kind).toEqual({ icon: Plug, label: 'Connector' });
   // the same count the card always showed: visible fields, a record and its parts each counted
   expect(f.fields).toBe(4);
-  expect(f.triggers).toBe(2);
-  // other Data Marts joined directly: not one reached through another join, not the same one twice, not itself
-  expect(f.relationships).toBe(2);
   expect(f.icon).toBe('lucide:box');
   expect(f.contexts).toEqual([{ id: 'c1', name: 'Marketing', icon: 'campaigns' }, { id: 'c2', name: 'Finance', icon: undefined }]);
   expect(f.quality).toMatchObject({ label: 'Passed', tone: 'ok', lines: ['Passed', 'Data quality checks passed', '2 of 2 checks passed'] });
@@ -115,11 +112,11 @@ test('martFacts reads everything the card shows from the Data Mart, its list ent
 test('martFacts survives a list entry without any of the optional fields, and a missing summary', () => {
   const bare: MartSummary = { id: 'orders', title: 'Orders', status: 'DRAFT', description: null, contexts: [], modifiedAt: '' };
   const f = martFacts(node(), bare, undefined);
-  expect(f).toMatchObject({ kind: undefined, triggers: 0, contexts: [], sharing: undefined, people: [], freshness: [] });
+  expect(f).toMatchObject({ contexts: [], sharing: undefined, people: [], freshness: [] });
   expect(f.quality?.label).toBe('Unknown');
   // a quality that has not been read draws no mark at all
   expect(martFacts(node(), bare, null).quality).toBeNull();
-  expect(martFacts(node(), undefined, undefined)).toMatchObject({ contexts: [], triggers: 0, people: [] });
+  expect(martFacts(node(), undefined, undefined)).toMatchObject({ contexts: [], people: [] });
 });
 
 test.each([
@@ -130,16 +127,10 @@ test.each([
   ['freshness is not an object', { dataLastUpdated: 'yesterday' }],
   ['owner lists are not lists', { createdByUser: 'Ann', ownerUsers: 'Bob', businessOwnerUsers: { a: 1 }, technicalOwnerUsers: 4 }],
   ['owner lists hold nulls and non-string names', { ownerUsers: [null, { userId: 1, fullName: 5, email: {} }, 'x'], createdByUser: { userId: 'u', fullName: ['Ann'] } }],
-  ['triggersCount is not a number', { triggersCount: '3' }],
-  ['triggersCount is not finite', { triggersCount: Number.POSITIVE_INFINITY }],
-  ['definitionType is a name from the object prototype', { definitionType: 'constructor' }],
-  ['definitionType is not a string', { definitionType: 7 }],
 ])('martFacts leaves a part out and never throws when %s', (_name, loose) => {
   const bad = { ...summary, ...loose } as unknown as MartSummary;
   expect(() => martFacts(node(), bad, { state: 'ISSUES', totalChecks: '4', passedChecks: 'x', errorFindings: null } as never)).not.toThrow();
   const f = martFacts(node(), bad, undefined);
-  expect(Number.isFinite(f.triggers)).toBe(true);
-  expect(f.kind === undefined || typeof f.kind.label === 'string').toBe(true);
   for (const c of f.contexts) expect(typeof c.name).toBe('string');
   for (const p of f.people) for (const w of p.who) expect(typeof w.name).toBe('string');
 });

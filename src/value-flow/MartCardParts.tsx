@@ -1,28 +1,25 @@
 // The pieces of a funnel card below its title, after the Data Mart card of the Data Flow plugin (src/cards.tsx).
-import { CalendarClock, ExternalLink, History, Link2, Share2, Users } from 'lucide-react';
+import { ExternalLink, History, Share2, Users } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ContextIcon } from '../ui/MartIcon';
+import type { PageLink } from './pageLink';
 import { count, num, type MartFacts, type Party, type Person, type Tone } from './martFacts';
 
-/** The link to the Data Mart's page in OWOX, at the right of the card's head. Beside the card when `beside`, for a card that is a button. */
-export function OpenLink({ onOpen, path, beside }: { onOpen: (path: string) => void; path: string; beside?: boolean }) {
+/** The link to the Data Mart's page in OWOX, in a new tab, at the right of the card's head. Beside the card when `beside`, for a card that is a button. */
+export function OpenLink({ link, beside }: { link: PageLink; beside?: boolean }) {
   return (
-    <button type="button" className={`gy-vf-tool${beside ? ' gy-vf-tool-beside' : ''}`} aria-label="Open this Data Mart" title="Open this Data Mart" onClick={(e) => { e.stopPropagation(); onOpen(path); }}>
+    <a href={link.href} target="_blank" rel="noreferrer" className={`gy-vf-tool${beside ? ' gy-vf-tool-beside' : ''}`} aria-label="Open this Data Mart" title="Open this Data Mart" onClick={(e) => { e.stopPropagation(); link.onClick(e); }}>
       <ExternalLink size={14} aria-hidden="true" />
-    </button>
+    </a>
   );
 }
 
-/** The kind, fields, triggers and relationships of a Data Mart on one line; the one that does not fit loses its tail. */
+/** The number of fields of a Data Mart, on one line. */
 export function Badges({ facts }: { facts: MartFacts }) {
-  const { kind, fields, triggers, relationships } = facts;
-  const Kind = kind?.icon;
+  const { fields } = facts;
   return (
     <div className="gy-vf-badges gy-vf-badges-row">
-      {kind && <span className="gy-vf-badge">{Kind && <Kind size={12} aria-hidden="true" />} {kind.label}</span>}
       <span className="gy-vf-badge">{num(fields)} {fields === 1 ? 'field' : 'fields'}</span>
-      {triggers > 0 && <span className="gy-vf-badge gy-vf-badge-shrink" title={count(triggers, 'trigger')}><CalendarClock size={12} aria-hidden="true" /> {count(triggers, 'trigger')}</span>}
-      {relationships > 0 && <span className="gy-vf-badge gy-vf-badge-shrink" title={count(relationships, 'relationship')}><Link2 size={12} aria-hidden="true" /> {count(relationships, 'relationship')}</span>}
     </div>
   );
 }
@@ -31,11 +28,11 @@ export function Badges({ facts }: { facts: MartFacts }) {
  * A status glyph whose words show on hover. A mark that leads somewhere is a link and a tab stop. The others are for the pointer only: their
  * words reach assistive technology through the card's description, so they are neither a tab stop nor a role.
  */
-function Mark({ name, tone, lines, className = '', onOpen, path, children }: { name: string; tone: Tone; lines: string[]; className?: string; onOpen?: (path: string) => void; path?: string; children: ReactNode }) {
+function Mark({ name, tone, lines, className = '', link, children }: { name: string; tone: Tone; lines: string[]; className?: string; link?: PageLink; children: ReactNode }) {
   const cls = `gy-vf-mark${className ? ` ${className}` : ''}`;
   const body = <>{children}<span className="gy-vf-bubble gy-vf-mark-body" aria-hidden="true">{lines.map((l) => <span key={l}>{l}</span>)}</span></>;
-  return onOpen && path
-    ? <button type="button" className={cls} data-mark={name} data-tone={tone} aria-label={lines.join('. ')} onClick={(e) => { e.stopPropagation(); onOpen(path); }}>{body}</button>
+  return link
+    ? <a href={link.href} target="_blank" rel="noreferrer" className={cls} data-mark={name} data-tone={tone} aria-label={lines.join('. ')} onClick={(e) => { e.stopPropagation(); link.onClick(e); }}>{body}</a>
     : <span className={cls} data-mark={name} data-tone={tone} tabIndex={-1} {...(name === 'quality' ? { role: 'img', 'aria-label': lines.join('. ') } : {})}>{body}</span>;
 }
 
@@ -109,13 +106,13 @@ function People({ people }: { people: Party[] }) {
  * The foot of a card: data quality (once read), freshness (once measured), contexts, then what it is shared for and whose it is.
  * For a card that is a button the quality link can't sit inside it: the foot keeps a slot and `QualityLink` is placed over it beside the card.
  */
-export function Foot({ facts, onOpen, projectId, martId, slot }: { facts: MartFacts; onOpen?: (path: string) => void; projectId?: string; martId: string; slot?: boolean }) {
+export function Foot({ facts, qualityLink, slot }: { facts: MartFacts; qualityLink?: PageLink; slot?: boolean }) {
   const { quality, freshness, contexts, sharing, people } = facts;
   return (
     <div className="gy-vf-foot">
       {quality && (slot
         ? <span className="gy-vf-qslot" data-mark="quality" aria-hidden="true" />
-        : <QualityMark facts={facts} onOpen={onOpen} projectId={projectId} martId={martId} />)}
+        : <QualityMark facts={facts} link={qualityLink} />)}
       {freshness.length > 0 && <Mark name="freshness" tone="idle" lines={freshness}><History size={14} aria-hidden="true" /></Mark>}
       <Contexts contexts={contexts} />
       {sharing && <Mark name="shared" tone="idle" lines={[sharing]} className="gy-vf-shared"><Share2 size={14} aria-hidden="true" /></Mark>}
@@ -124,13 +121,13 @@ export function Foot({ facts, onOpen, projectId, martId, slot }: { facts: MartFa
   );
 }
 
-/** The quality shield: a link to the quality page when the host can open it. */
-export function QualityMark({ facts, onOpen, projectId, martId, beside }: { facts: MartFacts; onOpen?: (path: string) => void; projectId?: string; martId: string; beside?: boolean }) {
+/** The quality shield: a link to the quality page, in a new tab, when there is one. */
+export function QualityMark({ facts, link, beside }: { facts: MartFacts; link?: PageLink; beside?: boolean }) {
   const q = facts.quality;
   if (!q) return null;
   const Shield = q.icon;
   return (
-    <Mark name="quality" tone={q.tone} lines={q.lines} className={beside ? 'gy-vf-qlink' : ''} onOpen={onOpen} path={projectId ? `/ui/${projectId}/data-marts/${martId}/quality` : undefined}>
+    <Mark name="quality" tone={q.tone} lines={q.lines} className={beside ? 'gy-vf-qlink' : ''} link={link}>
       <Shield size={14} className={q.spin ? 'gy-vf-spin' : undefined} aria-hidden="true" />
     </Mark>
   );
