@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '../test-host';
 import { flowWarnings } from './rules';
+import { useState } from 'react';
 import { vi } from 'vitest';
 import { fxField, fxGraph, fxMart } from '../test/fixtures';
 import type { ValueFlowState } from '../setup/useSetup';
@@ -153,6 +154,18 @@ describe('the date field of the class', () => {
     expect(next[2]).toEqual(viaJoin);
     expect(next[3]).toEqual({ ...other, fact: { ...other.fact, dateField: 'shipped_at' } });
     expect(last(edit).flow.links).toEqual(start.links);
+  });
+
+  test('a plan with a date field chosen on purpose keeps it, only a plan that followed its fact moves', () => {
+    const follows = dated(sum('orders', 'amount', 'amount', { plan: planOf('orders', 'tax', 'date') }), 'date');
+    const chosen = dated(sum('orders', 'tax', 'tax', { plan: planOf('orders', 'amount', 'planned_on') }), 'date');
+    const { edit } = setup('b', {}, buyers([follows, chosen]));
+    fireEvent.click(field());
+    fireEvent.click(within(screen.getByRole('listbox')).getByRole('option', { name: 'shipped_at' }));
+    const next = last(edit).flow.classes[0]!.metrics;
+    expect(next[0]!.plan!.dateField).toBe('shipped_at');
+    expect(next[1]!.fact.dateField).toBe('shipped_at');
+    expect(next[1]!.plan).toEqual(chosen.plan);
   });
 
   test('a plan of a metric on another Data Mart that reads this one is rewritten too', () => {
@@ -811,5 +824,58 @@ describe('rows and what stands behind them', () => {
     setup('b', {}, { classes: [cls('b', 'Buyers', 'orders', 0, [])], links: [] });
     expect(document.querySelector('label[for]')).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Date field of Buyers' })).toBeInTheDocument();
+  });
+});
+
+describe('restoring a metric', () => {
+  let latest: FlowDraft = { flow: flow() };
+  const host = (saved: FlowSettings, start: FlowSettings, extra: Partial<ValueFlowState> = {}) => {
+    const Host = () => {
+      const [d, setD] = useState<FlowDraft>({ flow: start });
+      latest = d;
+      const state: ValueFlowState = { draft: d, target: null, goal: null, setTarget: vi.fn(), saved, graph, model: null, skipped: [], warnings: [], readOnly: false, edit: setD, open: vi.fn(), notice: null, ...extra };
+      return <ClassPanel state={state} classId="a" onClose={vi.fn()} />;
+    };
+    return render(<Host />);
+  };
+
+  test('a restored metric keeps its place on the card only while there is room', () => {
+    const three = [sum('users', 'ltv', 'ltv', { onCard: true }), metric('users', 'user_id', 'A', { onCard: true }), { ...metric('users', 'channel', 'B', { onCard: true }), id: 'users:channel:COUNT' }];
+    const saved: FlowSettings = { classes: [cls('a', 'Visitors', 'users', 0, three)], links: [] };
+    host(saved, saved);
+    fireEvent.click(box('ltv'));
+    fireEvent.click(box('spend'));
+    fireEvent.click(box('ltv'));
+    expect(latest.flow.classes[0]!.metrics.filter((m) => m.onCard)).toHaveLength(3);
+    expect(latest.flow.classes[0]!.metrics).toHaveLength(4);
+  });
+
+  test('a seeded plan is dropped when its field is checked as a metric of the class', () => {
+    const saved: FlowSettings = { classes: [cls('a', 'Visitors', 'users', 0, [sum('users', 'ltv', 'ltv', { plan: planOf('users', 'spend', 'created_at') })])], links: [] };
+    const start: FlowSettings = { classes: [cls('a', 'Visitors', 'users', 0, [sum('users', 'spend', 'spend')])], links: [] };
+    host(saved, start);
+    fireEvent.click(box('ltv'));
+    expect(screen.getByRole('combobox', { name: 'Plan of ltv' })).toHaveValue('Not set');
+    cleanup();
+    const { edit } = setup('a', { stored: { plans: { 'users:ltv:SUM': planOf('users', 'spend', 'created_at') }, formats: {} } }, start);
+    fireEvent.click(box('ltv'));
+    expect(last(edit).flow.classes[0]!.metrics.at(-1)!.plan).toBeNull();
+  });
+
+  test('a duplicate copy of the goal metric that is not the locked row can be unchecked', () => {
+    const f = flow();
+    f.classes[2]!.metrics = [metric('deals', 'deal_id', 'Deals created'), metric('deals', 'deal_id', 'Deals again')];
+    const { edit } = setup('c', { goal: dealsGoal }, f, DID);
+    expect(box('Deals again')).toBeEnabled();
+    fireEvent.click(box('Deals again'));
+    expect(last(edit).flow.classes[2]!.metrics.map((m) => m.name)).toEqual(['Deals created']);
+  });
+
+  test('clicking the Plan label focuses its combobox', () => {
+    const f = flow();
+    f.classes[0]!.metrics = [sum('users', 'ltv', 'ltv')];
+    setup('a', {}, f);
+    fireEvent.click(screen.getByText('Plan'));
+    expect(screen.getByRole('combobox', { name: 'Plan of ltv' })).toHaveFocus();
   });
 });

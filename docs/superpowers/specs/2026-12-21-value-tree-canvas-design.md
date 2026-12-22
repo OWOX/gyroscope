@@ -159,7 +159,7 @@ J. Each checkbox is named by its metric, the plan dropdown by "Plan of <name>", 
 
 1. A block "Date field" sits above "Metrics": one searchable dropdown "Date field of <class name>" over the date fields of the class's own Data Mart (`dateCandidates`), never a joined one, with no "Not set". A Data Mart with no date field says "This Data Mart has no date field." and has no picker.
 2. It stands for the fact date field of the class's metrics whose fact is on this Data Mart. It shows the field they share, "Several date fields" while they differ (nothing is written until a pick), and with no such metric the default a new metric would get. A saved value that is no longer offered (gone, or a joined field) shows as the current value until replaced.
-3. A pick is written in one change as the fact date field of every metric of the class whose fact is on this Data Mart and as the plan date field of every plan of the class that reads it. Facts and plans on other Data Marts and the goal's critical-number metric (its date comes from Setup) are never written. Metrics checked afterwards take it.
+3. A pick is written in one change as the fact date field of every metric of the class whose fact is on this Data Mart and as the plan date field of every plan of the class that reads it and was following its metric's fact date field; a plan with a date field of its own keeps it. Facts and plans on other Data Marts and the goal's critical-number metric (its date comes from Setup) are never written. Metrics checked afterwards take it.
 4. With no metric to carry it, the pick lives in the sheet's state until the next check; no new key is saved.
 5. Members see the value, disabled.
 

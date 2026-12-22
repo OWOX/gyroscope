@@ -36,12 +36,17 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
     const date = dateFieldOf(cls, n, state.target, picked);
     const dateField = (date.mixed ? picked ?? dateCandidates(n)[0]?.path : date.value) || null;
     const was = state.saved?.classes.find((c) => c.id === classId)?.metrics.find((m) => m.id === id);
-    if (was) return setMetrics([...cls.metrics, { ...was, fact: { ...was.fact, dateField } }]);
+    const room = cls.metrics.filter((x) => x.onCard).length < ON_CARD_MAX;
+    // a plan read from a field that is a metric of the class is dropped, so no field is both
+    const takenKeys = new Set(cls.metrics.filter((x) => x.fact.measure.fn === 'SUM').map((x) => `${x.fact.martId}\u0000${x.fact.measure.field}`));
+    takenKeys.add(`${n.id}\u0000${cand.path}`);
+    const usable = (p: PlanDef | null | undefined): PlanDef | null => (p && !takenKeys.has(`${p.martId}\u0000${p.measure.field}`) ? p : null);
+    if (was) return setMetrics([...cls.metrics, { ...was, fact: { ...was.fact, dateField }, plan: usable(was.plan), onCard: was.onCard && room }]);
     const f = state.stored?.formats[id];
     const m: FlowMetric = {
       id, name: cand.label, fact: { martId: n.id, measure: k.measure, dateField, kind: k.kind, alias: cand.label },
-      plan: state.stored?.plans[id] ?? null, forecast: null, recommended: false, ...formatFor(cand.label), ...(f ? { format: f.format, currency: f.currency } : {}),
-      onCard: cls.metrics.filter((x) => x.onCard).length < ON_CARD_MAX,
+      plan: usable(state.stored?.plans[id]), forecast: null, recommended: false, ...formatFor(cand.label), ...(f ? { format: f.format, currency: f.currency } : {}),
+      onCard: room,
     };
     setMetrics([...cls.metrics, m]);
   };
@@ -49,7 +54,8 @@ export function ClassPanel({ state, classId, onClose }: { state: ValueFlowState;
   const uncheck = (index: number) => {
     const gone = cls.metrics[index];
     if (!gone) return;
-    if (gone.id === state.target) { setProblem(GOAL_FIXED); return; }
+    // only the goal's own row is locked; a copy of its metric further down is an ordinary one
+    if (gone.id === state.target && index === cls.metrics.findIndex((m) => m.id === state.target)) { setProblem(GOAL_FIXED); return; }
     const metrics = cls.metrics.filter((_, i) => i !== index);
     const stays = metrics.some((m) => m.id === gone.id);
     commit({

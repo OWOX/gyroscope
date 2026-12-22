@@ -23,14 +23,15 @@ export function dateFieldOf(cls: FlowClass, entity: MartNode | undefined, target
   return { value, mixed, options };
 }
 
-/** The cls with `dateField` written as the fact date field of its own-mart metrics and the plan date field of every plan reading this Data Mart; the goal metric is Setup's. */
+/** The cls with `dateField` written as the fact date field of its own-mart metrics and the plan date field of every plan reading this Data Mart that followed its metric's fact date; the goal metric is Setup's. */
 export function withDateField(cls: FlowClass, targetId: string | null, dateField: string): FlowClass {
   return {
     ...cls,
     metrics: cls.metrics.map((m) => {
       if (m.id === targetId) return m;
       const fact = m.fact.martId === cls.entityMartId ? { ...m.fact, dateField } : m.fact;
-      const plan = m.plan && m.plan.martId === cls.entityMartId ? { ...m.plan, dateField } : m.plan;
+      // a plan moves only when it read this Data Mart and was following the metric's fact date; one with a date of its own keeps it
+      const plan = m.plan && m.plan.martId === cls.entityMartId && m.plan.dateField === m.fact.dateField ? { ...m.plan, dateField } : m.plan;
       return fact === m.fact && plan === m.plan ? m : { ...m, fact, plan };
     }),
   };
@@ -99,7 +100,8 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   const [term, setTerm] = useState('');
   const entity = nodes.find((n) => n.id === cls.entityMartId);
   // the goal metric shows Setup's name and plan, whatever the flow holds
-  const metrics = cls.metrics.map((m) => (m.id === targetId && goal ? { ...m, name: goal.alias, plan: goal.plan } : m));
+  const firstGoal = cls.metrics.findIndex((m) => m.id === targetId);
+  const metrics = cls.metrics.map((m, i) => (i === firstGoal && goal ? { ...m, name: goal.alias, plan: goal.plan } : m));
   const sums = entity ? sumFields(entity) : [];
   const listed = new Set(sums.map((c) => c.path));
   const isListed = (m: FlowMetric) => m.fact.martId === cls.entityMartId && m.fact.measure.fn === 'SUM' && listed.has(m.fact.measure.field);
@@ -109,7 +111,7 @@ export function MetricsChecklist({ cls, nodes, readOnly, targetId, goal, onCheck
   const taken = new Set(metrics.filter((m) => m.fact.measure.fn === 'SUM').map((m) => fieldKey(m.fact.martId, m.fact.measure.field)));
 
   // each metric stands in one row: the goal's first, then the field it sums (the first metric on it), else an extra row at the top
-  const goalAt = metrics.findIndex((m) => m.id === targetId);
+  const goalAt = firstGoal;
   const claimed = new Set<number>(goalAt >= 0 ? [goalAt] : []);
   const claimOf = new Map<string, number>();
   const goalField = goalAt >= 0 && isListed(metrics[goalAt]!) ? metrics[goalAt]!.fact.measure.field : null;
