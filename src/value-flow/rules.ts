@@ -1,5 +1,5 @@
 import { metricId } from '../model/derive';
-import { connectedKeyPaths, joinReachable, primaryKeyPaths, type MartNode } from '../model/graph';
+import { connectedKeyPaths, hasPrimaryKey, joinReachable, primaryKeyPaths, type MartNode } from '../model/graph';
 import type { Graph } from '../model/graph-load';
 import { allFieldPaths } from '../owox/sources';
 import type { ProjectSettingsV5 } from '../types';
@@ -28,7 +28,7 @@ export function goalSlotText(goal: ProjectSettingsV5['goal'], savedGoal: Project
   if (!goal) return fallback;
   const node = graph.nodes.find((n) => n.id === goal.martId);
   if (!node) return "The Data Mart that owns the critical number can't be read.";
-  if (!canDefineClass(node)) return `${node.title} owns the critical number but has no primary key, so it can't be the goal of the funnel.`;
+  if (!canDefineClass(node)) return hasPrimaryKey(node.detail) ? `OWOX can't count the key of ${node.title}, so it can't be the goal of the funnel.` : `${node.title} owns the critical number but has no primary key, so it can't be the goal of the funnel.`;
   return savedGoal?.martId !== goal.martId ? `Save to make ${node.title} the goal of the funnel.` : fallback;
 }
 

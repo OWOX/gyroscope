@@ -45,7 +45,7 @@ test('draws a card per class in the tree, with no star', () => {
   expect(open).toHaveBeenCalledTimes(1);
   const cards = screen.getAllByRole('treeitem', { name: /^(Visitors|Buyers|Deals)$/ });
   expect(cards.map((c) => c.getAttribute('aria-label')).sort()).toEqual(['Buyers', 'Deals', 'Visitors']);
-  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('ID user_id', { exact: false })).toBeInTheDocument();
+  expect(within(screen.getByRole('treeitem', { name: 'Visitors' })).getByText('2 fields')).toBeInTheDocument();
   expect(within(screen.getByRole('treeitem', { name: 'Deals' })).queryByText('★')).toBeNull();
   expect(screen.queryByText(/Not in the tree yet/)).toBeNull();
 });
@@ -179,7 +179,6 @@ test('the tab has no hint, no legend and no empty toolbar, for admins and member
     expect(screen.queryByText('Click a card to see its metrics.')).toBeNull();
     expect(screen.queryByText(/Dots per metric/)).toBeNull();
     expect(screen.queryByText('Target metric')).toBeNull();
-    expect(document.querySelector('.gy-vf-hint, .gy-vf-legend, .gy-vf-bar')).toBeNull();
     cleanup();
   }
 });

@@ -128,3 +128,12 @@ Terms in the app: the Settings tab and the view on the main canvas are named "Fu
 6. When the row would be empty for a member (read only, nothing unplaced, no suggestions), it is not rendered. Members see saved unplaced classes and suggestions read-only, and cannot drag or click to add.
 7. The note "Drag each class onto the class it leads to" (`allInTray`) is removed.
 8. Arrow handles: an end dropped on empty canvas still removes the link, and the class goes to the row.
+
+## Addendum: cards look like the Data Mart card of the Data Flow plugin (asked 2026, Dec 21)
+
+1. A class card shows nothing metric-like or key-like. The "ID …" and "no primary key" lines are gone.
+2. Head: the Data Mart's icon, its title, and a link "Open this data mart" to `/ui/<projectId>/data-marts/<id>`, opened through the host's `onOpen` like the main canvas cards.
+3. One badge row: the definition type with its icon, "N fields", triggers and relationships when above zero, "draft" when it is one. A relationship is a join the Data Mart itself offers.
+4. Foot, in order: data quality, freshness (once measured), contexts under their picked icons (folded into a count when they would spill), what it is shared for, whose it is.
+5. Tree cards, saved cards in the row and suggested cards share the card, and members see the same icons. The card border keeps the funnel's own states.
+6. Data comes from the Data Mart list entry and the graph already loaded. The only new call is the data quality summaries POST, made when the Funnel tab opens and again on Refresh; a failure leaves the shield at "Unknown".

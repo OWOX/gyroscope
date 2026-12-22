@@ -110,7 +110,7 @@ describe('goalSlotText', () => {
   });
   test('a composite key OWOX can not count can not be the goal either', () => {
     expect(canDefineClass(lost)).toBe(false);
-    expect(goalSlotText(goalOn('lost'), goalOn('lost'), g)).toBe("Lost owns the critical number but has no primary key, so it can't be the goal of the funnel.");
+    expect(goalSlotText(goalOn('lost'), goalOn('lost'), g)).toBe("OWOX can't count the key of Lost, so it can't be the goal of the funnel.");
   });
   test('an unknown Data Mart can not be read', () => {
     expect(goalSlotText(goalOn('ghost'), goalOn('ghost'), g)).toBe("The Data Mart that owns the critical number can't be read.");

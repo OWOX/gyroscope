@@ -16,6 +16,7 @@ import { dismiss, undismiss } from './rows/common';
 import { hashString } from '../lib/hash';
 import type { Action, Row } from './types';
 import { proposeFlow } from '../value-flow/propose';
+import { fetchQuality, type QualitySummary } from '../owox/quality';
 import { withGoalClass } from '../value-flow/newClass';
 import { titleClasses } from '../value-flow/store';
 import { flowWarnings, type FlowWarning } from '../value-flow/rules';
@@ -42,6 +43,11 @@ export interface ValueFlowState {
   target: string | null;
   /** The effective goal (Setup's, picks applied): the target metric's fact, date field, plan and name are read from it, never from the flow. */
   goal: ProjectSettingsV5['goal'];
+  /** The data quality summary of each Data Mart, loaded with the tab's data and again on Refresh; null when the host refused or can't say. */
+  quality?: Map<string, QualitySummary> | null;
+  /** The project's id and how to open an OWOX page in the app, for the card's links; without them the cards have none. */
+  projectId?: string;
+  openPath?: (path: string) => void;
   /** The goal as stored. It differs from `goal` while a goal pick waits for Save; absent means the same. */
   savedGoal?: ProjectSettingsV5['goal'];
   /** Admin only; ignored while saving. */
@@ -120,6 +126,16 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   const savingNow = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [quality, setQuality] = useState<Map<string, QualitySummary> | null>(null);
+  // the Funnel tab asks for the quality summaries when it opens, never for a page that doesn't show them
+  const funnelSeen = useRef(false);
+  const qualityOf = useRef<Loaded | null>(null);
+  /** Best effort and never awaited: a refusal or an older host leaves the quality icons out. Once per loaded set of Data Marts. */
+  const loadQuality = (l: Loaded) => {
+    if (qualityOf.current === l) return;
+    qualityOf.current = l;
+    void fetchQuality(latest.current.owox, l.graph.nodes.map((n) => n.id)).then((q) => { if (loadedNow.current === l) setQuality(q); });
+  };
   // set by a user pick: the next draft may name what that pick overrode; a reload or a prune never does
   // set by a Refresh that loaded: the next draft names the unsaved choices it no longer applies
   const refreshed = useRef(false);
@@ -211,6 +227,8 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
       const staged = flowDraftNow.current;
       if (staged) { const next = withGoalClass(titleClasses(staged.flow, titleOf), stored, graph, flow); if (next !== staged.flow) setFlowDraft({ ...staged, flow: next }); }
       hold(l);
+      // once the Funnel tab has been opened, a Refresh brings its quality icons up to date too
+      if (funnelSeen.current) loadQuality(l);
       onModel(derived, graph);
       setLoading(false);
       void runAi(l, replay(l, picksNow.current).settings);
@@ -472,10 +490,13 @@ export function useSetup(args: UseSetupArgs): { props: SetupTabProps; settings: 
   };
   const valueFlow: ValueFlowState | null = loaded && flow ? {
     draft: flow.shown, saved: flow.saved, graph: loaded.graph, model: flow.model, skipped: flow.skipped, warnings: flow.warnings, readOnly: !args.isAdmin,
-    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal,
+    target: flow.target, goal: flow.applied.goal, savedGoal: loaded.settings.goal, quality, projectId: args.projectId, openPath: args.open,
     setTarget: (id) => { if (latest.current.isAdmin && !savingNow.current) onPick('goal.metric', `flow:${id}`); },
     edit: (next) => { if (latest.current.isAdmin && !savingNow.current) setFlowDraft(next); },
-    open: () => { if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
+    open: () => {
+      funnelSeen.current = true;
+      if (loadedNow.current) loadQuality(loadedNow.current);
+      if (latest.current.isAdmin && !savingNow.current && !flowDraftNow.current && !loadedNow.current?.settings.flow && shownFlow.current) setFlowDraft(shownFlow.current); },
     notice: !args.isAdmin && !flow.saved ? "An admin hasn't saved the funnel yet." : null,
   } : null;
   return { props, settings: loaded?.settings ?? null, reload, valueFlow };

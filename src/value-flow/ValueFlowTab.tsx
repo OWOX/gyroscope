@@ -30,7 +30,7 @@ export function ValueFlowTab({ state, martIcons, panel, onOpenSetup }: Props) {
         {state.skipped.map((t) => <p key={t} className="gy-vf-note gy-vf-warntxt">Not added: {t} has no primary key</p>)}
         {flowWarnings.map((w, i) => <p key={i} className="gy-vf-note gy-vf-warntxt">{w.text}</p>)}
         <FlowBoard
-          flow={flow} target={target} criticalId={criticalId} emptyText={goalSlotText(state.goal, state.savedGoal === undefined ? state.goal : state.savedGoal, state.graph)} graph={state.graph} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
+          flow={flow} target={target} criticalId={criticalId} emptyText={goalSlotText(state.goal, state.savedGoal === undefined ? state.goal : state.savedGoal, state.graph)} graph={state.graph} quality={state.quality} projectId={state.projectId} onOpen={state.openPath} warnings={state.warnings} readOnly={state.readOnly} selectedId={current} martIcons={martIcons}
           onSelect={setSelected} onChange={(next) => state.edit({ flow: next })}
         />
       </div>

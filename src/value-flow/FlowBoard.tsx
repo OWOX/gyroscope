@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { primaryKeyPaths } from '../model/graph';
+import type { QualitySummary } from '../owox/quality';
 import type { Graph } from '../model/graph-load';
-import { flattenFields } from '../owox/sources';
 import { useBelow } from '../ui/anchor';
 import { MartIcon } from '../ui/MartIcon';
+import { Badges, Foot, OpenLink } from './MartCardParts';
+import { martFacts } from './martFacts';
 import type { FlowWarning } from './rules';
 import { entityCandidates } from './rules';
 import { mentionedMarts } from './mentions';
@@ -19,6 +20,11 @@ interface Props {
   /** What the empty canvas says when there is no goal class. */
   emptyText?: string;
   graph: Graph;
+  /** Data quality of each Data Mart, once loaded; absent or null shows the unknown shield. */
+  quality?: Map<string, QualitySummary> | null;
+  /** With both, a card links to its Data Mart's page in OWOX and its quality shield leads to the quality page. */
+  projectId?: string;
+  onOpen?: (path: string) => void;
   warnings: FlowWarning[];
   readOnly: boolean;
   selectedId: string | null;
@@ -137,7 +143,7 @@ export function AddClass({ flow, graph, onPick, plus, icons }: { flow: FlowSetti
   );
 }
 
-export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.', graph, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
+export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the critical number in Setup. Its Data Mart is the goal of the funnel.', graph, quality, projectId, onOpen, warnings, readOnly, selectedId, martIcons, onSelect, onChange }: Props) {
   const boardRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const wraps = useRef(new Map<string, HTMLElement>());
@@ -215,14 +221,8 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   });
 
   const warnOf = (id: string) => warnings.filter((w) => w.classId === id);
-  const idOf = (c: FlowClass) => {
-    const node = graph.nodes.find((n) => n.id === c.entityMartId);
-    if (!node) return null;
-    // OWOX's list when it has one; without it a single key shows as it always did, and a composite key that lost a part names nothing
-    const own = primaryKeyPaths(node.detail.fields);
-    const k = node.blendable.mainUniqueCountKeyFields.length > 0 ? node.blendable.mainUniqueCountKeyFields : own.length === 1 ? own : [];
-    return { id: k.length > 0 ? `ID ${k.join(' + ')}` : 'no primary key', fields: flattenFields(node.detail.fields).length, contexts: node.contexts.map((x) => x.name) };
-  };
+  const summaries = useMemo(() => new Map(graph.inputs.marts.map((m) => [m.id, m])), [graph.inputs]);
+  const factsOf = (c: FlowClass) => { const node = graph.nodes.find((n) => n.id === c.entityMartId); return node ? martFacts(node, summaries.get(node.id), quality?.get(node.id)) : null; };
   const apply = (result: FlowSettings | string) => {
     if (typeof result === 'string') { setProblem(result); return; }
     setProblem(null);
@@ -341,7 +341,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   };
   // a suggested card makes its Data Mart a class that is not in the tree yet, and opens it
   const adopt = (martId: string) => { const c = addClass(martId); if (c) onSelect(c.id); };
-  const cardKey = (e: KeyboardEvent, id: string) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } };
+  const cardKey = (e: KeyboardEvent, id: string) => { if (e.target !== e.currentTarget) return; if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(id); } };
 
   // the class a card leads to, which also names its siblings; the critical class leads nowhere
   const parentOf = (id: string) => (id === criticalId ? null : leadsTo(flow, id)?.to.classId ?? null);
@@ -400,7 +400,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
   };
 
   const card = (c: FlowClass, placed: boolean, at?: { col: number; row: number }, suggest = false) => {
-    const info = idOf(c);
+    const info = factsOf(c);
     const ws = warnOf(c.id);
     const isCritical = c.id === criticalId;
     const canDrag = !readOnly && !isCritical;
@@ -409,7 +409,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
     const wouldLoop = dimmed?.has(c.id) ?? false;
     const into = hot && over!.zone === 'into' && !wouldLoop && placed;
     const props = {
-      'aria-label': suggest ? (readOnly ? undefined : `${c.name}, suggested`) : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
+      'aria-label': suggest ? `${c.name}, suggested` : c.name, 'data-class-id': c.id, 'data-warn': ws.length > 0 || undefined, 'data-suggested': suggest || undefined, tabIndex: suggest && readOnly ? undefined : 0,
       className: `gy-vf-card${selectedId === c.id ? ' gy-vf-on' : ''}${ws.length > 0 ? ' gy-vf-warn' : ''}${suggest ? ' gy-vf-suggest' : ''}`,
       draggable: canDrag || undefined,
       'data-dim': (wouldLoop && dragId !== null) || arrowDim.has(c.id) || undefined,
@@ -417,7 +417,7 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
       'data-drop': into || arrowHot === c.id || undefined,
       'data-reorder': (hot && placed && over!.zone !== 'into') ? over!.zone : undefined,
       onClick: suggest ? (readOnly ? undefined : () => adopt(martId)) : () => onSelect(c.id),
-      onKeyDown: suggest ? (readOnly ? undefined : (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); adopt(martId); } }) : (e: KeyboardEvent) => cardKey(e, c.id),
+      onKeyDown: suggest ? (readOnly ? undefined : (e: KeyboardEvent) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); adopt(martId); } }) : (e: KeyboardEvent) => cardKey(e, c.id),
       onDragStart: canDrag ? (e: DragEvent) => { e.dataTransfer?.setData('text/plain', c.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; setProblem(null); setDragId(c.id); } : undefined,
       onDragEnd: canDrag ? endDrag : undefined,
     };
@@ -426,19 +426,15 @@ export function FlowBoard({ flow, target, criticalId, emptyText = 'Set the criti
         <div className="gy-vf-head">
           <MartIcon icon={martIcons[c.entityMartId]} size={16} aria-hidden="true" />
           <span className="gy-vf-title">{c.name}</span>
+          {onOpen && projectId && info && <OpenLink onOpen={onOpen} path={`/ui/${projectId}/data-marts/${martId}`} />}
         </div>
-        {info && <div className="gy-vf-sub">{info.id}</div>}
-        {info && (
-          <div className="gy-vf-badges">
-            <span className="gy-vf-badge">{info.fields} {info.fields === 1 ? 'field' : 'fields'}</span>
-            {info.contexts.map((n) => <span key={n} className="gy-vf-badge" title={`Context: ${n}`}>{n}</span>)}
-          </div>
-        )}
+        {info && <Badges facts={info} />}
         {ws.map((w, k) => <div key={k} className="gy-vf-wtxt">{w.text}</div>)}
         {into && <div className="gy-vf-leads">{`Leads to ${c.name}`}</div>}
+        {info && <Foot facts={info} onOpen={onOpen} projectId={projectId} martId={martId} />}
       </>
     );
-    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role={suggest && readOnly ? undefined : 'button'} {...props}>{body}</div></div>;
+    if (!placed) return <div key={c.id} className="gy-vf-cardwrap" role="listitem"><div role={suggest && readOnly ? 'group' : 'button'} {...props}>{body}</div></div>;
     return (
       <div
         key={c.id} className="gy-vf-cardwrap" role="none" data-placed

@@ -1,6 +1,6 @@
 import { createElement, useEffect, useState, type ReactNode } from 'react';
 import {
-  Activity, BadgeCheck, BadgeDollarSign, BellRing, Blocks, Box, Braces, Building2, Calendar, ChartColumn, ChartNoAxesCombined, ChartPie, Cloud, Coins, CreditCard, Database, DatabaseZap, Eye, FileCode, FileSpreadsheet, FileText, Filter, Fingerprint, Flag, FlaskConical, Gauge, Globe, Goal, Handshake, Image, Layers, LayoutDashboard, LayoutTemplate, LifeBuoy, Mail, MapPin, Megaphone, Merge, MessageCircle, MousePointerClick, Newspaper, Package, Phone, PiggyBank, Radio, Receipt, Repeat, Route, ScanEye, ScrollText, Search, Server, Sheet, ShoppingBag, ShoppingCart, Sigma, Smartphone, Star, Store, Table, Tag, Target, TicketPercent, TrendingUp, Truck, Undo2, User, UserPlus, Users, Video, Wallet, Warehouse, Webhook, Workflow,
+  Activity, BadgeCheck, BadgeDollarSign, BellRing, Blocks, Box, Braces, Building2, Calendar, ChartColumn, ChartNoAxesCombined, ChartPie, Cloud, Coins, CreditCard, Database, DatabaseZap, Eye, FileCode, FileSpreadsheet, FileText, Filter, Fingerprint, Flag, FlaskConical, Gauge, Globe, Goal, Handshake, Image, Layers, LayoutDashboard, LayoutTemplate, LifeBuoy, Mail, MapPin, Megaphone, Merge, MessageCircle, MousePointerClick, Newspaper, Package, Phone, PiggyBank, Radio, Receipt, Repeat, Route, ScanEye, ScrollText, Search, Server, Sheet, ShoppingBag, ShoppingCart, Sigma, Smartphone, Star, Store, Table, Tag, Tags, Target, TicketPercent, TrendingUp, Truck, Undo2, User, UserPlus, Users, Video, Wallet, Warehouse, Webhook, Workflow,
   type LucideIcon,
   type LucideProps,
 } from 'lucide-react';
@@ -129,4 +129,9 @@ export function MartIcon({ icon, ...props }: LucideProps & { icon: string | null
 /** A Data Mart's title with its icon right before it, for lists and headings. */
 export function MartTitle({ icon, children }: { icon: string | null | undefined; children: ReactNode }) {
   return <span className="gy-mart-title"><MartIcon icon={icon} size={16} aria-hidden="true" />{children}</span>;
+}
+
+/** A context's own icon, drawn like a Data Mart's; one with none picked shows the host's default for a context. */
+export function ContextIcon({ icon, ...props }: LucideProps & { icon: string | null | undefined }) {
+  return icon ? <MartIcon icon={icon} {...props} /> : createElement(Tags, props);
 }
